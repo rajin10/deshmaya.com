@@ -44,7 +44,13 @@ class PublicPagesTest extends TestCase
             ->assertSee('Fresh Kiwi')
             ->assertSee(route('products.show', $product->slug), false)
             ->assertSee('picture-placeholder', false)
-            ->assertSeeInOrder(['class="produce-marquee"', 'Explore Our Produce'], false)
+            ->assertSeeInOrder([
+                'class="produce-marquee"',
+                'aria-label="Show previous products"',
+                'aria-label="Show next products"',
+                'class="produce-marquee__viewport"',
+                'class="produce-marquee__group"',
+            ], false)
             ->getContent();
 
         $this->assertSame(2, preg_match_all('/class="produce-marquee__group"/', $html));
