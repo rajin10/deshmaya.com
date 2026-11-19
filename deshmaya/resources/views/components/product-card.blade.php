@@ -30,7 +30,12 @@
             @if($image)
                 <img class="product-card__image" src="{{ $image }}" :src="images[activeImage] ?? images[0]" alt="{{ $product->name }}" loading="lazy" decoding="async">
             @else
-                <x-picture class="product-card__image" :src="'/images/products/'.$product->slug.'.jpg'" :alt="$product->name" />
+                @php($fallbackImage = $product->getFallbackImageUrl())
+                @if($fallbackImage)
+                    <img class="product-card__image" src="{{ $fallbackImage }}" alt="{{ $product->name }}" loading="lazy" decoding="async">
+                @else
+                    <x-picture class="product-card__image" :src="'/images/products/'.$product->slug.'.jpg'" :alt="$product->name" />
+                @endif
             @endif
         </a>
         @if($quickView)

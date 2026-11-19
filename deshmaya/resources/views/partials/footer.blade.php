@@ -2,12 +2,9 @@
     <div class="container-shell site-footer__main">
         <div class="site-footer__brand">
             <a href="{{ route('home') }}" class="brand-lockup brand-lockup--footer">
-                @if($logo = setting_url('general.logo', asset('images/logo.png')))
-                    <img src="{{ $logo }}" alt="{{ setting('general.site_name', 'Deshmaya') }}" class="brand-lockup__image" width="172" height="57" loading="lazy">
-                @else
-                    <span class="brand-lockup__mark" aria-hidden="true">D</span>
-                    <span class="brand-lockup__text"><strong>{{ setting('general.site_name', 'Deshmaya') }}</strong><small>Global Agri Exporter</small></span>
-                @endif
+                <img src="{{ asset('images/deshmaya-footer-logo.jpeg') }}"
+                    alt="{{ setting('general.site_name', 'Deshmaya') }}" class="brand-lockup__image brand-lockup__image--footer"
+                    width="200" height="67" loading="lazy">
             </a>
             @if($tagline = setting('general.tagline'))<p class="site-footer__tagline">{{ $tagline }}</p>@endif
             @if($footerText = setting('general.footer_text'))<p class="site-footer__copy">{{ $footerText }}</p>@else<p class="site-footer__copy">Fresh agricultural products, sourced in Bangladesh and prepared for global markets.</p>@endif

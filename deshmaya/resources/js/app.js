@@ -30,6 +30,50 @@ document.querySelectorAll('img[data-produce-image]').forEach((image) => {
     if (image.complete && image.naturalWidth === 0) handleProduceImageError(image);
 });
 
+document.querySelectorAll('.produce-marquee').forEach((marquee) => {
+    const viewport = marquee.querySelector('.produce-marquee__viewport');
+    const track = marquee.querySelector('.produce-marquee__track');
+    const group = marquee.querySelector('.produce-marquee__group:not([aria-hidden="true"])');
+    const controls = [...marquee.querySelectorAll('[data-produce-direction]')];
+    if (!viewport || !track || !group) return;
+
+    const updateControls = () => {
+        controls.forEach((control) => {
+            const direction = Number(control.dataset.produceDirection);
+            control.disabled = direction < 0
+                ? viewport.scrollLeft <= 1
+                : viewport.scrollLeft + viewport.clientWidth >= viewport.scrollWidth - 1;
+        });
+    };
+
+    const enterManualMode = () => {
+        if (marquee.classList.contains('is-manual')) return;
+        const viewportLeft = viewport.getBoundingClientRect().left;
+        const trackLeft = track.getBoundingClientRect().left;
+        const offset = Math.max(0, viewportLeft - trackLeft);
+        marquee.classList.add('is-manual');
+        viewport.scrollLeft = offset;
+    };
+
+    controls.forEach((control) => {
+        control.addEventListener('click', () => {
+            enterManualMode();
+            const item = group.querySelector('.produce-marquee__item');
+            if (!item) return;
+
+            const gap = Number.parseFloat(getComputedStyle(group).columnGap) || 0;
+            const direction = Number(control.dataset.produceDirection);
+            viewport.scrollBy({ left: direction * (item.getBoundingClientRect().width + gap), behavior: 'smooth' });
+        });
+    });
+
+    viewport.addEventListener('scroll', () => {
+        if (!marquee.classList.contains('is-manual') && viewport.scrollLeft > 0) enterManualMode();
+        updateControls();
+    }, { passive: true });
+    updateControls();
+});
+
 // Loader: hide after window load, but never before data-min and never later than data-max.
 const loader = document.getElementById('site-loader');
 if (loader) {

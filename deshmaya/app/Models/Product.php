@@ -71,6 +71,46 @@ class Product extends Model implements HasMedia
         return $this->getMediaUrlIfAvailable($this->getFirstMedia($collection), $conversions);
     }
 
+    public function getFallbackImageUrl(): ?string
+    {
+        $imageFolders = [
+            'green-beans' => 'beans',
+            'bottle-gourd' => 'bottle-gourd',
+            'cabbage' => 'cabbage',
+            'carrot' => 'carrot',
+            'cauliflower' => 'cauliflower',
+            'cucumber' => 'cucumber',
+            'eggplant' => 'eggplant',
+            'green-chili' => 'green-chili',
+            'hyacinth-beans' => 'Hyacinth beans',
+            'okra' => 'ladies finger',
+            'red-onions' => 'Onion',
+            'potato' => 'potato',
+            'radish' => 'radish',
+            'red-amaranth' => 'Red amaranth',
+            'sweet-potato' => 'sweet-potato',
+        ];
+        $folder = $imageFolders[$this->slug] ?? null;
+
+        if ($folder === null) {
+            return null;
+        }
+
+        $directory = public_path('images/Vegetable list/'.$folder);
+        $images = array_values(array_filter(
+            glob($directory.'/*') ?: [],
+            fn (string $path): bool => is_file($path)
+                && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['avif', 'jpg', 'jpeg', 'png', 'webp'], true),
+        ));
+        sort($images, SORT_NATURAL | SORT_FLAG_CASE);
+
+        if ($images === []) {
+            return null;
+        }
+
+        return asset('images/Vegetable list/'.$folder.'/'.basename($images[0]));
+    }
+
     public function getMediaUrlIfAvailable(?Media $media, array $conversions = ['preview']): ?string
     {
         if (! $media) {

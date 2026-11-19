@@ -16,23 +16,6 @@ class HomeController extends Controller
             ->limit(12)
             ->get();
 
-        $featuredProducts = Product::query()
-            ->active()
-            ->with(['category', 'media'])
-            ->featured()
-            ->ordered()
-            ->limit(8)
-            ->get();
-
-        if ($featuredProducts->isEmpty()) {
-            $featuredProducts = Product::query()
-                ->active()
-                ->with(['category', 'media'])
-                ->ordered()
-                ->limit(8)
-                ->get();
-        }
-
-        return view('pages.home', compact('carouselProducts', 'featuredProducts'));
+        return view('pages.home', compact('carouselProducts'));
     }
 }
