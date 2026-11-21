@@ -82,7 +82,10 @@ class CatalogTest extends TestCase
         $this->assertEquals([$fruits->id, $vegetables->id], $parent->children()->pluck('id')->all());
         $this->assertTrue($fruits->products()->whereKey($featuredProduct->id)->exists());
         $this->assertSame(['Origin' => 'Bangladesh', 'Packaging' => 'Carton'], $featuredProduct->specs);
-        $this->assertEquals(['Fresh Produce', 'Fruits'], Category::query()->active()->ordered()->pluck('name')->all());
+        $this->assertEquals(
+            ['Fresh Produce', 'Fruits', 'Other Products', 'Jute & Handicrafts'],
+            Category::query()->active()->ordered()->pluck('name')->all(),
+        );
         $this->assertSame(['Export Mangoes'], Product::query()->active()->featured()->ordered()->pluck('name')->all());
         $this->assertEqualsCanonicalizing(['image'], $fruits->getRegisteredMediaCollections()->pluck('name')->all());
         $this->assertEqualsCanonicalizing(['featured', 'gallery'], $featuredProduct->getRegisteredMediaCollections()->pluck('name')->all());
@@ -95,7 +98,7 @@ class CatalogTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertSame(3, Category::query()->count());
+        $this->assertSame(5, Category::query()->count());
         $this->assertSame(35, Product::query()->count());
         $this->assertSame(1, Product::query()->featured()->count());
         $this->assertSame(
