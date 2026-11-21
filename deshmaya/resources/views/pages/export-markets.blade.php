@@ -2,7 +2,7 @@
 @section('title', 'Export Markets')
 @section('description', 'Deshmaya connects Bangladesh-sourced agricultural products with buyers across international markets.')
 @section('content')
-<x-page-banner title="Export Markets" subtitle="From Bangladesh to global markets." tone="markets" image="/images/banners/export-markets.jpg" />
+<x-page-banner title="Export Markets" subtitle="From Bangladesh to global markets." tone="markets" image="/images/features/home-shipment.jpg" />
 
 <section class="section-shell">
     <div class="container-shell market-layout">
@@ -13,20 +13,11 @@
             <p>Each inquiry is reviewed individually so product availability, documentation and logistics can be aligned with the destination.</p>
             <a class="button button--primary" href="{{ route('request-quote') }}">Discuss Your Market <span aria-hidden="true">→</span></a>
         </div>
-        <div class="market-map" role="img" aria-label="Illustrative map graphic pending approved artwork">
-            <span class="market-map__tag">Map artwork pending</span>
-            <span class="market-map__origin">Bangladesh</span>
-            @foreach([
-                ['country' => 'Malaysia', 'position' => 'market-pin--malaysia'],
-                ['country' => 'UAE', 'position' => 'market-pin--uae'],
-                ['country' => 'Saudi Arabia', 'position' => 'market-pin--saudi'],
-                ['country' => 'Qatar', 'position' => 'market-pin--qatar'],
-                ['country' => 'Oman', 'position' => 'market-pin--oman'],
-                ['country' => 'Kuwait', 'position' => 'market-pin--kuwait'],
-            ] as $market)
-                <span class="market-pin {{ $market['position'] }}" aria-hidden="true"></span>
-            @endforeach
-        </div>
+        <figure class="market-map">
+            <img class="market-map__image" src="{{ asset('images/export-world-map-bangladesh.svg') }}"
+                alt="World map showing export routes from Bangladesh by air, sea and road"
+                loading="lazy" decoding="async">
+        </figure>
     </div>
 </section>
 

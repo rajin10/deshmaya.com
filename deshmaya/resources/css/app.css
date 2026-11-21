@@ -378,14 +378,8 @@ body.quick-view-open { overflow: hidden; }
 .market-layout { display: grid; grid-template-columns: .85fr 1.15fr; align-items: center; gap: clamp(35px, 7vw, 85px); }
 .market-copy > p:not(.eyebrow) { margin-top: 15px; color: var(--brand-text-muted); font-size: 13px; line-height: 1.8; }
 .market-copy .button { margin-top: 22px; }
-.market-map { position: relative; min-height: 370px; overflow: hidden; border: 1px solid var(--brand-border); border-radius: 10px; background-color: color-mix(in srgb, var(--brand-surface) 82%, white); background-image: radial-gradient(color-mix(in srgb, var(--brand-primary) 17%, transparent) 1px, transparent 1px); background-size: 13px 13px; }
-.market-map::before, .market-map::after { position: absolute; border: 1px solid color-mix(in srgb, var(--brand-primary) 14%, transparent); border-radius: 46% 54% 60% 40%; background: color-mix(in srgb, var(--brand-accent) 14%, transparent); content: ''; }
-.market-map::before { top: 15%; left: 12%; width: 42%; height: 35%; transform: rotate(-18deg); }
-.market-map::after { right: 12%; bottom: 12%; width: 52%; height: 42%; transform: rotate(12deg); }
-.market-map__tag { position: absolute; top: 12px; right: 12px; z-index: 2; border-radius: 999px; background: white; padding: 6px 10px; color: var(--brand-text-muted); font-size: 9px; font-weight: 700; }
-.market-map__origin { position: absolute; z-index: 3; top: 52%; left: 53%; border-radius: 999px; background: var(--brand-primary); padding: 6px 9px; color: white; font-size: 9px; font-weight: 700; }
-.market-pin { position: absolute; z-index: 2; width: 10px; height: 10px; border: 2px solid white; border-radius: 50%; background: var(--brand-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-primary) 18%, transparent); }
-.market-pin--malaysia { top: 65%; left: 65%; }.market-pin--uae { top: 43%; left: 44%; }.market-pin--saudi { top: 48%; left: 39%; }.market-pin--qatar { top: 44%; left: 47%; }.market-pin--oman { top: 51%; left: 49%; }.market-pin--kuwait { top: 39%; left: 42%; }
+.market-map { display: grid; min-height: 370px; place-items: center; margin: 0; overflow: hidden; border: 1px solid var(--brand-border); border-radius: 10px; background: color-mix(in srgb, var(--brand-surface) 82%, white); padding: clamp(12px, 2vw, 24px); }
+.market-map__image { display: block; width: 100%; max-height: 430px; object-fit: contain; }
 .market-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .market-list__item { display: flex; align-items: center; gap: 12px; border: 1px solid var(--brand-border); border-radius: 7px; padding: 14px; background: white; }
 .market-list__mark { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--brand-primary) 8%, white); color: var(--brand-primary); }

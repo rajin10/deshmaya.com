@@ -24,6 +24,16 @@ class PublicPagesTest extends TestCase
         $this->get(route('quality-packaging'))->assertOk()->assertSeeText('Quality & Packaging');
     }
 
+    public function test_export_markets_page_uses_shipment_banner_and_route_map(): void
+    {
+        $this->get(route('export-markets'))
+            ->assertOk()
+            ->assertSee('home-shipment.jpg', false)
+            ->assertSee('export-world-map-bangladesh.svg', false)
+            ->assertSee('World map showing export routes from Bangladesh by air, sea and road', false)
+            ->assertDontSee('Map artwork pending');
+    }
+
     public function test_home_displays_active_products_in_a_looping_produce_marquee(): void
     {
         $category = Category::create([
