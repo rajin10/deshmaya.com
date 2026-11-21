@@ -69,7 +69,6 @@
             </div>
             <figure class="home-film__media">
                 <video class="home-film__video" autoplay muted loop playsinline preload="auto"
-                    poster="{{ asset('images/homepage-banner.jpg') }}"
                     aria-label="Fresh vegetables arranged in a basket">
                     <source src="{{ asset('videos/homepage.mp4') }}" type="video/mp4">
                     Your browser does not support HTML video.
