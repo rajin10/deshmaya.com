@@ -121,6 +121,19 @@ class PublicPagesTest extends TestCase
         $this->assertSame(5, preg_match_all('/class="trust-item" role="listitem"/', $html));
     }
 
+    public function test_about_page_shows_the_shared_export_routes_map_after_its_values(): void
+    {
+        $this->get(route('about'))
+            ->assertOk()
+            ->assertSeeInOrder([
+                'Our Values',
+                'Where we export',
+                '42 countries',
+                'export-world-map-bangladesh.svg',
+                'Animated world map centered on Bangladesh, with air, sea and road shipping routes from Bangladesh',
+            ], false);
+    }
+
     public function test_products_navigation_has_category_submenu_links(): void
     {
         $html = $this->get(route('home'))
