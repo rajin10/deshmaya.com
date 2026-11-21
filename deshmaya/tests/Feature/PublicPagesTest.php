@@ -56,12 +56,12 @@ class PublicPagesTest extends TestCase
         $this->assertSame(2, preg_match_all('/class="produce-marquee__group"/', $html));
     }
 
-    public function test_missing_site_photography_renders_an_accessible_placeholder(): void
+    public function test_about_page_displays_the_supplied_farmer_image(): void
     {
         $this->get(route('about'))
             ->assertOk()
-            ->assertSee('picture-placeholder', false)
-            ->assertSee('Farmer selecting fresh produce', false);
+            ->assertSee('<img src="/images/features/about-farmers.jpg"', false)
+            ->assertSee('alt="Farmer selecting fresh produce"', false);
     }
 
     public function test_static_pages_have_single_main_heading_and_seo_metadata(): void
@@ -109,6 +109,37 @@ class PublicPagesTest extends TestCase
             ->getContent();
 
         $this->assertSame(5, preg_match_all('/class="trust-item" role="listitem"/', $html));
+    }
+
+    public function test_products_navigation_has_category_submenu_links(): void
+    {
+        $html = $this->get(route('home'))
+            ->assertOk()
+            ->getContent();
+
+        foreach (['fruits', 'vegetables', 'jute-handicrafts'] as $slug) {
+            $href = 'href="'.route('products.category', ['slug' => $slug]).'"';
+            $this->assertSame(2, preg_match_all('/'.preg_quote($href, '/').'/', $html));
+        }
+
+        $this->assertStringContainsString('Jute &amp; Handicrafts', $html);
+    }
+
+    public function test_jute_and_handicrafts_category_route_is_available(): void
+    {
+        $this->seed(\Database\Seeders\CategorySeeder::class);
+
+        $this->get(route('products.category', ['slug' => 'jute-handicrafts']))
+            ->assertOk()
+            ->assertSee('Jute &amp; Handicrafts', false);
+    }
+
+    public function test_products_page_has_no_top_banner_and_keeps_a_page_heading(): void
+    {
+        $this->get(route('products.index'))
+            ->assertOk()
+            ->assertDontSee('page-banner', false)
+            ->assertSee('<h1>Fresh from Bangladesh</h1>', false);
     }
 
     public function test_robots_and_sitemap_include_public_routes_and_active_catalog_items(): void

@@ -43,5 +43,26 @@ class CategorySeeder extends Seeder
                 'is_active' => true,
             ],
         );
+
+        $otherProducts = Category::updateOrCreate(
+            ['slug' => 'other-products'],
+            [
+                'name' => 'Other Products',
+                'description' => 'Jute and handicraft products for global markets.',
+                'sort_order' => 2,
+                'is_active' => true,
+            ],
+        );
+
+        Category::updateOrCreate(
+            ['slug' => 'jute-handicrafts'],
+            [
+                'parent_id' => $otherProducts->id,
+                'name' => 'Jute & Handicrafts',
+                'description' => 'Jute goods and handicrafts sourced in Bangladesh.',
+                'sort_order' => 3,
+                'is_active' => true,
+            ],
+        );
     }
 }

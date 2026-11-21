@@ -2,11 +2,13 @@
 @section('title', 'Our Products')
 @section('description', 'Explore fresh fruits, vegetables and agricultural products sourced in Bangladesh for export.')
 @section('content')
-<x-page-banner title="Our Products" subtitle="Fresh produce, thoughtfully selected for global markets." tone="produce" image="/images/banners/products.webp" />
-
 <section class="section-shell">
     <div class="container-shell">
-        <x-section-heading eyebrow="From our sourcing network" title="Fresh from Bangladesh" description="Browse our current selection of export-ready agricultural products." center />
+        <div class="section-heading section-heading--center" data-reveal>
+            <p class="eyebrow">From our sourcing network</p>
+            <h1>Fresh from Bangladesh</h1>
+            <p class="section-heading__description">Browse our current selection of export-ready agricultural products.</p>
+        </div>
         <nav class="category-pills" aria-label="Filter products by category">
             <a @class(['category-pill', 'is-active' => ! $selectedCategory]) href="{{ route('products.index') }}" @if(! $selectedCategory) aria-current="page" @endif>All Products</a>
             @foreach($categories as $category)

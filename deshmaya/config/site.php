@@ -5,7 +5,16 @@ return [
     'menu' => [
         ['label' => 'Home', 'route' => 'home', 'enabled' => true],
         ['label' => 'About Us', 'route' => 'about', 'enabled' => true],
-        ['label' => 'Products', 'route' => 'products.index', 'enabled' => true],
+        [
+            'label' => 'Products',
+            'route' => 'products.index',
+            'enabled' => true,
+            'children' => [
+                ['label' => 'Fruits', 'route' => 'products.category', 'slug' => 'fruits'],
+                ['label' => 'Vegetables', 'route' => 'products.category', 'slug' => 'vegetables'],
+                ['label' => 'Jute & Handicrafts', 'route' => 'products.category', 'slug' => 'jute-handicrafts'],
+            ],
+        ],
         ['label' => 'Export Markets', 'route' => 'export-markets', 'enabled' => true],
         ['label' => 'Certification', 'route' => 'certification', 'enabled' => true],
         ['label' => 'Quality & Packaging', 'route' => 'quality-packaging', 'enabled' => false],
