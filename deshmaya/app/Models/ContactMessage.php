@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['name', 'email', 'phone', 'subject', 'message', 'status', 'ip', 'user_agent', 'read_at'])]
+#[Fillable(['name', 'company', 'country', 'email', 'phone', 'products', 'subject', 'message', 'status', 'ip', 'user_agent', 'read_at'])]
 class ContactMessage extends Model
 {
     public const STATUS_NEW = 'new';

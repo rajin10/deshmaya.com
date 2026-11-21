@@ -14,8 +14,8 @@
             <a class="button button--primary" href="{{ route('request-quote') }}">Discuss Your Market <span aria-hidden="true">→</span></a>
         </div>
         <figure class="market-map">
-            <img class="market-map__image" src="{{ asset('images/export-world-map-bangladesh.svg') }}"
-                alt="World map showing export routes from Bangladesh by air, sea and road"
+            <img class="market-map__image" src="{{ asset('images/market-reach.png') }}"
+                alt="Produce export routes from Bangladesh to global markets"
                 loading="lazy" decoding="async">
         </figure>
     </div>

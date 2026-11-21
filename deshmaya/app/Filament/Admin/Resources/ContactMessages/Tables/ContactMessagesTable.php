@@ -26,8 +26,11 @@ class ContactMessagesTable
             ->columns([
                 TextColumn::make('created_at')->label('Received')->dateTime()->sortable(),
                 TextColumn::make('name')->searchable()->sortable(),
+                TextColumn::make('company')->searchable()->toggleable(),
+                TextColumn::make('country')->searchable()->toggleable(),
                 TextColumn::make('email')->searchable()->copyable(),
                 TextColumn::make('phone')->searchable()->toggleable(),
+                TextColumn::make('products')->searchable()->toggleable(),
                 TextColumn::make('subject')->searchable()->limit(50),
                 TextColumn::make('status')
                     ->badge()

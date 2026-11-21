@@ -23,7 +23,11 @@ class ContactMessageController extends Controller
         SubmissionNotifier $notifier,
     ): RedirectResponse {
         $recipient = $notifier->recipient();
-        $data = $request->safe()->only(['name', 'email', 'phone', 'subject', 'message']);
+        $data = $request->safe()->only(['name', 'company', 'country', 'email', 'phone', 'products', 'message']);
+        $data['subject'] = filled($data['products'] ?? null)
+            ? Str::limit('Products: '.$data['products'], 180, '')
+            : 'Contact inquiry';
+        $data['message'] ??= '';
 
         ContactMessage::query()->create($data + [
             'ip' => $request->ip(),

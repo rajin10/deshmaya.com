@@ -24,13 +24,13 @@ class PublicPagesTest extends TestCase
         $this->get(route('quality-packaging'))->assertOk()->assertSeeText('Quality & Packaging');
     }
 
-    public function test_export_markets_page_uses_shipment_banner_and_route_map(): void
+    public function test_export_markets_page_uses_shipment_banner_and_custom_map_image(): void
     {
         $this->get(route('export-markets'))
             ->assertOk()
             ->assertSee('export-markets.png', false)
-            ->assertSee('export-world-map-bangladesh.svg', false)
-            ->assertSee('World map showing export routes from Bangladesh by air, sea and road', false)
+            ->assertSee('market-reach.png', false)
+            ->assertSee('Produce export routes from Bangladesh to global markets', false)
             ->assertDontSee('Map artwork pending');
     }
 

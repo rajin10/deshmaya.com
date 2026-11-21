@@ -19,8 +19,11 @@ class ContactMessageExporter extends Exporter
             ExportColumn::make('id')
                 ->label('ID'),
             ExportColumn::make('name')->formatStateUsing(fn (mixed $state): mixed => CsvValue::neutralize($state)),
+            ExportColumn::make('company')->formatStateUsing(fn (mixed $state): mixed => CsvValue::neutralize($state)),
+            ExportColumn::make('country')->formatStateUsing(fn (mixed $state): mixed => CsvValue::neutralize($state)),
             ExportColumn::make('email')->formatStateUsing(fn (mixed $state): mixed => CsvValue::neutralize($state)),
             ExportColumn::make('phone')->formatStateUsing(fn (mixed $state): mixed => CsvValue::neutralize($state)),
+            ExportColumn::make('products')->formatStateUsing(fn (mixed $state): mixed => CsvValue::neutralize($state)),
             ExportColumn::make('subject')->formatStateUsing(fn (mixed $state): mixed => CsvValue::neutralize($state)),
             ExportColumn::make('message')->formatStateUsing(fn (mixed $state): mixed => CsvValue::neutralize($state)),
             ExportColumn::make('status')->formatStateUsing(fn (mixed $state): mixed => CsvValue::neutralize($state)),

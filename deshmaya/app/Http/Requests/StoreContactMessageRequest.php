@@ -13,10 +13,12 @@ class StoreContactMessageRequest extends SubmissionFormRequest
     {
         return [
             'name' => ['required', 'string', 'max:120'],
+            'company' => ['required', 'string', 'max:180'],
+            'country' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:254'],
             'phone' => ['nullable', 'string', 'max:50'],
-            'subject' => ['required', 'string', 'max:180'],
-            'message' => ['required', 'string', 'max:5000'],
+            'products' => ['nullable', 'string', 'max:500'],
+            'message' => ['nullable', 'string', 'max:5000'],
             ...$this->turnstileRules(),
         ];
     }

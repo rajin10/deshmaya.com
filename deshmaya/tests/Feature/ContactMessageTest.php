@@ -21,8 +21,13 @@ class ContactMessageTest extends TestCase
         $this->get(route('contact'))
             ->assertOk()
             ->assertSee(route('contact.submit'), false)
+            ->assertSee('name="company"', false)
+            ->assertSee('name="country"', false)
+            ->assertSee('name="products"', false)
             ->assertSee('name="message"', false)
-            ->assertSee('name="website"', false);
+            ->assertSee('name="website"', false)
+            ->assertSee('placeholder="+880 1XXX XXXXXX"', false)
+            ->assertSee('placeholder="Bangladesh"', false);
     }
 
     public function test_valid_contact_submission_is_stored_and_queues_admin_notification(): void
@@ -31,9 +36,11 @@ class ContactMessageTest extends TestCase
 
         $this->post(route('contact.submit'), [
             'name' => 'Import Buyer',
+            'company' => 'Buyer Imports Ltd.',
+            'country' => 'Germany',
             'email' => 'buyer@example.com',
             'phone' => '+880123456789',
-            'subject' => 'Fresh mangoes',
+            'products' => 'Fresh mangoes',
             'message' => 'Please send your export catalogue.',
             'status' => 'replied',
             'ip' => '203.0.113.10',
@@ -42,7 +49,10 @@ class ContactMessageTest extends TestCase
 
         $this->assertDatabaseHas('contact_messages', [
             'name' => 'Import Buyer',
+            'company' => 'Buyer Imports Ltd.',
+            'country' => 'Germany',
             'email' => 'buyer@example.com',
+            'products' => 'Fresh mangoes',
             'status' => ContactMessage::STATUS_NEW,
             'ip' => '127.0.0.1',
             'read_at' => null,
@@ -50,7 +60,8 @@ class ContactMessageTest extends TestCase
         Mail::assertQueued(
             SubmissionNotification::class,
             fn (SubmissionNotification $mail): bool => $mail->type === 'contact message'
-                && $mail->submission['subject'] === 'Fresh mangoes',
+                && $mail->submission['products'] === 'Fresh mangoes'
+                && $mail->submission['company'] === 'Buyer Imports Ltd.',
         );
     }
 
@@ -60,7 +71,8 @@ class ContactMessageTest extends TestCase
 
         $this->from(route('contact'))->post(route('contact.submit'), [])
             ->assertRedirect(route('contact'))
-            ->assertSessionHasErrors(['name', 'email', 'subject', 'message']);
+            ->assertSessionHasErrors(['name', 'company', 'country', 'email'])
+            ->assertSessionDoesntHaveErrors(['products', 'message']);
 
         $this->assertDatabaseCount('contact_messages', 0);
         Mail::assertNothingQueued();
@@ -92,9 +104,10 @@ class ContactMessageTest extends TestCase
 
         $this->post(route('contact.submit'), [
             'name' => 'Import Buyer',
+            'company' => 'Buyer Imports Ltd.',
+            'country' => 'Germany',
             'email' => 'buyer@example.com',
-            'subject' => 'Fresh mangoes',
-            'message' => 'Please send your export catalogue.',
+            'products' => 'Fresh mangoes',
             'cf-turnstile-response' => 'invalid-token',
         ])->assertSessionHasErrors(['cf-turnstile-response']);
 

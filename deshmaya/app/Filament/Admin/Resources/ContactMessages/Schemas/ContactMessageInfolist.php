@@ -15,8 +15,11 @@ class ContactMessageInfolist
                 Section::make('Contact message')
                     ->schema([
                         TextEntry::make('name'),
+                        TextEntry::make('company'),
+                        TextEntry::make('country'),
                         TextEntry::make('email')->url(fn (string $state): string => 'mailto:'.$state),
                         TextEntry::make('phone'),
+                        TextEntry::make('products'),
                         TextEntry::make('subject'),
                         TextEntry::make('status')->badge(),
                         TextEntry::make('created_at')->dateTime()->label('Received'),
