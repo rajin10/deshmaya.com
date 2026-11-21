@@ -78,6 +78,39 @@ class PublicPagesTest extends TestCase
         }
     }
 
+    public function test_public_pages_use_the_site_logo_for_favicon_and_social_sharing_by_default(): void
+    {
+        $logoUrl = asset('images/logo.png');
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('<link rel="icon" href="'.$logoUrl.'">', false)
+            ->assertSee('<meta property="og:image" content="'.$logoUrl.'">', false)
+            ->assertSee('<meta name="twitter:image" content="'.$logoUrl.'">', false);
+    }
+
+    public function test_public_pages_show_an_animated_whatsapp_button_for_the_configured_number(): void
+    {
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('class="whatsapp-float"', false)
+            ->assertSee('href="https://wa.me/8801577775921"', false)
+            ->assertSee('aria-label="Chat with Deshmaya on WhatsApp"', false)
+            ->assertSee('whatsapp-float__icon', false);
+    }
+
+    public function test_about_values_use_trust_strip_cards_and_include_reliable_supply(): void
+    {
+        $html = $this->get(route('about'))
+            ->assertOk()
+            ->assertSee('about-values__grid', false)
+            ->assertSee('Reliable Supply')
+            ->assertSee('Consistent coordination.')
+            ->getContent();
+
+        $this->assertSame(5, preg_match_all('/class="trust-item" role="listitem"/', $html));
+    }
+
     public function test_robots_and_sitemap_include_public_routes_and_active_catalog_items(): void
     {
         $category = Category::create([
@@ -235,12 +268,12 @@ class PublicPagesTest extends TestCase
             ->assertSee('https://example.com/mango-guide', false)
             ->assertDontSee(route('request-quote', ['product' => $product->slug]), false);
 
-        $productResponse->assertDontSee('Demo content')
+        $productResponse->assertDontSee('Fresh product details')
             ->assertDontSee('Sample availability');
         $this->assertSame(1, preg_match_all('/<h1(?:\s|>)/i', $productResponse->getContent()));
     }
 
-    public function test_products_without_detail_data_render_labeled_demo_content(): void
+    public function test_products_without_detail_data_render_fresh_labels(): void
     {
         $parentCategory = Category::create([
             'name' => 'Fresh Produce',
@@ -268,9 +301,9 @@ class PublicPagesTest extends TestCase
 
         $this->get(route('products.show', $product->slug))
             ->assertOk()
-            ->assertSee('Demo content — confirm these sample details in Product admin before publishing.')
-            ->assertSee('Demo SKU:')
-            ->assertSee('DEMO-BOTTLEGOURD')
+            ->assertSee('Fresh product details — confirm these details in Product admin before publishing.')
+            ->assertSee('Fresh SKU:')
+            ->assertSee('FRESH-BOTTLEGOURD')
             ->assertSee('Carton Box (Sample)')
             ->assertSee('60 x 40 x 15 cm (sample)')
             ->assertSee('Supplier Guide (Sample)')

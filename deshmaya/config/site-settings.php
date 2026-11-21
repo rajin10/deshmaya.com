@@ -35,7 +35,7 @@ return [
             'values' => [
                 'phone_primary' => '',
                 'phone_secondary' => '',
-                'whatsapp' => '',
+                'whatsapp' => '+8801577775921',
                 'email_primary' => '',
                 'email_secondary' => '',
                 'address' => 'Dhaka, Bangladesh',

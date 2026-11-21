@@ -2,7 +2,7 @@
 @section('title', 'About Us')
 @section('description', 'Learn about Deshmaya, a Bangladesh-based agricultural exporter connecting local growers with global markets.')
 @section('content')
-<x-page-banner title="About Us" subtitle="Our story, our commitment, our vision." tone="land" image="/images/banners/about.jpg" />
+<x-page-banner title="About Us" subtitle="Our story, our commitment, our vision." tone="land" image="/images/banners/products.webp" />
 
 <section class="section-shell">
     <div class="container-shell split-feature split-feature--about">
@@ -38,17 +38,20 @@
 <section class="section-shell">
     <div class="container-shell">
         <x-section-heading eyebrow="What guides us" title="Our Values" description="The principles behind the way we source, prepare and deliver." center />
-        <div class="value-grid">
+        <div class="trust-strip__grid about-values__grid" role="list">
             @foreach([
                 ['icon' => '✳', 'title' => 'Quality Products', 'text' => 'Thoughtful selection and careful handling.'],
                 ['icon' => '⇄', 'title' => 'Trusted Partners', 'text' => 'Strong relationships built on clear communication.'],
                 ['icon' => '◎', 'title' => 'Global Reach', 'text' => 'A responsive approach to international markets.'],
                 ['icon' => '♧', 'title' => 'Sustainable Future', 'text' => 'Respect for the people and resources behind every harvest.'],
+                ['icon' => '↗', 'title' => 'Reliable Supply', 'text' => 'Consistent coordination.'],
             ] as $value)
-                <article class="value-card" data-reveal>
-                    <span class="value-card__icon" aria-hidden="true">{{ $value['icon'] }}</span>
-                    <h3>{{ $value['title'] }}</h3>
-                    <p>{{ $value['text'] }}</p>
+                <article class="trust-item" role="listitem" data-reveal>
+                    <span class="trust-item__icon" aria-hidden="true">{{ $value['icon'] }}</span>
+                    <span>
+                        <strong>{{ $value['title'] }}</strong>
+                        <small>{{ $value['text'] }}</small>
+                    </span>
                 </article>
             @endforeach
         </div>

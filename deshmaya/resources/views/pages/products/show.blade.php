@@ -41,7 +41,7 @@
         $usesDemoGuide = blank($product->supplier_guide_title) || blank($product->supplier_guide_url);
         $usesDemoContent = $usesDemoSku || $usesDemoPackaging || $usesDemoSeason || $usesDemoGuide
             || blank($product->short_description) || blank($product->description);
-        $displaySku = $product->sku ?: 'DEMO-'.strtoupper(str_replace('-', '', $product->slug));
+        $displaySku = $product->sku ?: 'FRESH-'.strtoupper(str_replace('-', '', $product->slug));
         $packagingOptions = $product->packaging_options ?: [
             ['name' => 'Carton Box (Sample)', 'dimensions' => '60 x 40 x 15 cm (sample)'],
         ];
@@ -102,7 +102,7 @@
                     <span aria-current="page">{{ $product->name }}</span>
                 </nav>
                 @if($usesDemoContent)
-                    <p class="product-detail__demo-note">Demo content — confirm these sample details in Product admin before publishing.</p>
+                    <p class="product-detail__demo-note">Fresh product details — confirm these details in Product admin before publishing.</p>
                 @endif
                 <h1>{{ $product->name }}</h1>
                 <div class="product-detail__description">
@@ -141,7 +141,7 @@
                     @endforeach
                 </section>
 
-                <p class="product-detail__sku"><strong>{{ $usesDemoSku ? 'Demo SKU:' : 'SKU:' }}</strong> {{ $displaySku }}</p>
+                <p class="product-detail__sku"><strong>{{ $usesDemoSku ? 'Fresh SKU:' : 'SKU:' }}</strong> {{ $displaySku }}</p>
                 @if($product->category)
                     <p class="product-detail__category-line">
                         <strong>Category:</strong>
