@@ -2,7 +2,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 @php
     $siteLogo = setting_url('general.logo', asset('images/logo.png'));
-    $shareImage = isset($product) ? $product->getAvailableMediaUrl() : null;
+    $shareImage = isset($blogPost)
+        ? $blogPost->getAvailableMediaUrl()
+        : (isset($product) ? $product->getAvailableMediaUrl() : null);
     $shareImage = $shareImage ?: setting_url('seo.og_image', $siteLogo);
     $favicon = setting_url('general.favicon', $siteLogo);
 @endphp
@@ -11,7 +13,7 @@
 <link rel="canonical" href="{{ request()->url() }}">
 <link rel="icon" href="{{ url($favicon) }}">
 <link rel="apple-touch-icon" href="{{ url($favicon) }}">
-<meta property="og:type" content="website">
+<meta property="og:type" content="@yield('og_type', 'website')">
 <meta property="og:url" content="{{ request()->url() }}">
 <meta property="og:title" content="@hasSection('title')@yield('title') | {{ setting('general.site_name', 'Deshmaya') }}@else{{ setting('seo.default_title', config('app.name')) }}@endif">
 <meta property="og:description" content="@yield('description', setting('seo.default_description', ''))">

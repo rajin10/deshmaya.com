@@ -1,0 +1,172 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Admin\Resources\BlogCategories\Pages\CreateBlogCategory;
+use App\Filament\Admin\Resources\BlogCategories\Pages\ListBlogCategories;
+use App\Filament\Admin\Resources\BlogPosts\Pages\CreateBlogPost;
+use App\Filament\Admin\Resources\BlogPosts\Pages\ListBlogPosts;
+use App\Models\BlogCategory;
+use App\Models\BlogPost;
+use App\Models\User;
+use Database\Seeders\BlogContentSeeder;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class BlogTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_blog_index_filters_published_articles_by_active_category(): void
+    {
+        $quality = BlogCategory::query()->create(['name' => 'Quality']);
+        $trade = BlogCategory::query()->create(['name' => 'Trade']);
+        $inactive = BlogCategory::query()->create(['name' => 'Hidden', 'is_active' => false]);
+
+        $this->createPost($quality, 'Quality feature', ['is_featured' => true]);
+        $this->createPost($quality, 'Quality article');
+        $this->createPost($trade, 'Trade article');
+        $this->createPost($inactive, 'Hidden category article');
+        $this->createPost($trade, 'Draft article', ['status' => 'draft']);
+        $this->createPost($trade, 'Scheduled article', ['published_at' => now()->addDay()]);
+
+        $this->get(route('certification'))
+            ->assertOk()
+            ->assertSee('Quality feature')
+            ->assertSee('Quality article')
+            ->assertSee('Trade article')
+            ->assertDontSee('Hidden category article')
+            ->assertDontSee('Draft article')
+            ->assertDontSee('Scheduled article');
+
+        $this->get(route('certification', ['category' => $quality->slug]))
+            ->assertOk()
+            ->assertSee('Quality feature')
+            ->assertSee('Quality article')
+            ->assertDontSee('Trade article');
+
+        $this->get(route('certification', ['category' => $inactive->slug]))
+            ->assertNotFound();
+    }
+
+    public function test_published_article_has_a_sanitized_reading_page_and_related_posts(): void
+    {
+        $category = BlogCategory::query()->create(['name' => 'Export Guide']);
+        $post = $this->createPost($category, 'First export guide', [
+            'body' => '<p>Useful <strong>export guidance</strong>.</p><script>window.alert("unsafe")</script>',
+        ]);
+        $related = $this->createPost($category, 'Another export guide');
+        $draft = $this->createPost($category, 'Private draft', ['status' => 'draft']);
+
+        $html = $this->get(route('blog.show', $post->slug))
+            ->assertOk()
+            ->assertSee('First export guide')
+            ->assertSee('Useful')
+            ->assertSee('export guidance')
+            ->assertSee('Another export guide')
+            ->assertSee('<meta property="og:type" content="article">', false)
+            ->assertSee('"@type":"BlogPosting"', false)
+            ->assertDontSee('window.alert')
+            ->assertDontSee($draft->title)
+            ->getContent();
+
+        $this->assertSame(1, preg_match_all('/<h1(?:\s|>)/i', $html));
+
+        $this->get(route('blog.show', $draft->slug))->assertNotFound();
+        $this->get(route('blog.show', 'missing-article'))->assertNotFound();
+
+        $this->get(route('sitemap'))
+            ->assertOk()
+            ->assertSee(route('blog.show', $post->slug), false)
+            ->assertSee(route('blog.show', $related->slug), false)
+            ->assertDontSee($draft->slug);
+    }
+
+    public function test_admin_can_create_blog_categories_and_publish_articles(): void
+    {
+        Storage::fake('public');
+
+        $admin = User::query()->create([
+            'name' => 'Blog Admin',
+            'email' => 'blog-admin@example.com',
+            'password' => 'test-password',
+        ]);
+        $admin->forceFill(['is_admin' => true])->save();
+        Filament::setCurrentPanel('admin');
+
+        Livewire::actingAs($admin)
+            ->test(CreateBlogCategory::class)
+            ->fillForm([
+                'name' => 'Buyer Resources',
+                'slug' => '',
+                'description' => 'Guides for international buyers.',
+                'sort_order' => 1,
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasNoErrors();
+
+        $category = BlogCategory::query()->where('slug', 'buyer-resources')->firstOrFail();
+
+        Livewire::actingAs($admin)
+            ->test(CreateBlogPost::class)
+            ->fillForm([
+                'title' => 'Planning a produce order',
+                'slug' => '',
+                'blog_category_id' => $category->id,
+                'author_name' => 'Deshmaya Team',
+                'excerpt' => 'A practical order planning guide.',
+                'body' => '<p>Confirm the order requirements before sourcing.</p>',
+                'status' => 'published',
+                'published_at' => now()->toDateTimeString(),
+                'is_featured' => true,
+            ])
+            ->call('create')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('blog_posts', [
+            'slug' => 'planning-a-produce-order',
+            'blog_category_id' => $category->id,
+            'status' => 'published',
+            'is_featured' => true,
+        ]);
+        $this->get(route('blog.show', 'planning-a-produce-order'))->assertOk();
+
+        Livewire::actingAs($admin)
+            ->test(ListBlogPosts::class)
+            ->assertSee('Planning a produce order');
+
+        Livewire::actingAs($admin)
+            ->test(ListBlogCategories::class)
+            ->assertSee('Buyer Resources');
+    }
+
+    public function test_starter_blog_content_seeder_is_repeatable(): void
+    {
+        Storage::fake('public');
+
+        $this->seed(BlogContentSeeder::class);
+        $this->seed(BlogContentSeeder::class);
+
+        $this->assertSame(5, BlogCategory::query()->count());
+        $this->assertSame(7, BlogPost::query()->count());
+        $this->assertSame(7, BlogPost::query()->published()->count());
+        $this->assertSame(1, BlogPost::query()->where('is_featured', true)->count());
+    }
+
+    private function createPost(BlogCategory $category, string $title, array $overrides = []): BlogPost
+    {
+        return BlogPost::query()->create(array_merge([
+            'blog_category_id' => $category->id,
+            'title' => $title,
+            'excerpt' => "{$title} summary.",
+            'body' => '<p>Helpful article content for readers.</p>',
+            'author_name' => 'Deshmaya Team',
+            'status' => 'published',
+            'published_at' => now()->subDay(),
+        ], $overrides));
+    }
+}

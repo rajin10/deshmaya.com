@@ -31,7 +31,7 @@
                             </div>
                         </div>
                     @else
-                        <a href="{{ route($item['route']) }}" @class(['site-nav__link', 'is-active' => request()->routeIs($item['route'])]) @if(request()->routeIs($item['route'])) aria-current="page" @endif>{{ $item['label'] }}</a>
+                        <a href="{{ route($item['route']) }}" @class(['site-nav__link', 'is-active' => request()->routeIs($item['route']) || ($item['route'] === 'certification' && request()->routeIs('blog.*'))]) @if(request()->routeIs($item['route']) || ($item['route'] === 'certification' && request()->routeIs('blog.*'))) aria-current="page" @endif>{{ $item['label'] }}</a>
                     @endif
                 @endif
             @endforeach
@@ -73,7 +73,7 @@
                         </div>
                     </div>
                 @else
-                    <a href="{{ route($item['route']) }}" @click="open = false" @class(['mobile-nav__link', 'is-active' => request()->routeIs($item['route'])]) @if(request()->routeIs($item['route'])) aria-current="page" @endif>
+                    <a href="{{ route($item['route']) }}" @click="open = false" @class(['mobile-nav__link', 'is-active' => request()->routeIs($item['route']) || ($item['route'] === 'certification' && request()->routeIs('blog.*'))]) @if(request()->routeIs($item['route']) || ($item['route'] === 'certification' && request()->routeIs('blog.*'))) aria-current="page" @endif>
                         <span>{{ $item['label'] }}</span><span class="mobile-nav__arrow" aria-hidden="true">→</span>
                     </a>
                 @endif

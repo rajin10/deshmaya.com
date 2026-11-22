@@ -20,9 +20,7 @@ class PublicPagesTest extends TestCase
         $this->get(route('about'))->assertOk()->assertSee('Growing Bangladesh');
         $this->get(route('certification'))
             ->assertOk()
-            ->assertSee('Insights for global buyers')
-            ->assertSee('A practical guide to exporting agricultural products')
-            ->assertSee('How to choose fresh produce that travels well');
+            ->assertSee('Insights for global buyers');
         $this->get(route('how-we-export'))->assertOk()->assertSee('From farm to global market');
         $this->get(route('export-markets'))->assertOk()->assertSee('Our Market Reach');
         $this->get(route('quality-packaging'))->assertOk()->assertSeeText('Quality & Packaging');

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ContactMessageController;
+use App\Http\Controllers\BlogController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\QuoteRequestController;
@@ -16,7 +17,8 @@ Route::view('/about-us', 'pages.about')->name('about');
 Route::get('/products', [ProductController::class, 'index'])->name('products.index');
 Route::get('/products/category/{slug}', [ProductController::class, 'category'])->name('products.category');
 Route::get('/products/{slug}', [ProductController::class, 'show'])->name('products.show');
-Route::view('/certification', 'pages.certification')->name('certification');
+Route::get('/certification', [BlogController::class, 'index'])->name('certification');
+Route::get('/certification/{slug}', [BlogController::class, 'show'])->name('blog.show');
 Route::view('/how-we-export', 'pages.how-we-export')->name('how-we-export');
 Route::view('/export-markets', 'pages.export-markets')->name('export-markets');
 Route::view('/quality-packaging', 'pages.quality-packaging')->name('quality-packaging');
