@@ -27,7 +27,7 @@
         <nav class="blog-article__breadcrumb" aria-label="Breadcrumb">
             <a href="{{ route('home') }}">Home</a>
             <span aria-hidden="true">/</span>
-            <a href="{{ route('certification') }}">Certifications</a>
+            <a href="{{ route('certification') }}">Blog</a>
             <span aria-hidden="true">/</span>
             <a href="{{ route('certification', ['category' => $blogPost->category->slug]) }}">{{ $blogPost->category->name }}</a>
         </nav>
