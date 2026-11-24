@@ -33,12 +33,12 @@ return [
         'contact' => [
             'type' => 'text',
             'values' => [
-                'phone_primary' => '',
-                'phone_secondary' => '',
+                'phone_primary' => '+880 1577-775921',
+                'phone_secondary' => '+880 1577-775921',
                 'whatsapp' => '+8801577775921',
-                'email_primary' => '',
-                'email_secondary' => '',
-                'address' => 'Dhaka, Bangladesh',
+                'email_primary' => 'info@deshmaya.com',
+                'email_secondary' => 'info@deshmaya.com',
+                'address' => 'Titash Road, Rampura, Dhaka - 1219',
                 'map_embed' => '',
                 'working_hours' => '',
             ],
@@ -78,7 +78,7 @@ return [
         'mail' => [
             'type' => 'text',
             'values' => [
-                'notification_email' => '',
+                'notification_email' => 'info@deshmaya.com',
                 'from_name' => 'Deshmaya',
             ],
         ],
