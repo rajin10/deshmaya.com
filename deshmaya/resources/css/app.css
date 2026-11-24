@@ -684,7 +684,8 @@ body.quick-view-open { overflow: hidden; }
     .produce-marquee__item { width: 96px; flex-basis: 96px; }
     .produce-marquee__media { width: 82px; }
     .split-feature, .split-feature--reverse, .market-layout, .packaging-layout { grid-template-columns: 1fr; gap: 26px; }
-    .split-feature--reverse .split-feature__copy, .split-feature--reverse .split-feature__image { order: initial; }
+    .split-feature--reverse .split-feature__copy { order: 2; }
+    .split-feature--reverse .split-feature__image { order: 1; }
     .split-feature__image { min-height: 250px; }
     .product-grid, .product-grid--related { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .product-card__image-link { height: 145px; }
