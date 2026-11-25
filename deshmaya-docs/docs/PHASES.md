@@ -49,7 +49,7 @@ Backend phases (0-4) do not need page designs. Phase 6 implementation may use th
 ## Phase 4 - Forms and Submissions
 
 - [x] contact_messages + quote_requests tables/models
-- [x] Form request validation, honeypot, throttle, captcha
+- [x] Form request validation, honeypot, throttle
 - [x] Mail notification to admin (queue)
 - [x] Admin lists: search, filter, status, view, delete, CSV export
 - [x] Dashboard home: counts of new messages/quotes and latest submissions
@@ -126,12 +126,12 @@ Do not treat the started Phase 7 code as complete or production-ready. Current P
 3. Verify `robots.txt`, XML sitemap syntax/content, canonical URLs, Organization/Product JSON-LD, OG images, and 404/500 behavior on staging/production-like host. Ensure sitemap contains only active public pages/products/categories and that its URLs use the canonical host.
 4. Test current Chrome/Edge/Firefox and Safari where available, including iOS Safari and Android Chrome, at the relevant device sizes. Record browser/device/OS and failures.
 5. Complete keyboard-only and screen-reader spot checks, visible focus, labels/errors, heading order, image alternatives, reduced-motion behavior, and WCAG AA text/UI contrast; record findings and fixes.
-6. Review security end-to-end: headers/HSTS behind the actual HTTPS proxy, CSRF, form throttle/honeypot/captcha, admin auth/authorization/session behavior, upload validation (MIME/type/size), exposed files, dependency advisories, and error/debug leakage. Do not add a restrictive CSP until all required inline scripts and third-party integrations are inventoried and tested.
+6. Review security end-to-end: headers/HSTS behind the actual HTTPS proxy, CSRF, form throttle/honeypot, admin auth/authorization/session behavior, upload validation (MIME/type/size), exposed files, dependency advisories, and error/debug leakage. Do not add a restrictive CSP until all required inline scripts and third-party integrations are inventoried and tested.
 7. Before a 4K upload test, obtain cPanel PHP/web-server limits (`upload_max_filesize`, `post_max_size`, `memory_limit`, execution time), PHP extensions (GD/Imagick), disk quota, and queue/cron behavior. Current app limits: product/category media 10 MiB/file, gallery max 20 files, logo/favicon/loader 4 MiB, OG image 8 MiB. Confirm or deliberately revise these limits before testing representative 4K files through the admin and verifying conversions, queue completion, storage, and site stability.
 
 ### Finally: Phase 8 deployment/handover
 
-1. Obtain the production domain, cPanel/PHP/database/SMTP configuration, notification address, Turnstile keys, admin account owner, and backup/monitoring contact through a secure channel; never commit secrets.
+1. Obtain the production domain, cPanel/PHP/database/SMTP configuration, notification address, admin account owner, and backup/monitoring contact through a secure channel; never commit secrets.
 2. Follow `DEPLOYMENT_CPANEL.md`: provision document root and environment, deploy built assets, configure database/storage permissions, run reviewed migrations, and configure scheduler/queue cron.
 3. Enable AutoSSL/HTTPS and verify canonical/sitemap URLs and HSTS on the real host; configure optional CDN only if approved.
 4. Run production smoke checks for public pages, forms/mail queue, admin access, media uploads, sitemap/robots, 404/500, backups and restore procedure; confirm debug is disabled.
@@ -142,5 +142,5 @@ Do not treat the started Phase 7 code as complete or production-ready. Current P
 - Approved image files and page/slot mapping; responsive design frames and their target widths.
 - Production domain and authorized staging/production access.
 - cPanel PHP version/extensions/limits and available SSH/cron access.
-- SMTP settings, Turnstile site/secret keys, admin notification email, and analytics/third-party requirements.
+- SMTP settings, admin notification email, and analytics/third-party requirements.
 - Confirmation of sitemap indexing policy, map/embed choice, and who receives admin credentials.

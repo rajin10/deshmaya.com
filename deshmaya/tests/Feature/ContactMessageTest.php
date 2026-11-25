@@ -7,8 +7,6 @@ use App\Mail\SubmissionNotification;
 use App\Models\ContactMessage;
 use Filament\Actions\Exports\Models\Export;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Client\Request as ClientRequest;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -27,7 +25,9 @@ class ContactMessageTest extends TestCase
             ->assertSee('name="message"', false)
             ->assertSee('name="website"', false)
             ->assertSee('placeholder="+880 1XXX XXXXXX"', false)
-            ->assertSee('placeholder="Bangladesh"', false);
+            ->assertSee('placeholder="Bangladesh"', false)
+            ->assertDontSee('cf-turnstile')
+            ->assertDontSee('Online form security is not configured');
     }
 
     public function test_valid_contact_submission_is_stored_and_queues_admin_notification(): void
@@ -86,33 +86,6 @@ class ContactMessageTest extends TestCase
             ->assertRedirect(route('contact'))
             ->assertSessionHas('status', 'Thank you. Your submission has been received.');
 
-        $this->assertDatabaseCount('contact_messages', 0);
-        Mail::assertNothingQueued();
-    }
-
-    public function test_invalid_turnstile_token_rejects_contact_submission(): void
-    {
-        config([
-            'services.turnstile.site_key' => 'site-key',
-            'services.turnstile.secret_key' => 'secret-key',
-        ]);
-        Http::preventStrayRequests();
-        Http::fake([
-            'challenges.cloudflare.com/turnstile/v0/siteverify' => Http::response(['success' => false]),
-        ]);
-        Mail::fake();
-
-        $this->post(route('contact.submit'), [
-            'name' => 'Import Buyer',
-            'company' => 'Buyer Imports Ltd.',
-            'country' => 'Germany',
-            'email' => 'buyer@example.com',
-            'products' => 'Fresh mangoes',
-            'cf-turnstile-response' => 'invalid-token',
-        ])->assertSessionHasErrors(['cf-turnstile-response']);
-
-        Http::assertSent(fn (ClientRequest $request): bool => $request->data()['secret'] === 'secret-key'
-            && $request->data()['response'] === 'invalid-token');
         $this->assertDatabaseCount('contact_messages', 0);
         Mail::assertNothingQueued();
     }

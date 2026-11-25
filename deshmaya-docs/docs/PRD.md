@@ -50,7 +50,7 @@ Global: header, footer, loader, 404/500, sitemap.xml, robots.txt, SEO meta + Ope
 - FR-1 Brand colors stored in DB, injected as CSS variables in layout; zero hardcoded hex in templates/CSS.
 - FR-2 Business info read through one settings service, cached, cache cleared on save.
 - FR-3 Product/category CRUD with soft delete and slug auto-generation (unique).
-- FR-4 Contact and quote forms: server validation, honeypot + rate limit + captcha (Turnstile/reCAPTCHA), saved to DB, admin email notification, success/error UX.
+- FR-4 Contact and quote forms: server validation, honeypot + rate limit, saved to DB, admin email notification, success/error UX.
 - FR-5 Single product page pulls all data dynamically, related products, "Request a quote" button prefilled.
 - FR-6 Loader shows logo from admin, hides when page ready, never blocks longer than the configured max.
 - FR-7 Image upload auto-generates WebP/AVIF + multiple widths; originals up to 4K accepted.

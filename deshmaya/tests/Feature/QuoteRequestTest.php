@@ -7,7 +7,6 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\QuoteRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -22,20 +21,14 @@ class QuoteRequestTest extends TestCase
         $this->get(route('request-quote', ['product' => $product->slug]))
             ->assertOk()
             ->assertSee('Export Mangoes')
-            ->assertSee('value="'.$product->id.'" selected', false);
+            ->assertSee('value="'.$product->id.'" selected', false)
+            ->assertDontSee('cf-turnstile')
+            ->assertDontSee('Online form security is not configured');
     }
 
     public function test_valid_quote_request_is_stored_with_product_snapshot_and_notifies_admin(): void
     {
         $product = $this->createProduct('Export Mangoes');
-        config([
-            'services.turnstile.site_key' => 'site-key',
-            'services.turnstile.secret_key' => 'secret-key',
-        ]);
-        Http::preventStrayRequests();
-        Http::fake([
-            'challenges.cloudflare.com/turnstile/v0/siteverify' => Http::response(['success' => true]),
-        ]);
         Mail::fake();
 
         $this->post(route('request-quote.submit'), [
@@ -48,7 +41,6 @@ class QuoteRequestTest extends TestCase
             'quantity' => '12.5',
             'unit' => 'tonnes',
             'message' => 'Please include shipping options.',
-            'cf-turnstile-response' => 'valid-token',
             'status' => 'quoted',
         ])->assertRedirect(route('request-quote'))
             ->assertSessionHas('status', 'Thank you. Your quote request has been received.');
@@ -61,7 +53,6 @@ class QuoteRequestTest extends TestCase
             'unit' => 'tonnes',
             'status' => QuoteRequest::STATUS_NEW,
         ]);
-        Http::assertSent(fn ($request): bool => $request->data()['response'] === 'valid-token');
         Mail::assertQueued(
             SubmissionNotification::class,
             fn (SubmissionNotification $mail): bool => $mail->type === 'quote request'

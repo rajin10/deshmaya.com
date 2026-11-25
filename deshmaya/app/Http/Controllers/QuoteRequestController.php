@@ -27,7 +27,6 @@ class QuoteRequestController extends Controller
         return view('pages.request-quote', [
             'products' => $products,
             'selectedProductId' => $selectedProductId,
-            'turnstileSiteKey' => config('services.turnstile.site_key'),
         ]);
     }
 

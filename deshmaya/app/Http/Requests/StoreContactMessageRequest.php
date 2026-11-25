@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
-class StoreContactMessageRequest extends SubmissionFormRequest
+use Illuminate\Foundation\Http\FormRequest;
+
+class StoreContactMessageRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -19,14 +21,6 @@ class StoreContactMessageRequest extends SubmissionFormRequest
             'phone' => ['nullable', 'string', 'max:50'],
             'products' => ['nullable', 'string', 'max:500'],
             'message' => ['nullable', 'string', 'max:5000'],
-            ...$this->turnstileRules(),
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'cf-turnstile-response.required' => 'Please complete the security check.',
         ];
     }
 }

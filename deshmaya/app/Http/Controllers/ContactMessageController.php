@@ -13,9 +13,7 @@ class ContactMessageController extends Controller
 {
     public function create(): View
     {
-        return view('pages.contact', [
-            'turnstileSiteKey' => config('services.turnstile.site_key'),
-        ]);
+        return view('pages.contact');
     }
 
     public function store(

@@ -2,9 +2,10 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-class StoreQuoteRequest extends SubmissionFormRequest
+class StoreQuoteRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -29,14 +30,12 @@ class StoreQuoteRequest extends SubmissionFormRequest
             'quantity' => ['required', 'numeric', 'decimal:0,3', 'gt:0', 'max:999999999.999'],
             'unit' => ['required', Rule::in(['kg', 'tonnes', 'cartons', 'containers'])],
             'message' => ['nullable', 'string', 'max:5000'],
-            ...$this->turnstileRules(),
         ];
     }
 
     public function messages(): array
     {
         return [
-            'cf-turnstile-response.required' => 'Please complete the security check.',
             'product_id.exists' => 'Please select an available product.',
         ];
     }

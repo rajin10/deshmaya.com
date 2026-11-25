@@ -99,14 +99,6 @@
                     <textarea id="contact-message" name="message" rows="5" maxlength="5000" placeholder="Quantity, packaging, delivery terms, requested shipping date ..." @error('message') aria-invalid="true" @enderror>{{ old('message') }}</textarea>
                     @error('message')<p class="field-error">{{ $message }}</p>@enderror
                 </div>
-                @if ($turnstileSiteKey)
-                    <div class="form-field form-field--full">
-                        <div class="cf-turnstile" data-sitekey="{{ $turnstileSiteKey }}"></div>
-                        @error('cf-turnstile-response')<p class="field-error">{{ $message }}</p>@enderror
-                    </div>
-                @elseif (app()->isProduction())
-                    <p role="alert" class="field-error form-field--full">Online form security is not configured. Please contact us using the details above.</p>
-                @endif
                 <div class="form-field--full">
                     <button type="submit" class="button button--primary">Send inquiry <span aria-hidden="true">→</span></button>
                 </div>
@@ -124,9 +116,3 @@
     </div>
 </section>
 @endsection
-
-@if ($turnstileSiteKey)
-    @push('head')
-        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
-    @endpush
-@endif
