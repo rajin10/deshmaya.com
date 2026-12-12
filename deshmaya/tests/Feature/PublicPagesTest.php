@@ -15,7 +15,7 @@ class PublicPagesTest extends TestCase
     {
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('Delivered to the')
+            ->assertSee('Delivered with Quality.')
             ->assertSeeInOrder(['Harvest', 'Quality check', 'Packaging', 'Cold chain', 'Shipping']);
         $this->get(route('about'))->assertOk()->assertSee('Growing Bangladesh');
         $this->get(route('certification'))
