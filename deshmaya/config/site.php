@@ -10,8 +10,8 @@ return [
             'route' => 'products.index',
             'enabled' => true,
             'children' => [
-                ['label' => 'Fruits', 'route' => 'products.category', 'slug' => 'fruits'],
-                ['label' => 'Vegetables', 'route' => 'products.category', 'slug' => 'vegetables'],
+                ['label' => 'Fresh Fruits', 'route' => 'products.category', 'slug' => 'fruits'],
+                ['label' => 'Fresh Vegetables', 'route' => 'products.category', 'slug' => 'vegetables'],
                 ['label' => 'Jute & Handicrafts', 'route' => 'products.category', 'slug' => 'jute-handicrafts'],
             ],
         ],

@@ -9,10 +9,37 @@
             <h1>Fresh from Bangladesh</h1>
             <p class="section-heading__description">Browse our current selection of export-ready agricultural products.</p>
         </div>
+        @php($searchAction = $selectedCategory ? route('products.category', ['slug' => $selectedCategory]) : route('products.index'))
+        <div class="product-catalog-tools">
+            <form class="product-search" action="{{ $searchAction }}" method="GET" role="search">
+                <label class="sr-only" for="product-search">Search products by name or details</label>
+                <div class="product-search__field">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.7" />
+                        <path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                    </svg>
+                    <input id="product-search" type="search" name="q" value="{{ $searchQuery }}" maxlength="100" placeholder="Search products...">
+                </div>
+                <button class="button button--primary" type="submit">Search</button>
+                @if($searchQuery !== null)
+                    <a class="product-search__clear" href="{{ $searchAction }}">Clear</a>
+                @endif
+            </form>
+            <p class="product-results-count" aria-live="polite">
+                <strong>{{ $products->count() }}</strong>
+                {{ $products->count() === 1 ? 'product' : 'products' }}
+                {{ $searchQuery !== null ? 'found' : 'available' }}
+                @if($searchQuery !== null) for “{{ $searchQuery }}” @endif
+            </p>
+        </div>
         <nav class="category-pills" aria-label="Filter products by category">
-            <a @class(['category-pill', 'is-active' => ! $selectedCategory]) href="{{ route('products.index') }}" @if(! $selectedCategory) aria-current="page" @endif>All Products</a>
+            <a @class(['category-pill', 'is-active' => ! $selectedCategory]) href="{{ route('products.index', $searchQuery !== null ? ['q' => $searchQuery] : []) }}" @if(! $selectedCategory) aria-current="page" @endif>All Products</a>
             @foreach($categories as $category)
-                <a @class(['category-pill', 'is-active' => $selectedCategory === $category->slug]) href="{{ route('products.category', $category->slug) }}" @if($selectedCategory === $category->slug) aria-current="page" @endif>{{ $category->name }}</a>
+                <a @class(['category-pill', 'is-active' => $selectedCategory === $category->slug])
+                    href="{{ route('products.category', ['slug' => $category->slug, 'q' => $searchQuery]) }}"
+                    @if($selectedCategory === $category->slug) aria-current="page" @endif>
+                    {{ ['fruits' => 'Fresh Fruits', 'vegetables' => 'Fresh Vegetables'][$category->slug] ?? $category->name }}
+                </a>
             @endforeach
         </nav>
 
@@ -107,9 +134,15 @@
         @else
             <div class="empty-state empty-state--large">
                 <span class="empty-state__icon" aria-hidden="true">✳</span>
-                <h2>{{ $selectedCategory ? 'More products coming soon' : 'Our collection is being prepared' }}</h2>
-                <p>Please contact our team to discuss your sourcing requirements.</p>
-                <a class="button button--primary" href="{{ route('contact') }}">Talk to our team</a>
+                @if($searchQuery !== null)
+                    <h2>No matching products found</h2>
+                    <p>Try another search or clear the search to browse this collection.</p>
+                    <a class="text-link" href="{{ $searchAction }}">Clear search <span aria-hidden="true">→</span></a>
+                @else
+                    <h2>{{ $selectedCategory ? 'More products coming soon' : 'Our collection is being prepared' }}</h2>
+                    <p>Please contact our team to discuss your sourcing requirements.</p>
+                    <a class="button button--primary" href="{{ route('contact') }}">Talk to our team</a>
+                @endif
             </div>
         @endif
     </div>

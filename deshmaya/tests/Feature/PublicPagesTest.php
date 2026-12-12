@@ -226,6 +226,85 @@ class PublicPagesTest extends TestCase
             ->assertSee('<h1>Fresh from Bangladesh</h1>', false);
     }
 
+    public function test_how_we_export_page_marks_steps_checkpoints_and_documents_as_placeholders(): void
+    {
+        $html = $this->get(route('how-we-export'))
+            ->assertOk()
+            ->assertSee('Agricultural Export Process from Bangladesh')
+            ->assertSee('Placeholder content:')
+            ->assertSee('Quality checkpoint placeholder')
+            ->assertSee('Documents for each shipment')
+            ->assertSee('Placeholder only')
+            ->assertSee('not a confirmed or exhaustive document list')
+            ->getContent();
+
+        $this->assertSame(7, preg_match_all('/class="process-card"/', $html));
+        $this->assertSame(7, preg_match_all('/class="process-card__visual picture-placeholder"/', $html));
+        $this->assertSame(7, preg_match_all('/Quality checkpoint placeholder/', $html));
+        $this->assertSame(4, preg_match_all('/class="export-document-card"/', $html));
+    }
+
+    public function test_products_page_shows_the_three_requested_categories_and_search_control(): void
+    {
+        $this->seed(\Database\Seeders\CategorySeeder::class);
+
+        $this->get(route('products.index'))
+            ->assertOk()
+            ->assertSee('Fresh Fruits')
+            ->assertSee('Fresh Vegetables')
+            ->assertSee('Jute &amp; Handicrafts', false)
+            ->assertSee('<form class="product-search"', false)
+            ->assertSee('name="q"', false);
+    }
+
+    public function test_product_search_respects_the_selected_category(): void
+    {
+        $produce = Category::create([
+            'name' => 'Fresh Produce',
+            'slug' => 'fresh-produce',
+            'is_active' => true,
+        ]);
+        $fruitCategory = Category::create([
+            'parent_id' => $produce->id,
+            'name' => 'Fruits',
+            'slug' => 'fruits',
+            'is_active' => true,
+        ]);
+        $vegetableCategory = Category::create([
+            'parent_id' => $produce->id,
+            'name' => 'Vegetables',
+            'slug' => 'vegetables',
+            'is_active' => true,
+        ]);
+        Product::create([
+            'category_id' => $fruitCategory->id,
+            'name' => 'Bangladesh Mango',
+            'slug' => 'bangladesh-mango',
+            'short_description' => 'Sweet seasonal fruit for export.',
+            'is_active' => true,
+        ]);
+        Product::create([
+            'category_id' => $vegetableCategory->id,
+            'name' => 'Green Chili',
+            'slug' => 'green-chili',
+            'short_description' => 'Fresh spicy vegetable.',
+            'is_active' => true,
+        ]);
+
+        $this->get(route('products.index', ['q' => 'seasonal fruit']))
+            ->assertOk()
+            ->assertSee('Bangladesh Mango')
+            ->assertDontSee('Green Chili')
+            ->assertSee('value="seasonal fruit"', false);
+
+        $this->get(route('products.category', ['slug' => 'vegetables', 'q' => 'seasonal fruit']))
+            ->assertOk()
+            ->assertSee('No matching products found')
+            ->assertDontSee('Bangladesh Mango')
+            ->assertDontSee('Green Chili')
+            ->assertSee('value="seasonal fruit"', false);
+    }
+
     public function test_robots_and_sitemap_include_public_routes_and_active_catalog_items(): void
     {
         $category = Category::create([

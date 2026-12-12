@@ -12,23 +12,31 @@ class ProductController extends Controller
     public function index(Request $request): View
     {
         $category = $request->query('category');
+        $searchQuery = $request->query('q');
 
-        return $this->listing(is_string($category) ? $category : null);
+        return $this->listing(
+            is_string($category) ? $category : null,
+            is_string($searchQuery) ? $searchQuery : null,
+        );
     }
 
-    public function category(string $slug): View
+    public function category(Request $request, string $slug): View
     {
         $category = Category::query()
             ->active()
             ->whereNotNull('parent_id')
             ->where('slug', $slug)
             ->firstOrFail();
+        $searchQuery = $request->query('q');
 
-        return $this->listing($category->slug);
+        return $this->listing($category->slug, is_string($searchQuery) ? $searchQuery : null);
     }
 
-    private function listing(?string $requestedCategory): View
+    private function listing(?string $requestedCategory, ?string $requestedSearch): View
     {
+        $searchQuery = trim($requestedSearch ?? '');
+        $searchQuery = $searchQuery !== '' ? $searchQuery : null;
+
         $categories = Category::query()
             ->active()
             ->with('media')
@@ -50,10 +58,19 @@ class ProductController extends Controller
                 'category',
                 fn ($categoryQuery) => $categoryQuery->where('slug', $selectedCategory),
             ))
+            ->when($searchQuery !== null, function ($query) use ($searchQuery): void {
+                $pattern = '%'.$searchQuery.'%';
+                $query->where(function ($searchQueryBuilder) use ($pattern): void {
+                    $searchQueryBuilder
+                        ->where('name', 'like', $pattern)
+                        ->orWhere('short_description', 'like', $pattern)
+                        ->orWhere('description', 'like', $pattern);
+                });
+            })
             ->ordered()
             ->get();
 
-        return view('pages.products.index', compact('categories', 'products', 'selectedCategory'));
+        return view('pages.products.index', compact('categories', 'products', 'selectedCategory', 'searchQuery'));
     }
 
     public function show(string $slug): View
