@@ -24,6 +24,7 @@ class SeoController extends Controller
             'home',
             'about',
             'products.index',
+            'certifications',
             'certification',
             'quality-packaging',
             'how-we-export',

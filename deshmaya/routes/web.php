@@ -17,6 +17,7 @@ Route::view('/about-us', 'pages.about')->name('about');
 Route::get('/products', [ProductController::class, 'index'])->name('products.index');
 Route::get('/products/category/{slug}', [ProductController::class, 'category'])->name('products.category');
 Route::get('/products/{slug}', [ProductController::class, 'show'])->name('products.show');
+Route::view('/certifications', 'pages.certifications')->name('certifications');
 Route::get('/certification', [BlogController::class, 'index'])->name('certification');
 Route::get('/certification/{slug}', [BlogController::class, 'show'])->name('blog.show');
 Route::view('/how-we-export', 'pages.how-we-export')->name('how-we-export');

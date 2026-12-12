@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', 'Fresh from Bangladesh. Delivered with Quality.')
-@section('description', 'Premium fruits and vegetables for global markets, sourced with care, carefully graded, and professionally prepared to meet international buyer requirements.')
+@section('title', 'Source the Best of Bangladesh. Reliably With Confidence.')
+@section('description', 'Quality fruits, vegetables and agricultural products, carefully sourced from trusted growers and prepared for reliable international supply.')
 @section('content')
     <section class="section-shell home-produce-section" id="categories">
         <div class="container-shell">
@@ -60,11 +60,23 @@
     <section class="section-shell home-film" aria-labelledby="home-film-title">
         <div class="container-shell">
             <div class="home-film__intro">
-                <p class="eyebrow" data-reveal>Fresh from Bangladesh.</p>
-                <h1 id="home-film-title" data-reveal style="--reveal-delay:80ms">Delivered with Quality.</h1>
+                <p class="eyebrow" data-reveal>Source the Best of Bangladesh</p>
+                <h1 id="home-film-title" data-reveal style="--reveal-delay:80ms">Reliably With Confidence</h1>
                 <p class="home-film__copy" data-reveal style="--reveal-delay:140ms">
-                    Premium fruits and vegetables for global markets, sourced with care, carefully graded, and professionally prepared to meet international buyer requirements.
+                    Quality fruits, vegetables and agricultural products, carefully sourced from trusted growers and prepared for reliable international supply.
                 </p>
+                @php($homeWhatsappNumber = preg_replace('/\D+/', '', (string) setting('contact.whatsapp', config('site-settings.groups.contact.values.whatsapp'))))
+                <div class="home-film__actions" data-reveal style="--reveal-delay:200ms">
+                    <a class="button button--primary home-film__action" href="{{ route('request-quote') }}">
+                        Request a Quote <span aria-hidden="true">→</span>
+                    </a>
+                    @if($homeWhatsappNumber !== '')
+                        <a class="button button--whatsapp home-film__action" href="https://wa.me/{{ $homeWhatsappNumber }}"
+                            target="_blank" rel="noopener noreferrer">
+                            Chat on WhatsApp <span aria-hidden="true">↗</span>
+                        </a>
+                    @endif
+                </div>
             </div>
             <figure class="home-film__media">
                 <video class="home-film__video" autoplay muted loop playsinline preload="auto"

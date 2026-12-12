@@ -105,6 +105,10 @@
 .home-film__intro .eyebrow { margin-bottom: 10px; font-size: var(--text-caption); }
 .home-film__intro h1 { max-width: 720px; margin-inline: auto; color: var(--brand-primary-dark); font-size: clamp(32px, 4vw, 48px); line-height: 1.15; }
 .home-film__copy { max-width: 700px; margin: 9px auto 0; color: var(--brand-text-muted); font-size: var(--text-medium); line-height: 1.65; }
+.home-film__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 22px; }
+.home-film__action { min-height: 50px; border-radius: 999px; padding-inline: 23px; }
+.button--whatsapp { border-color: rgb(37 211 102 / .28); background: #f0fbf4; color: #0c6b3b; box-shadow: 0 8px 18px rgb(4 63 41 / .07); }
+.button--whatsapp:hover { border-color: rgb(37 211 102 / .65); background: #e4f8eb; color: #064b2a; box-shadow: 0 12px 24px rgb(4 63 41 / .12); }
 .home-film__media { position: relative; width: 100%; margin-inline: auto; overflow: hidden; border: 1px solid var(--brand-border); border-radius: 10px; background: #0b1f1d; box-shadow: 0 16px 36px rgb(4 63 41 / .1); }
 .home-film__video { display: block; width: 100%; aspect-ratio: 2.5 / 1; background: #0b1f1d; object-fit: cover; }
 .home-film__caption { display: flex; min-height: 40px; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; border-top: 1px solid var(--brand-border); background: white; padding: 9px 13px; color: var(--brand-text-muted); font-size: var(--text-caption); }
@@ -390,19 +394,22 @@ body.quick-view-open { overflow: hidden; }
 .in-season-product__placeholder { background: var(--brand-surface); color: var(--brand-primary); }
 .in-season-panel__empty { border-top: 1px solid var(--brand-border); padding-block: 10px; color: var(--brand-text-muted); font-size: var(--text-caption); line-height: 1.5; }
 .in-season-panel__link { display: inline-flex; gap: 4px; margin-top: 8px; color: var(--brand-primary); font-size: var(--text-caption); font-weight: 750; }
-.season-calendar-section { border-block: 1px solid var(--brand-border); padding-block: 28px 36px; }
+.season-calendar-section { border-block: 1px solid var(--brand-border); background: linear-gradient(180deg, var(--brand-surface), white 74%); padding-block: 28px 36px; }
 .season-calendar__heading { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
 .season-calendar__heading .eyebrow { margin: 0; color: var(--brand-text); font-size: var(--text-caption); }
-.season-calendar__heading h2, .related-products-heading h2 { color: var(--brand-primary-dark); font-size: 18px; }
-.season-calendar__legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--brand-text-muted); font-size: var(--text-caption); }
+.season-calendar__heading h2, .related-products-heading h2 { color: var(--brand-primary-dark); font-size: 20px; }
+.season-calendar__legend { display: flex; flex-wrap: wrap; gap: 7px; color: var(--brand-text-muted); font-size: var(--text-caption); }
 .season-calendar__legend span { display: flex; align-items: center; gap: 5px; }
-.season-calendar__legend i { width: 6px; height: 6px; background: #aeb5b0; }
+.season-calendar__legend span { border: 1px solid var(--brand-border); border-radius: 999px; background: white; padding: 5px 9px; }
+.season-calendar__legend i { width: 7px; height: 7px; border-radius: 50%; background: #aeb5b0; }
 .season-calendar__legend i.is-available { background: var(--brand-accent); }
+.season-calendar__legend i.is-current { border: 1px solid var(--brand-primary); background: white; }
 .season-months { position: relative; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0; min-height: 82px; margin: 0; padding: 0; list-style: none; }
 .season-months::before { position: absolute; top: 39px; right: 0; left: 0; z-index: 0; height: 2px; background: var(--brand-border); content: ''; }
 .season-month { position: relative; z-index: 1; min-width: 0; text-align: center; }
 .season-month__name { position: absolute; top: 0; right: 0; left: 0; color: var(--brand-text-muted); font-size: var(--text-caption); text-transform: uppercase; }
-.season-month__dot { position: absolute; top: 36px; left: calc(50% - 2px); width: 5px; height: 5px; border-radius: 50%; background: var(--brand-primary); }
+.season-month__dot { position: absolute; top: 36px; left: calc(50% - 2px); width: 5px; height: 5px; border-radius: 50%; background: #aeb5b0; }
+.season-month.is-available .season-month__dot { background: var(--brand-accent); }
 .season-month__status { position: absolute; top: 16px; left: 8%; display: grid; width: 84%; min-height: 27px; place-items: center; border: 1px solid var(--brand-border); border-radius: 3px; background: white; color: var(--brand-text-muted); font-size: var(--text-caption); text-transform: uppercase; }
 .season-month:nth-child(even) .season-month__name { top: auto; bottom: 0; }
 .season-month:nth-child(even) .season-month__status { top: 44px; }
@@ -476,6 +483,41 @@ body.quick-view-open { overflow: hidden; }
 .quality-card__body { padding: 18px; }
 .quality-card h3 { color: var(--brand-primary-dark); font-size: 16px; }
 .quality-card p { margin-top: 8px; color: var(--brand-text-muted); font-size: var(--text-small); line-height: 1.7; }
+.certifications-hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--brand-border); background: radial-gradient(circle at 88% 18%, color-mix(in srgb, var(--brand-accent) 15%, transparent), transparent 28%), linear-gradient(135deg, #f7faf6, #eef5ef 58%, #fbfcfa); }
+.certifications-hero::after { position: absolute; top: -180px; right: -90px; width: 430px; aspect-ratio: 1; border: 1px solid color-mix(in srgb, var(--brand-primary) 10%, transparent); border-radius: 50%; content: ''; pointer-events: none; }
+.certifications-hero .container-shell { position: relative; z-index: 1; }
+.certifications-hero__breadcrumb { display: flex; align-items: center; gap: 10px; padding-top: 24px; color: var(--brand-text-muted); font-size: var(--text-small); }
+.certifications-hero__breadcrumb a:hover { color: var(--brand-primary); text-decoration: underline; }
+.certifications-hero__content { max-width: 760px; padding-block: 42px 62px; }
+.certifications-hero__content h1 { color: var(--brand-primary-dark); font-size: clamp(38px, 5vw, 62px); }
+.certifications-hero__content > p:not(.eyebrow) { max-width: 660px; margin-top: 15px; color: var(--brand-text-muted); font-size: var(--text-medium); line-height: 1.75; }
+.certifications-documents { padding-block: clamp(54px, 7vw, 88px); background: linear-gradient(180deg, white, color-mix(in srgb, var(--brand-surface) 66%, white)); }
+.certifications-documents__heading { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
+.certifications-documents__heading h2 { color: var(--brand-primary-dark); font-size: clamp(30px, 4vw, 42px); }
+.certifications-documents__heading > div > p:last-child { margin-top: 10px; color: var(--brand-text-muted); line-height: 1.65; }
+.credential-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.credential-card { overflow: hidden; border: 1px solid var(--brand-border); border-radius: 14px; background: white; box-shadow: 0 12px 32px rgb(4 63 41 / .07); transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease; }
+.credential-card:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--brand-primary) 25%, var(--brand-border)); box-shadow: 0 18px 38px rgb(4 63 41 / .12); }
+.credential-card__preview { position: relative; display: grid; min-height: 205px; place-items: center; overflow: hidden; background: radial-gradient(circle at 18% 20%, rgb(255 255 255 / .9), transparent 32%), linear-gradient(140deg, #edf4ed, #e4eee6); }
+.credential-card__preview::before, .credential-card__preview::after { position: absolute; width: 190px; aspect-ratio: 1; border: 1px solid rgb(20 90 50 / .08); border-radius: 50%; content: ''; }
+.credential-card__preview::before { top: -130px; right: -70px; }
+.credential-card__preview::after { bottom: -155px; left: -90px; }
+.credential-card__badge { position: absolute; top: 14px; left: 14px; z-index: 1; border: 1px solid color-mix(in srgb, var(--brand-accent) 30%, white); border-radius: 999px; background: rgb(255 255 255 / .88); padding: 6px 10px; color: var(--brand-primary-dark); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.credential-card__sheet { position: relative; display: grid; width: 132px; height: 156px; align-content: center; justify-items: center; gap: 10px; transform: rotate(-3deg); border: 1px solid #dfe7df; border-radius: 5px; background: linear-gradient(155deg, white, #f8faf8); box-shadow: 0 12px 26px rgb(4 63 41 / .12); }
+.credential-card__sheet::before { position: absolute; inset: 9px; border: 1px solid #e8eee8; border-radius: 2px; content: ''; }
+.credential-card__seal { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid color-mix(in srgb, var(--brand-primary) 25%, white); border-radius: 50%; background: color-mix(in srgb, var(--brand-primary) 7%, white); color: var(--brand-primary); }
+.credential-card__seal svg { width: 22px; height: 22px; }
+.credential-card__sheet-line { width: 72px; height: 4px; border-radius: 4px; background: #dce6dd; }
+.credential-card__sheet-line--short { width: 48px; }
+.credential-card__body { padding: 20px; }
+.credential-card__type { color: var(--brand-primary); font-size: var(--text-caption); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.credential-card h3 { margin-top: 8px; color: var(--brand-primary-dark); font-size: 19px; }
+.credential-card__status { margin-top: 8px; color: var(--brand-text-muted); font-size: var(--text-small); }
+.credential-card dl { display: grid; gap: 10px; margin: 18px 0 0; border-top: 1px solid var(--brand-border); padding-top: 14px; }
+.credential-card dl div { display: flex; justify-content: space-between; gap: 12px; font-size: var(--text-caption); }
+.credential-card dt { color: var(--brand-text-muted); }
+.credential-card dd { margin: 0; color: var(--brand-text); font-weight: 700; text-align: right; }
+.certifications-documents__notice { margin-top: 22px; border-left: 3px solid var(--brand-accent); background: color-mix(in srgb, var(--brand-surface) 78%, white); padding: 13px 16px; color: var(--brand-text-muted); font-size: var(--text-small); line-height: 1.65; }
 .packaging-layout { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 60px; }
 .packaging-layout h2 { max-width: 500px; }
 .packaging-layout .prose-copy { max-width: 590px; }
@@ -486,13 +528,15 @@ body.quick-view-open { overflow: hidden; }
 .contact-map-section { padding-top: clamp(20px, 3vw, 38px); background: var(--brand-surface); }
 .contact-map-frame { position: relative; min-height: 390px; padding-bottom: 48px; }
 .contact-map-hero { position: absolute; inset: 0 0 48px; display: block; width: 100%; height: calc(100% - 48px); border-radius: 9px; background: linear-gradient(135deg, #dce9df, #c9ded0 55%, #e8eee8); object-fit: cover; }
-.contact-channel-panel { position: absolute; right: 12px; bottom: 0; left: 12px; z-index: 1; display: flex; min-height: 130px; align-items: center; justify-content: space-between; gap: 24px; border-radius: 10px; background: var(--brand-primary-dark); padding: 22px 28px; color: white; box-shadow: 0 14px 36px rgb(4 63 41 / .17); }
-.contact-channel-panel h1 { flex: 0 0 auto; color: white; font-size: 23px; letter-spacing: -.02em; }
-.contact-channel-list { display: flex; width: min(100%, 760px); gap: 18px; }
-.contact-channel { display: flex; min-width: 0; flex: 1; align-items: center; justify-content: center; gap: 11px; color: white; font-size: var(--text-small); font-weight: 650; overflow-wrap: anywhere; }
-.contact-channel:hover { color: #d3efb4; }
+.contact-channel-panel { position: absolute; right: 12px; bottom: 0; left: 12px; z-index: 1; display: flex; min-height: 138px; align-items: center; justify-content: space-between; gap: 24px; border: 1px solid rgb(255 255 255 / .18); border-radius: 16px; background: linear-gradient(125deg, #043f29, #145a32 72%, #0d5140); padding: 22px 28px; color: white; box-shadow: 0 18px 42px rgb(4 63 41 / .24); }
+.contact-channel-panel h1 { flex: 0 0 auto; color: white; font-size: 25px; letter-spacing: -.02em; }
+.contact-channel-list { display: flex; width: min(100%, 790px); gap: 10px; }
+.contact-channel { display: flex; min-width: 0; min-height: 68px; flex: 1; align-items: center; justify-content: flex-start; gap: 11px; border: 1px solid rgb(255 255 255 / .17); border-radius: 12px; background: rgb(255 255 255 / .07); padding: 10px 12px; color: white; font-size: var(--text-small); font-weight: 650; overflow-wrap: anywhere; transition: transform .2s ease, border-color .2s ease, background-color .2s ease; }
+.contact-channel:hover { transform: translateY(-2px); border-color: rgb(211 239 180 / .7); background: rgb(255 255 255 / .13); color: #d3efb4; }
+.contact-channel--whatsapp { border-color: rgb(37 211 102 / .55); background: rgb(37 211 102 / .13); }
+.contact-channel--whatsapp:hover { border-color: #6de99b; background: rgb(37 211 102 / .2); }
 .contact-channel-empty { max-width: 430px; color: rgb(255 255 255 / .8); font-size: var(--text-small); line-height: 1.6; }
-.contact-channel__icon { display: grid; width: 39px; height: 39px; flex: 0 0 auto; place-items: center; border: 1px solid rgb(255 255 255 / .35); border-radius: 50%; color: #d3efb4; font-size: 18px; }
+.contact-channel__icon { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border: 1px solid rgb(211 239 180 / .38); border-radius: 50%; background: rgb(255 255 255 / .08); color: #d3efb4; font-size: 18px; }
 .contact-channel__icon svg { width: 19px; height: 19px; }
 .contact-channel small { display: block; margin-bottom: 2px; color: rgb(255 255 255 / .7); font-size: var(--text-caption); font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
 .contact-section { padding-top: clamp(56px, 7vw, 86px); }
@@ -556,13 +600,10 @@ body.quick-view-open { overflow: hidden; }
 .site-footer__bottom p, .site-footer__bottom a { color: rgb(255 255 255 / .62); font-size: var(--text-caption); }
 .site-footer__bottom a:hover { color: white; }
 
-.whatsapp-float { position: fixed; right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 80; display: grid; width: 60px; height: 60px; place-items: center; border-radius: 50%; background: #25d366; color: white; box-shadow: 0 8px 24px rgb(0 0 0 / .24); transition: transform .2s ease, background-color .2s ease; }
-.whatsapp-float::before { position: absolute; z-index: -1; inset: -5px; border: 2px solid #25d366; border-radius: inherit; content: ''; animation: whatsapp-pulse 1.8s ease-out infinite; }
-.whatsapp-float:hover { transform: translateY(-3px); background: #1ebe5d; color: white; }
+.whatsapp-float { position: fixed; right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 80; display: flex; min-height: 58px; align-items: center; justify-content: center; gap: 10px; border: 1px solid rgb(255 255 255 / .72); border-radius: 999px; background: linear-gradient(135deg, #27ce68, #12954f); padding: 0 19px 0 15px; color: white; box-shadow: 0 12px 30px rgb(4 63 41 / .25); font-size: var(--text-small); font-weight: 800; transition: transform .2s ease, box-shadow .2s ease; }
+.whatsapp-float:hover { transform: translateY(-3px); color: white; box-shadow: 0 16px 36px rgb(4 63 41 / .32); }
 .whatsapp-float:focus-visible { outline-color: #128c7e; outline-offset: 5px; }
-.whatsapp-float__icon { width: 34px; height: 34px; animation: whatsapp-icon-wiggle 3s ease-in-out infinite; }
-@keyframes whatsapp-pulse { 0% { transform: scale(.88); opacity: .7; } 100% { transform: scale(1.55); opacity: 0; } }
-@keyframes whatsapp-icon-wiggle { 0%, 85%, 100% { transform: rotate(0); } 89% { transform: rotate(-10deg); } 93% { transform: rotate(10deg); } 97% { transform: rotate(-5deg); } }
+.whatsapp-float__icon { width: 27px; height: 27px; flex: 0 0 auto; }
 
 #site-loader { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: var(--brand-primary-dark); transition: opacity .45s ease, visibility .45s; }
 #site-loader.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
@@ -669,6 +710,8 @@ body.quick-view-open { overflow: hidden; }
     .mobile-nav { right: 18px; width: min(360px, calc(100% - 36px)); }
     .home-film__intro { margin-bottom: 20px; }
     .home-film__intro h1 { font-size: clamp(28px, 7vw, 34px); }
+    .home-film__actions { flex-direction: column; align-items: center; gap: 9px; margin-top: 18px; }
+    .home-film__action { width: min(100%, 320px); }
     .trust-strip__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
     .trust-item { min-height: 76px; gap: 9px; padding: 12px 13px; }
     .trust-item__icon { width: 34px; height: 34px; font-size: 15px; }
@@ -746,8 +789,20 @@ body.quick-view-open { overflow: hidden; }
     .packaging-options { margin-top: 17px; }
     .in-season-product { min-height: 42px; }
     .season-calendar__heading, .related-products-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
-    .season-months { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .season-calendar-section { padding-block: 24px 28px; }
+    .season-calendar__heading { gap: 10px; margin-bottom: 14px; }
+    .season-calendar__heading h2 { font-size: 18px; }
+    .season-calendar__legend { gap: 6px; }
+    .season-calendar__legend span { padding: 5px 8px; font-size: 10px; }
+    .season-months { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-height: 0; }
     .season-months::before { display: none; }
+    .season-month { display: grid; grid-template-columns: minmax(0, 1fr) 8px; grid-template-areas: "month dot" "status status"; align-content: center; row-gap: 6px; min-height: 68px; border: 1px solid var(--brand-border); border-radius: 12px; background: white; padding: 10px; text-align: left; }
+    .season-month__name { position: static; grid-area: month; color: var(--brand-text-muted); font-size: var(--text-caption); font-weight: 750; letter-spacing: .04em; }
+    .season-month__dot { position: static; grid-area: dot; justify-self: end; width: 8px; height: 8px; }
+    .season-month__status { position: static; grid-area: status; display: flex; width: auto; min-height: 0; justify-content: flex-start; border: 0; border-radius: 0; background: transparent; padding: 0; color: var(--brand-text-muted); font-size: 11px; font-weight: 650; text-align: left; text-transform: none; }
+    .season-month.is-available .season-month__status { width: fit-content; border: 0; border-radius: 999px; background: var(--brand-primary); padding: 3px 8px; color: white; }
+    .season-month.is-current { border-color: var(--brand-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-primary) 12%, transparent); }
+    .season-month.is-current .season-month__status { outline: 0; }
     .related-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
     .related-product img, .related-product picture { height: 120px; }
     .related-product .picture-placeholder { min-height: 120px; height: 120px; }
@@ -777,14 +832,21 @@ body.quick-view-open { overflow: hidden; }
     .quality-card__body { padding: 13px; }
     .quality-card h3 { font-size: var(--text-medium); }
     .quality-card p { font-size: var(--text-small); }
+    .credential-grid { grid-template-columns: 1fr; gap: 14px; }
+    .credential-card__preview { min-height: 190px; }
+    .credential-card__body { padding: 18px; }
+    .certifications-hero__content { padding-block: 30px 42px; }
+    .certifications-hero__content h1 { font-size: clamp(34px, 8vw, 44px); }
+    .certifications-documents__heading { margin-bottom: 22px; }
     .contact-page-layout, .quote-layout { grid-template-columns: 1fr; gap: 28px; }
     .quote-intro { position: static; }
     .contact-map-frame { min-height: 360px; padding-bottom: 0; }
     .contact-map-hero { inset: 0 0 120px; width: 100%; height: calc(100% - 120px); }
     .contact-channel-panel { right: 0; left: 0; min-height: 150px; flex-direction: column; align-items: stretch; gap: 16px; padding: 20px; }
-    .contact-channel-list { width: 100%; gap: 9px; }
-    .contact-channel { flex-direction: column; gap: 6px; font-size: var(--text-caption); text-align: center; }
-    .contact-channel__icon { width: 32px; height: 32px; font-size: 15px; }
+    .contact-channel-list { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .contact-channel:nth-child(3):last-child { grid-column: 1 / -1; }
+    .contact-channel { min-height: 64px; flex-direction: row; gap: 8px; border-radius: 10px; padding: 8px; font-size: var(--text-caption); text-align: left; }
+    .contact-channel__icon { width: 32px; height: 32px; font-size: 14px; }
     .contact-channel__icon svg { width: 16px; height: 16px; }
     .contact-channel small { font-size: 10px; }
     .contact-office-card { margin-top: 0; }
@@ -796,12 +858,13 @@ body.quick-view-open { overflow: hidden; }
     .site-footer__brand { grid-column: 1 / -1; }
     .site-footer__column h2 { font-size: var(--text-small); }
     .site-footer__bottom > div { min-height: 58px; align-items: flex-start; flex-direction: column; justify-content: center; gap: 5px; }
+    .whatsapp-float { right: 18px; width: 54px; min-height: 54px; gap: 0; border-radius: 50%; padding: 0; }
+    .whatsapp-float > span { display: none; }
 }
 
 @media (max-width: 390px) {
     .container-shell { width: min(calc(100% - 28px), var(--content-width)); }
-    .whatsapp-float { right: 16px; width: 54px; height: 54px; }
-    .whatsapp-float__icon { width: 31px; height: 31px; }
+    .whatsapp-float { right: 16px; }
     .home-film__intro h1 { font-size: 28px; }
     .home-film__caption { font-size: var(--text-caption); }
     .trust-item { gap: 7px; }

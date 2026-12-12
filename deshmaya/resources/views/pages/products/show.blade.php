@@ -224,8 +224,9 @@
                 <h2 id="season-calendar-title">{{ $product->name }}</h2>
             </div>
             <div class="season-calendar__legend" aria-label="Season calendar legend">
-                <span><i class="is-available"></i>{{ $usesDemoSeason ? 'Sample / confirm availability' : 'Fresh / Available' }}</span>
+                <span><i class="is-available"></i>{{ $usesDemoSeason ? 'Sample / confirm availability' : 'In season' }}</span>
                 <span><i></i>Out of season</span>
+                <span><i class="is-current"></i>Current month</span>
             </div>
         </div>
         <ol class="season-months">
@@ -234,7 +235,7 @@
                 <li class="season-month{{ $available ? ' is-available' : '' }}{{ $monthNumber === $currentMonth ? ' is-current' : '' }}" aria-label="{{ $monthName }}: {{ $available ? 'fresh' : 'out of season' }}">
                     <span class="season-month__name">{{ substr($monthName, 0, 3) }}</span>
                     <span class="season-month__dot" aria-hidden="true"></span>
-                    <span class="season-month__status">{{ $available ? 'Fresh' : '—' }}</span>
+                    <span class="season-month__status">{{ $available ? 'Fresh' : 'Off season' }}</span>
                 </li>
             @endforeach
         </ol>

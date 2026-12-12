@@ -15,9 +15,22 @@ class PublicPagesTest extends TestCase
     {
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('Delivered with Quality.')
+            ->assertSee('Source the Best of Bangladesh')
+            ->assertSee('Reliably With Confidence')
+            ->assertSee('Quality fruits, vegetables and agricultural products, carefully sourced from trusted growers and prepared for reliable international supply.')
             ->assertSeeInOrder(['Harvest', 'Quality check', 'Packaging', 'Cold chain', 'Shipping']);
         $this->get(route('about'))->assertOk()->assertSee('Growing Bangladesh');
+        $this->get(route('certifications'))
+            ->assertOk()
+            ->assertSee('Credential Documents')
+            ->assertSee('Business Registration')
+            ->assertSee('Placeholder only')
+            ->assertSee('do not represent issued or verified Deshmaya credentials')
+            ->assertDontSee('From our journal')
+            ->assertDontSee('certifications-hero__actions', false)
+            ->assertDontSee('https://wa.me/8801577775921', false)
+            ->assertDontSee('class="whatsapp-float"', false)
+            ->assertDontSee('class="blog-section"', false);
         $this->get(route('certification'))
             ->assertOk()
             ->assertSee('Insights for global buyers');
@@ -78,7 +91,7 @@ class PublicPagesTest extends TestCase
 
     public function test_static_pages_have_single_main_heading_and_seo_metadata(): void
     {
-        foreach (['home', 'about', 'products.index', 'certification', 'quality-packaging', 'how-we-export', 'export-markets', 'contact', 'request-quote'] as $routeName) {
+        foreach (['home', 'about', 'products.index', 'certifications', 'certification', 'quality-packaging', 'how-we-export', 'export-markets', 'contact', 'request-quote'] as $routeName) {
             $response = $this->get(route($routeName))->assertOk();
             $html = $response->getContent();
 
@@ -101,14 +114,35 @@ class PublicPagesTest extends TestCase
             ->assertSee('<meta name="twitter:image" content="'.$logoUrl.'">', false);
     }
 
-    public function test_public_pages_show_an_animated_whatsapp_button_for_the_configured_number(): void
+    public function test_public_pages_show_a_prominent_whatsapp_button_for_the_configured_number(): void
     {
         $this->get(route('home'))
             ->assertOk()
             ->assertSee('class="whatsapp-float"', false)
             ->assertSee('href="https://wa.me/8801577775921"', false)
             ->assertSee('aria-label="Chat with Deshmaya on WhatsApp"', false)
+            ->assertSee('Chat on WhatsApp')
             ->assertSee('whatsapp-float__icon', false);
+    }
+
+    public function test_home_prominently_offers_quote_and_whatsapp_actions(): void
+    {
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('class="home-film__actions"', false)
+            ->assertSee('href="'.route('request-quote').'"', false)
+            ->assertSee('Chat on WhatsApp')
+            ->assertSee('href="https://wa.me/8801577775921"', false);
+    }
+
+    public function test_contact_page_shows_phone_email_and_whatsapp_channels(): void
+    {
+        $this->get(route('contact'))
+            ->assertOk()
+            ->assertSee('href="tel:+8801577775921"', false)
+            ->assertSee('href="mailto:info@deshmaya.com"', false)
+            ->assertSee('href="https://wa.me/8801577775921"', false)
+            ->assertDontSee('class="whatsapp-float"', false);
     }
 
     public function test_about_values_use_trust_strip_cards_and_include_reliable_supply(): void
@@ -201,6 +235,7 @@ class PublicPagesTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Type', 'application/xml; charset=UTF-8')
             ->assertSee(route('home'), false)
+            ->assertSee(route('certifications'), false)
             ->assertSee(route('products.category', $category->slug), false)
             ->assertSee(route('products.show', $product->slug), false)
             ->assertDontSee('hidden-mango');
@@ -319,6 +354,8 @@ class PublicPagesTest extends TestCase
             ->assertSee('60 x 40 x 15 cm')
             ->assertSee('Season Calendar')
             ->assertSee('In season now')
+            ->assertSee('Off season')
+            ->assertSee('Current month')
             ->assertSee($inSeasonProduct->name)
             ->assertSee('Mango Supplier Guide')
             ->assertSee('https://example.com/mango-guide', false)
@@ -326,6 +363,7 @@ class PublicPagesTest extends TestCase
 
         $productResponse->assertDontSee('Fresh product details')
             ->assertDontSee('Sample availability');
+        $this->assertSame(12, preg_match_all('/class="season-month(?:\s|")/', $productResponse->getContent()));
         $this->assertSame(1, preg_match_all('/<h1(?:\s|>)/i', $productResponse->getContent()));
     }
 
