@@ -89,6 +89,18 @@ class PublicPagesTest extends TestCase
             ->assertSee('alt="Farmer selecting fresh produce"', false);
     }
 
+    public function test_about_page_uses_the_supplied_banner_without_text_overlay(): void
+    {
+        $this->get(route('about'))
+            ->assertOk()
+            ->assertSee('<section class="about-hero" aria-label="About Deshmaya">', false)
+            ->assertSee('<img src="/images/banners/about-us-hero.png"', false)
+            ->assertSee('alt="Deshmaya banner featuring local farmers, Bangladeshi produce and international export shipping."', false)
+            ->assertDontSee('class="page-banner"', false)
+            ->assertDontSee('Our story, our commitment, our vision.')
+            ->assertDontSee('Deshmaya Global Agri Exporter');
+    }
+
     public function test_about_page_explains_why_buyers_choose_deshmaya_and_its_quality_commitment(): void
     {
         $this->get(route('about'))

@@ -2,7 +2,16 @@
 @section('title', 'About Us')
 @section('description', 'Learn about Deshmaya, a Bangladesh-based agricultural exporter connecting local growers with global markets.')
 @section('content')
-<x-page-banner title="About Us" subtitle="Our story, our commitment, our vision." tone="land" image="/images/banners/products.webp" />
+<section class="about-hero" aria-label="About Deshmaya">
+    <h1 class="sr-only">About Us</h1>
+    <x-picture
+        class="about-hero__image"
+        src="/images/banners/about-us-hero.png"
+        alt="Deshmaya banner featuring local farmers, Bangladeshi produce and international export shipping."
+        sizes="100vw"
+        :eager="true"
+    />
+</section>
 
 <section class="section-shell">
     <div class="container-shell split-feature split-feature--about">
