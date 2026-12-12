@@ -1,7 +1,6 @@
 @extends('layouts.app')
-@section('title', 'Fresh Produce from Bangladesh')
-@section('description', 'Premium fruits, vegetables and agricultural products, responsibly sourced in Bangladesh and
-    delivered to global markets.')
+@section('title', 'Fresh from Bangladesh. Delivered with Quality.')
+@section('description', 'Premium fruits and vegetables for global markets, sourced with care, carefully graded, and professionally prepared to meet international buyer requirements.')
 @section('content')
     <section class="section-shell home-produce-section" id="categories">
         <div class="container-shell">
@@ -62,9 +61,9 @@
         <div class="container-shell">
             <div class="home-film__intro">
                 <p class="eyebrow" data-reveal>Fresh from Bangladesh.</p>
-                <h1 id="home-film-title" data-reveal style="--reveal-delay:80ms">Delivered to the World.</h1>
+                <h1 id="home-film-title" data-reveal style="--reveal-delay:80ms">Delivered with Quality.</h1>
                 <p class="home-film__copy" data-reveal style="--reveal-delay:140ms">
-                    Premium fruits, vegetables and agricultural products, thoughtfully sourced for international markets.
+                    Premium fruits and vegetables for global markets, sourced with care, carefully graded, and professionally prepared to meet international buyer requirements.
                 </p>
             </div>
             <figure class="home-film__media">
