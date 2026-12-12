@@ -37,6 +37,31 @@
 
 <section class="section-shell">
     <div class="container-shell">
+        <x-section-heading
+            eyebrow="Why Choose Us"
+            title="A thoughtful partner for your sourcing needs"
+            description="We bring Bangladesh-based sourcing, buyer-led preparation and clear order coordination together."
+            center
+        />
+        <div class="value-grid">
+            @foreach([
+                ['icon' => '✳', 'title' => 'Trusted Sourcing', 'text' => 'We work with farmers and suppliers to coordinate product selection for each order.'],
+                ['icon' => '✓', 'title' => 'Buyer-led Specifications', 'text' => 'Product and preparation details are discussed around your requirements.'],
+                ['icon' => '⇄', 'title' => 'Clear Coordination', 'text' => 'We coordinate preparation, packaging and shipment requirements with buyers.'],
+                ['icon' => '↗', 'title' => 'Reliable Supply', 'text' => 'We work to keep communication and order coordination clear from planning through delivery.'],
+            ] as $reason)
+                <article class="value-card" data-reveal>
+                    <span class="value-card__icon" aria-hidden="true">{{ $reason['icon'] }}</span>
+                    <h3>{{ $reason['title'] }}</h3>
+                    <p>{{ $reason['text'] }}</p>
+                </article>
+            @endforeach
+        </div>
+    </div>
+</section>
+
+<section class="section-shell">
+    <div class="container-shell">
         <x-section-heading eyebrow="What guides us" title="Our Values" description="The principles behind the way we source, prepare and deliver." center />
         <div class="trust-strip__grid about-values__grid" role="list">
             @foreach([
@@ -55,6 +80,22 @@
                 </article>
             @endforeach
         </div>
+    </div>
+</section>
+
+<section class="section-shell section-shell--tint">
+    <div class="container-shell packaging-layout">
+        <div>
+            <p class="eyebrow">Our Commitment to Quality</p>
+            <h2>Careful preparation, shaped around your order.</h2>
+            <p class="prose-copy">We discuss product, grade, preparation, packaging and shipment requirements with buyers so each order is planned against its agreed specifications.</p>
+        </div>
+        <ul class="check-list">
+            <li>Product selection aligned with buyer specifications</li>
+            <li>Careful handling and preparation planned for the product</li>
+            <li>Packaging and destination requirements reviewed together</li>
+            <li>Export documentation and shipment details coordinated per order</li>
+        </ul>
     </div>
 </section>
 

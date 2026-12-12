@@ -89,6 +89,19 @@ class PublicPagesTest extends TestCase
             ->assertSee('alt="Farmer selecting fresh produce"', false);
     }
 
+    public function test_about_page_explains_why_buyers_choose_deshmaya_and_its_quality_commitment(): void
+    {
+        $this->get(route('about'))
+            ->assertOk()
+            ->assertSee('Why Choose Us')
+            ->assertSee('A thoughtful partner for your sourcing needs')
+            ->assertSee('Trusted Sourcing')
+            ->assertSee('Buyer-led Specifications')
+            ->assertSee('Our Commitment to Quality')
+            ->assertSee('Careful preparation, shaped around your order.')
+            ->assertSee('Export documentation and shipment details coordinated per order');
+    }
+
     public function test_static_pages_have_single_main_heading_and_seo_metadata(): void
     {
         foreach (['home', 'about', 'products.index', 'certifications', 'certification', 'quality-packaging', 'how-we-export', 'export-markets', 'contact', 'request-quote'] as $routeName) {
