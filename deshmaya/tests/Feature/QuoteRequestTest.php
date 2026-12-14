@@ -47,6 +47,7 @@ class QuoteRequestTest extends TestCase
         $this->get(route('request-quote'))
             ->assertOk()
             ->assertSee('data-quote-success-modal', false)
+            ->assertSee('deshmaya-footer-logo.jpeg')
             ->assertSee('Thank you!');
 
         $this->assertDatabaseHas('quote_requests', [

@@ -6,6 +6,16 @@
         aria-describedby="quote-success-message"
     >
         <div class="quote-success-modal__panel">
+            <div class="quote-success-modal__brand">
+                <img
+                    src="{{ asset('images/deshmaya-footer-logo.jpeg') }}"
+                    alt="{{ setting('general.site_name', 'Deshmaya') }}"
+                    class="brand-lockup__image brand-lockup__image--footer"
+                    width="200"
+                    height="67"
+                    decoding="async"
+                >
+            </div>
             <form method="dialog" class="quote-success-modal__close-form">
                 <button type="submit" class="quote-success-modal__close" aria-label="Close confirmation" autofocus>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>

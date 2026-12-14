@@ -637,7 +637,9 @@ body.quick-view-open { overflow: hidden; }
 .honeypot-field { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .quote-success-modal { width: min(460px, calc(100% - 32px)); max-width: 460px; max-height: calc(100% - 32px); margin: auto; overflow: visible; border: 0; background: transparent; padding: 0; color: var(--brand-text); }
 .quote-success-modal::backdrop { background: rgb(4 25 17 / .62); backdrop-filter: blur(6px); }
-.quote-success-modal__panel { position: relative; border: 1px solid color-mix(in srgb, var(--brand-primary) 16%, white); border-radius: 20px; background: linear-gradient(150deg, color-mix(in srgb, var(--brand-surface) 88%, white), white 72%); padding: clamp(30px, 5vw, 44px); box-shadow: 0 30px 90px rgb(4 30 20 / .24); text-align: center; }
+.quote-success-modal__panel { position: relative; border: 1px solid color-mix(in srgb, var(--brand-primary) 16%, white); border-radius: 20px; background: linear-gradient(150deg, color-mix(in srgb, var(--brand-surface) 88%, white), white 72%); padding: clamp(58px, 7vw, 68px) clamp(22px, 5vw, 36px) 34px; box-shadow: 0 30px 90px rgb(4 30 20 / .24); text-align: center; }
+.quote-success-modal__brand { display: grid; min-height: 62px; place-items: center; margin-bottom: 20px; border: 1px solid rgb(255 255 255 / .12); border-radius: 11px; background: linear-gradient(125deg, var(--brand-primary-dark), var(--brand-primary) 72%, #0d5140); padding: 5px 16px; }
+.quote-success-modal__brand .brand-lockup__image--footer { width: min(188px, 100%); max-height: 58px; }
 .quote-success-modal__close-form { position: absolute; top: 12px; right: 12px; }
 .quote-success-modal__close { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid var(--brand-border); border-radius: 50%; background: white; color: var(--brand-text-muted); cursor: pointer; transition: background .2s ease, color .2s ease, border-color .2s ease; }
 .quote-success-modal__close:hover { border-color: var(--brand-primary); color: var(--brand-primary); }
