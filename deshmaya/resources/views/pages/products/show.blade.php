@@ -190,27 +190,64 @@
 
             </div>
 
-            <aside class="in-season-panel" aria-labelledby="in-season-title">
-                <div class="in-season-panel__heading">
-                    <h2 id="in-season-title">In season now</h2>
-                    <span>{{ $months[$currentMonth] }}</span>
+            <aside class="product-quote-card" aria-labelledby="product-quote-title">
+                <p class="product-quote-card__eyebrow">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5zM4 7.5l8 4.5 8-4.5M12 12v9"></path></svg>
+                    Buyer inquiry
+                </p>
+                <h2 id="product-quote-title">Get a tailored quote</h2>
+                <p class="product-quote-card__intro">Tell us what you need. Our export team will follow up with availability and packing details.</p>
+
+                <div class="product-quote-card__product">
+                    <span>Selected product</span>
+                    <strong>{{ $product->name }}</strong>
                 </div>
-                @if($usesDemoSeason)
-                    <p class="in-season-panel__demo-note">Sample availability</p>
-                @endif
-                @forelse($inSeasonProducts as $seasonProduct)
-                    <a class="in-season-product" href="{{ route('products.show', $seasonProduct->slug) }}">
-                        @if($seasonImage = $seasonProduct->getAvailableMediaUrl())
-                            <img src="{{ $seasonImage }}" alt="" loading="lazy" decoding="async">
-                        @else
-                            <span class="in-season-product__placeholder" aria-hidden="true">✳</span>
-                        @endif
-                        <span>{{ $seasonProduct->name }}</span>
-                    </a>
-                @empty
-                    <p class="in-season-panel__empty">No other products are marked in season this month.</p>
-                @endforelse
-                <a class="in-season-panel__link" href="{{ route('products.index') }}">See everything available this month <span aria-hidden="true">→</span></a>
+
+                <form method="POST" action="{{ route('request-quote.submit') }}" class="product-quote-form">
+                    @csrf
+                    <div class="honeypot-field" aria-hidden="true">
+                        <label for="product-quote-website">Leave this field empty</label>
+                        <input id="product-quote-website" type="text" name="website" tabindex="-1" autocomplete="off">
+                    </div>
+                    <input type="hidden" name="product_id" value="{{ $product->id }}">
+
+                    <div class="form-field">
+                        <label for="product-quote-name">Full name <span aria-hidden="true">*</span></label>
+                        <input id="product-quote-name" name="name" value="{{ old('name') }}" required maxlength="120" autocomplete="name" placeholder="Your full name" @error('name') aria-invalid="true" @enderror>
+                        @error('name')<p class="field-error">{{ $message }}</p>@enderror
+                    </div>
+                    <div class="form-field">
+                        <label for="product-quote-email">Work email <span aria-hidden="true">*</span></label>
+                        <input id="product-quote-email" type="email" name="email" value="{{ old('email') }}" required maxlength="254" autocomplete="email" placeholder="you@company.com" @error('email') aria-invalid="true" @enderror>
+                        @error('email')<p class="field-error">{{ $message }}</p>@enderror
+                    </div>
+                    <div class="form-field">
+                        <label for="product-quote-country">Destination country <span aria-hidden="true">*</span></label>
+                        <input id="product-quote-country" name="country" value="{{ old('country') }}" required maxlength="100" autocomplete="country-name" placeholder="Where should we ship?" @error('country') aria-invalid="true" @enderror>
+                        @error('country')<p class="field-error">{{ $message }}</p>@enderror
+                    </div>
+                    <div class="product-quote-form__quantity">
+                        <div class="form-field">
+                            <label for="product-quote-quantity">Quantity <span aria-hidden="true">*</span></label>
+                            <input id="product-quote-quantity" type="number" name="quantity" value="{{ old('quantity') }}" min="0.001" step="0.001" required placeholder="e.g. 500" @error('quantity') aria-invalid="true" @enderror>
+                            @error('quantity')<p class="field-error">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="form-field">
+                            <label for="product-quote-unit">Unit <span aria-hidden="true">*</span></label>
+                            <select id="product-quote-unit" name="unit" required @error('unit') aria-invalid="true" @enderror>
+                                @foreach (['kg' => 'Kilograms', 'tonnes' => 'Tonnes', 'cartons' => 'Cartons', 'containers' => 'Containers'] as $value => $label)
+                                    <option value="{{ $value }}" @selected(old('unit', 'kg') === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            @error('unit')<p class="field-error">{{ $message }}</p>@enderror
+                        </div>
+                    </div>
+                    @error('product_id')<p class="field-error">{{ $message }}</p>@enderror
+                    <div class="product-quote-form__submit">
+                        <button type="submit" class="button button--primary button--wide">Request a quote <span aria-hidden="true">→</span></button>
+                        <p>We’ll be in touch to discuss your requirements.</p>
+                    </div>
+                </form>
             </aside>
         </div>
     </div>

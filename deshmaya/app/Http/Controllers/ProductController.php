@@ -92,27 +92,10 @@ class ProductController extends Controller
 
         $currentMonth = now()->month;
         $demoSeasonMonths = range(1, 12);
-        $inSeasonProducts = Product::query()
-            ->active()
-            ->with(['category', 'media'])
-            ->where('category_id', $product->category_id)
-            ->where('id', '!=', $product->id)
-            ->ordered()
-            ->get()
-            ->filter(function (Product $candidate) use ($currentMonth, $demoSeasonMonths): bool {
-                $seasonMonths = filled($candidate->season_months)
-                    ? array_map('intval', $candidate->season_months)
-                    : $demoSeasonMonths;
-
-                return in_array($currentMonth, $seasonMonths, true);
-            })
-            ->take(8)
-            ->values();
 
         return view('pages.products.show', compact(
             'product',
             'relatedProducts',
-            'inSeasonProducts',
             'currentMonth',
             'demoSeasonMonths',
         ));

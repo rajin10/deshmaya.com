@@ -386,17 +386,24 @@ body.quick-view-open { overflow: hidden; }
 .product-follow__links { display: flex; gap: 5px; }
 .product-follow__links a { display: grid; width: 20px; height: 20px; place-items: center; border: 1px solid var(--brand-border); border-radius: 50%; color: var(--brand-primary); font-size: var(--text-caption); font-weight: 700; }
 .product-follow__links a:hover { color: var(--brand-primary-dark); }
-.in-season-panel { border: 1px solid var(--brand-border); border-radius: 8px; padding: 10px 10px 8px; }
-.in-season-panel__heading { display: flex; align-items: baseline; justify-content: space-between; gap: 7px; margin-bottom: 7px; }
-.in-season-panel__heading h2 { font-size: var(--text-small); letter-spacing: -.01em; }
-.in-season-panel__heading > span { color: var(--brand-primary); font-size: var(--text-caption); font-weight: 750; text-transform: uppercase; }
-.in-season-panel__demo-note { margin: -2px 0 4px; color: var(--brand-text-muted); font-size: var(--text-caption); }
-.in-season-product { display: flex; min-height: 58px; align-items: center; gap: 10px; border-top: 1px solid var(--brand-border); font-size: var(--text-caption); }
-.in-season-product:hover { color: var(--brand-primary); }
-.in-season-product img, .in-season-product__placeholder { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; object-fit: contain; }
-.in-season-product__placeholder { background: var(--brand-surface); color: var(--brand-primary); }
-.in-season-panel__empty { border-top: 1px solid var(--brand-border); padding-block: 10px; color: var(--brand-text-muted); font-size: var(--text-caption); line-height: 1.5; }
-.in-season-panel__link { display: inline-flex; gap: 4px; margin-top: 8px; color: var(--brand-primary); font-size: var(--text-caption); font-weight: 750; }
+.product-quote-card { position: relative; overflow: hidden; border: 1px solid color-mix(in srgb, var(--brand-primary) 16%, var(--brand-border)); border-radius: 14px; background: linear-gradient(155deg, color-mix(in srgb, var(--brand-surface) 82%, white), white 72%); padding: 20px; box-shadow: 0 18px 44px rgb(4 63 41 / .08); }
+.product-quote-card::before { position: absolute; top: 0; right: 0; left: 0; height: 3px; background: linear-gradient(90deg, var(--brand-accent), var(--brand-primary)); content: ''; }
+.product-quote-card__eyebrow { display: flex; align-items: center; gap: 7px; margin-bottom: 12px; color: var(--brand-primary); font-size: var(--text-caption); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.product-quote-card__eyebrow svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5; }
+.product-quote-card h2 { color: var(--brand-primary-dark); font-size: clamp(20px, 1.8vw, 24px); letter-spacing: -.04em; }
+.product-quote-card__intro { margin-top: 8px; color: var(--brand-text-muted); font-size: var(--text-small); line-height: 1.65; }
+.product-quote-card__product { display: grid; gap: 3px; margin-top: 16px; border: 1px solid color-mix(in srgb, var(--brand-primary) 12%, white); border-radius: 8px; background: rgb(255 255 255 / .78); padding: 10px 12px; }
+.product-quote-card__product span { color: var(--brand-text-muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.product-quote-card__product strong { color: var(--brand-primary-dark); font-size: var(--text-small); }
+.product-quote-form { display: grid; gap: 12px; margin-top: 16px; }
+.product-quote-form .form-field label { margin-bottom: 5px; font-size: var(--text-caption); }
+.product-quote-form .form-field input, .product-quote-form .form-field select { min-height: 42px; border-radius: 7px; padding: 9px 11px; font-size: var(--text-small); }
+.product-quote-form .form-field input::placeholder { font-size: var(--text-caption); }
+.product-quote-form__quantity { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 10px; }
+.product-quote-form__submit { display: grid; gap: 8px; margin-top: 2px; }
+.product-quote-form__submit .button { min-height: 47px; border-radius: 8px; }
+.product-quote-form__submit p { color: var(--brand-text-muted); font-size: var(--text-caption); line-height: 1.5; text-align: center; }
+.product-quote-form .field-error { font-size: var(--text-caption); }
 .season-calendar-section { border-block: 1px solid var(--brand-border); background: linear-gradient(180deg, var(--brand-surface), white 74%); padding-block: 28px 36px; }
 .season-calendar__heading { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
 .season-calendar__heading .eyebrow { margin: 0; color: var(--brand-text); font-size: var(--text-caption); }
@@ -419,6 +426,31 @@ body.quick-view-open { overflow: hidden; }
 .season-month.is-available .season-month__status { border-color: var(--brand-accent); background: var(--brand-primary); color: white; }
 .season-month.is-current .season-month__name { color: var(--brand-primary); font-weight: 800; }
 .season-month.is-current .season-month__status { outline: 1px solid color-mix(in srgb, var(--brand-accent) 48%, white); outline-offset: 1px; }
+@media (min-width: 701px) {
+    .season-calendar-section { border-block-color: color-mix(in srgb, var(--brand-primary) 10%, white); background: linear-gradient(180deg, color-mix(in srgb, var(--brand-surface) 90%, white), white 88%); padding-block: clamp(36px, 4.5vw, 56px); }
+    .season-calendar__heading { align-items: flex-end; margin-bottom: 22px; }
+    .season-calendar__heading h2 { font-size: clamp(23px, 2.2vw, 29px); }
+    .season-calendar__legend { gap: 8px; }
+    .season-calendar__legend span { gap: 7px; padding: 7px 11px; }
+    .season-calendar__legend i { width: 8px; height: 8px; }
+    .season-months { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; min-height: 0; }
+    .season-months::before { display: none; }
+    .season-month { display: grid; grid-template-columns: minmax(0, 1fr) 8px; grid-template-areas: "month dot" "status status"; align-content: center; row-gap: 11px; min-height: 94px; border: 1px solid var(--brand-border); border-radius: 12px; background: white; padding: 14px 16px; text-align: left; transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+    .season-month__name { position: static; grid-area: month; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--brand-text-muted); font-size: var(--text-small); font-weight: 750; letter-spacing: .04em; }
+    .season-month.is-current .season-month__name::after { border: 1px solid color-mix(in srgb, var(--brand-primary) 18%, white); border-radius: 999px; background: color-mix(in srgb, var(--brand-primary) 7%, white); padding: 3px 7px; color: var(--brand-primary); content: 'CURRENT'; font-size: 9px; font-weight: 800; letter-spacing: .08em; }
+    .season-month__dot { position: static; grid-area: dot; justify-self: end; width: 8px; height: 8px; }
+    .season-month__status { position: static; grid-area: status; display: inline-flex; width: fit-content; min-height: 0; justify-content: flex-start; border: 0; border-radius: 999px; background: var(--brand-surface); padding: 5px 10px; color: var(--brand-text-muted); font-size: var(--text-caption); font-weight: 700; text-transform: none; }
+    .season-month.is-available { border-color: color-mix(in srgb, var(--brand-accent) 46%, white); background: linear-gradient(145deg, color-mix(in srgb, var(--brand-accent) 8%, white), white 78%); }
+    .season-month.is-available .season-month__status { border: 0; background: var(--brand-primary); color: white; }
+    .season-month.is-current { border-color: color-mix(in srgb, var(--brand-primary) 52%, white); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-primary) 9%, transparent), 0 10px 24px rgb(4 63 41 / .06); }
+    .season-month.is-current .season-month__status { outline: 0; }
+}
+@media (min-width: 701px) and (max-width: 960px) {
+    .season-months { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+}
+@media (hover: hover) and (min-width: 701px) {
+    .season-month:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--brand-primary) 35%, white); box-shadow: 0 12px 25px rgb(4 63 41 / .08); }
+}
 .related-products-section { padding-top: 28px; }
 .related-products-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 14px; }
 .related-products-heading .eyebrow { margin-bottom: 4px; font-size: var(--text-caption); }
@@ -662,9 +694,9 @@ body.quick-view-open { overflow: hidden; }
     .product-showcase { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 24px; }
     .product-detail__main-image-wrap { min-height: 320px; }
     .product-detail__main-image { height: clamp(320px, 40vw, 400px); }
-    .in-season-panel { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 0 14px; }
-    .in-season-panel__heading, .in-season-panel__demo-note, .in-season-panel__empty, .in-season-panel__link { grid-column: 1 / -1; }
-    .in-season-product { min-width: 0; min-height: 48px; }
+    .product-quote-card { grid-column: 1 / -1; }
+    .product-quote-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .product-quote-form__quantity, .product-quote-form__submit { grid-column: 1 / -1; }
     .related-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 18px; }
 }
 
@@ -725,9 +757,8 @@ body.quick-view-open { overflow: hidden; }
 
 @media (max-width: 760px) {
     .product-showcase { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 20px; }
-    .in-season-panel { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 0 12px; }
-    .in-season-panel__heading, .in-season-panel__demo-note, .in-season-panel__empty, .in-season-panel__link { grid-column: 1 / -1; }
-    .in-season-product { min-width: 0; }
+    .product-quote-card { grid-column: 1 / -1; }
+    .product-quote-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .related-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 14px; }
 }
 
@@ -813,8 +844,8 @@ body.quick-view-open { overflow: hidden; }
     .cta-band__inner { align-items: flex-start; flex-direction: column; gap: 18px; }
     .cta-band h2 { font-size: 27px; }
     .product-showcase { grid-template-columns: 1fr; gap: 22px; }
-    .in-season-panel { grid-column: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .in-season-panel__heading, .in-season-panel__empty, .in-season-panel__link { grid-column: 1 / -1; }
+    .product-quote-form { grid-template-columns: 1fr; }
+    .product-quote-form__quantity, .product-quote-form__submit { grid-column: auto; }
     .product-detail__main-image { height: 290px; }
     .product-gallery__thumb { width: 52px; height: 48px; }
     .product-detail__copy { padding-top: 0; }
@@ -822,7 +853,6 @@ body.quick-view-open { overflow: hidden; }
     .product-detail__description { font-size: var(--text-medium); line-height: 1.75; }
     .product-detail__description p + p { margin-top: 12px; }
     .packaging-options { margin-top: 17px; }
-    .in-season-product { min-height: 42px; }
     .season-calendar__heading, .related-products-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
     .season-calendar-section { padding-block: 24px 28px; }
     .season-calendar__heading { gap: 10px; margin-bottom: 14px; }

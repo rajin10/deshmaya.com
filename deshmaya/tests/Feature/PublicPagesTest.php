@@ -457,16 +457,18 @@ class PublicPagesTest extends TestCase
             ->assertSee('Carton Box')
             ->assertSee('60 x 40 x 15 cm')
             ->assertSee('Season Calendar')
-            ->assertSee('In season now')
+            ->assertSee('Get a tailored quote')
+            ->assertSee('name="product_id" value="'.$product->id.'"', false)
+            ->assertSee('Request a quote')
             ->assertSee('Off season')
             ->assertSee('Current month')
-            ->assertSee($inSeasonProduct->name)
             ->assertSee('Mango Supplier Guide')
             ->assertSee('https://example.com/mango-guide', false)
             ->assertDontSee(route('request-quote', ['product' => $product->slug]), false);
 
         $productResponse->assertDontSee('Fresh product details')
-            ->assertDontSee('Sample availability');
+            ->assertDontSee('Sample availability')
+            ->assertDontSee('In season now');
         $this->assertSame(12, preg_match_all('/class="season-month(?:\s|")/', $productResponse->getContent()));
         $this->assertSame(1, preg_match_all('/<h1(?:\s|>)/i', $productResponse->getContent()));
     }
