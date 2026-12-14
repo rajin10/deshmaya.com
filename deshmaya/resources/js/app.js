@@ -7,6 +7,15 @@ document.documentElement.classList.add('js');
 window.Alpine = Alpine;
 Alpine.start();
 
+document.querySelectorAll('dialog[data-quote-success-modal]').forEach((dialog) => {
+    if (!(dialog instanceof HTMLDialogElement)) return;
+
+    dialog.showModal();
+    dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) dialog.close();
+    });
+});
+
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const handleProduceImageError = (image) => {

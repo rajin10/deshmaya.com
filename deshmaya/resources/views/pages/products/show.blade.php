@@ -191,6 +191,10 @@
             </div>
 
             <aside class="product-quote-card" aria-labelledby="product-quote-title">
+                <x-quote-success-modal />
+                @if (session('status'))
+                    <p role="status" class="form-alert form-alert--success">{{ session('status') }}</p>
+                @endif
                 <p class="product-quote-card__eyebrow">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5zM4 7.5l8 4.5 8-4.5M12 12v9"></path></svg>
                     Buyer inquiry

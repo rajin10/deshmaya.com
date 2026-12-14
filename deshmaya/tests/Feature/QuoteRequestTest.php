@@ -31,7 +31,7 @@ class QuoteRequestTest extends TestCase
         $product = $this->createProduct('Export Mangoes');
         Mail::fake();
 
-        $this->post(route('request-quote.submit'), [
+        $this->from(route('request-quote'))->post(route('request-quote.submit'), [
             'name' => 'Import Buyer',
             'company' => 'Global Foods',
             'email' => 'buyer@example.com',
@@ -44,6 +44,10 @@ class QuoteRequestTest extends TestCase
             'status' => 'quoted',
         ])->assertRedirect(route('request-quote'))
             ->assertSessionHas('status', 'Thank you. Your quote request has been received.');
+        $this->get(route('request-quote'))
+            ->assertOk()
+            ->assertSee('data-quote-success-modal', false)
+            ->assertSee('Thank you!');
 
         $this->assertDatabaseHas('quote_requests', [
             'name' => 'Import Buyer',
@@ -58,6 +62,43 @@ class QuoteRequestTest extends TestCase
             fn (SubmissionNotification $mail): bool => $mail->type === 'quote request'
                 && $mail->submission['product_name'] === 'Export Mangoes',
         );
+    }
+
+    public function test_product_quote_request_returns_to_the_product_and_shows_confirmation(): void
+    {
+        $product = $this->createProduct('Export Mangoes');
+        Mail::fake();
+
+        $this->from(route('products.show', $product->slug))
+            ->post(route('request-quote.submit'), [
+                'name' => 'Import Buyer',
+                'email' => 'buyer@example.com',
+                'country' => 'Canada',
+                'product_id' => $product->id,
+                'quantity' => '12.5',
+                'unit' => 'tonnes',
+            ])
+            ->assertRedirect(route('products.show', $product->slug))
+            ->assertSessionHas('status', 'Thank you. Your quote request has been received.');
+
+        $this->get(route('products.show', $product->slug))
+            ->assertOk()
+            ->assertSee('data-quote-success-modal', false)
+            ->assertSee('Thank you!');
+    }
+
+    public function test_quote_honeypot_returns_to_the_originating_product_page(): void
+    {
+        $product = $this->createProduct('Export Mangoes');
+        Mail::fake();
+
+        $this->from(route('products.show', $product->slug))
+            ->post(route('request-quote.submit'), ['website' => 'automated submission'])
+            ->assertRedirect(route('products.show', $product->slug))
+            ->assertSessionHas('status', 'Thank you. Your submission has been received.');
+
+        $this->assertDatabaseCount('quote_requests', 0);
+        Mail::assertNothingQueued();
     }
 
     public function test_quote_request_validation_rejects_invalid_quantity_and_inactive_product(): void

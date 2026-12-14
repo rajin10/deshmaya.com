@@ -54,6 +54,6 @@ class QuoteRequestController extends Controller
         unset($data['product_id']);
         $notifier->notify($recipient, 'quote request', $data);
 
-        return to_route('request-quote')->with('status', 'Thank you. Your quote request has been received.');
+        return back()->with('status', 'Thank you. Your quote request has been received.');
     }
 }

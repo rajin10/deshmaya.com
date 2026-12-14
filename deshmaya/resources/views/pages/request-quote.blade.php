@@ -5,6 +5,7 @@
 <x-page-banner title="Request a Quote" subtitle="Tell us what your business needs." tone="produce" image="/images/banners/request-quote.jpg" />
 
 <section class="section-shell">
+    <x-quote-success-modal />
     <div class="container-shell quote-layout">
         <aside class="quote-intro">
             <p class="eyebrow">Let’s work together</p>
