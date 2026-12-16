@@ -17,6 +17,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 
 class ContactMessagesTable
 {
@@ -24,7 +25,7 @@ class ContactMessagesTable
     {
         return $table
             ->columns([
-                TextColumn::make('created_at')->label('Received')->dateTime()->sortable(),
+                TextColumn::make('created_at')->label('Received')->dateTime(timezone: config('app.display_timezone'))->sortable(),
                 TextColumn::make('name')->searchable()->sortable(),
                 TextColumn::make('company')->searchable()->toggleable(),
                 TextColumn::make('country')->searchable()->toggleable(),
@@ -53,8 +54,16 @@ class ContactMessagesTable
                         DatePicker::make('until')->label('Received until'),
                     ])
                     ->query(fn (Builder $query, array $data): Builder => $query
-                        ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate('created_at', '>=', $date))
-                        ->when($data['until'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate('created_at', '<=', $date))),
+                        ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->where(
+                            'created_at',
+                            '>=',
+                            Carbon::parse($date, config('app.display_timezone'))->startOfDay()->utc(),
+                        ))
+                        ->when($data['until'] ?? null, fn (Builder $query, string $date): Builder => $query->where(
+                            'created_at',
+                            '<',
+                            Carbon::parse($date, config('app.display_timezone'))->addDay()->startOfDay()->utc(),
+                        ))),
             ])
             ->defaultSort('created_at', 'desc')
             ->recordActions([

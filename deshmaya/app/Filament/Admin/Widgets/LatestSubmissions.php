@@ -31,7 +31,7 @@ class LatestSubmissions extends Widget
                 'type' => 'Contact message',
                 'name' => $record->name,
                 'detail' => $record->subject,
-                'created_at' => $record->created_at,
+                'created_at' => $record->created_at->timezone(config('app.display_timezone')),
                 'url' => ContactMessageResource::getUrl('view', ['record' => $record]),
             ]);
 
@@ -44,7 +44,7 @@ class LatestSubmissions extends Widget
                 'type' => 'Quote request',
                 'name' => $record->name,
                 'detail' => $record->product_name ?: 'Product not specified',
-                'created_at' => $record->created_at,
+                'created_at' => $record->created_at->timezone(config('app.display_timezone')),
                 'url' => QuoteRequestResource::getUrl('view', ['record' => $record]),
             ]);
 

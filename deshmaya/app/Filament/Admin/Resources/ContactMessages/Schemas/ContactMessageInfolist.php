@@ -22,7 +22,7 @@ class ContactMessageInfolist
                         TextEntry::make('products'),
                         TextEntry::make('subject'),
                         TextEntry::make('status')->badge(),
-                        TextEntry::make('created_at')->dateTime()->label('Received'),
+                        TextEntry::make('created_at')->dateTime(timezone: config('app.display_timezone'))->label('Received'),
                         TextEntry::make('message')->columnSpanFull(),
                         TextEntry::make('ip')->label('IP address'),
                         TextEntry::make('user_agent')->label('Browser')->columnSpanFull(),

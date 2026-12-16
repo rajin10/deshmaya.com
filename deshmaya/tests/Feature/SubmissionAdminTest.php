@@ -9,6 +9,8 @@ use App\Models\QuoteRequest;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -19,6 +21,7 @@ class SubmissionAdminTest extends TestCase
     public function test_admin_dashboard_shows_submission_counts_and_latest_records(): void
     {
         $admin = $this->createAdmin();
+        $this->travelTo(Carbon::parse('2026-12-15 18:30:00', 'UTC'));
         $contact = ContactMessage::query()->create([
             'name' => 'Contact Buyer',
             'email' => 'contact@example.com',
@@ -42,7 +45,82 @@ class SubmissionAdminTest extends TestCase
             ->assertSee('Latest submissions')
             ->assertSee($contact->name)
             ->assertSee($quote->name)
-            ->assertSee('Export Mangoes');
+            ->assertSee('Export Mangoes')
+            ->assertSee('Dec 16, 2026 00:30')
+            ->assertDontSee('Dec 15, 2026 18:30');
+    }
+
+    public function test_quote_request_date_filter_uses_dhaka_calendar_day(): void
+    {
+        $admin = $this->createAdmin();
+        $beforeDhakaDay = QuoteRequest::query()->create([
+            'name' => 'Before Dhaka Day',
+            'email' => 'before@example.com',
+            'country' => 'Canada',
+            'quantity' => '10',
+            'unit' => 'kg',
+        ]);
+        $onDhakaDay = QuoteRequest::query()->create([
+            'name' => 'On Dhaka Day',
+            'email' => 'on@example.com',
+            'country' => 'Canada',
+            'quantity' => '10',
+            'unit' => 'kg',
+        ]);
+
+        DB::table('quote_requests')->where('id', $beforeDhakaDay->id)->update([
+            'created_at' => '2026-12-15 17:59:59',
+        ]);
+        DB::table('quote_requests')->where('id', $onDhakaDay->id)->update([
+            'created_at' => '2026-12-15 18:00:00',
+        ]);
+
+        Filament::setCurrentPanel('admin');
+
+        Livewire::actingAs($admin)
+            ->test(ListQuoteRequests::class)
+            ->filterTable('created_at', [
+                'from' => '2026-12-16',
+                'until' => '2026-12-16',
+            ])
+            ->assertCanSeeTableRecords([$onDhakaDay])
+            ->assertSee('Dec 16, 2026 00:00:00')
+            ->assertCanNotSeeTableRecords([$beforeDhakaDay]);
+    }
+
+    public function test_contact_message_date_filter_uses_dhaka_calendar_day(): void
+    {
+        $admin = $this->createAdmin();
+        $beforeDhakaDay = ContactMessage::query()->create([
+            'name' => 'Before Dhaka Day',
+            'email' => 'before@example.com',
+            'subject' => 'Enquiry',
+            'message' => 'Please send a catalogue.',
+        ]);
+        $onDhakaDay = ContactMessage::query()->create([
+            'name' => 'On Dhaka Day',
+            'email' => 'on@example.com',
+            'subject' => 'Enquiry',
+            'message' => 'Please send a catalogue.',
+        ]);
+
+        DB::table('contact_messages')->where('id', $beforeDhakaDay->id)->update([
+            'created_at' => '2026-12-15 17:59:59',
+        ]);
+        DB::table('contact_messages')->where('id', $onDhakaDay->id)->update([
+            'created_at' => '2026-12-15 18:00:00',
+        ]);
+
+        Filament::setCurrentPanel('admin');
+
+        Livewire::actingAs($admin)
+            ->test(ListContactMessages::class)
+            ->filterTable('created_at', [
+                'from' => '2026-12-16',
+                'until' => '2026-12-16',
+            ])
+            ->assertCanSeeTableRecords([$onDhakaDay])
+            ->assertCanNotSeeTableRecords([$beforeDhakaDay]);
     }
 
     public function test_admin_can_find_and_update_submission_statuses(): void
