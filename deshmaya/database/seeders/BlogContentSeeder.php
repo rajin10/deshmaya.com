@@ -160,6 +160,63 @@ HTML,
 <p>For a first order, clear expectations matter more than rushing. Discuss open questions early, confirm changes in writing and leave enough time for official checks. Your supplier and local import adviser can help confirm which steps apply to your particular shipment.</p>
 HTML,
             ],
+            [
+                'slug' => 'cold-chain-planning-for-fresh-produce-exports',
+                'title' => 'Cold-chain planning for fresh produce exports',
+                'category' => 'quality',
+                'excerpt' => 'Plan pre-cooling, storage and handoffs around the crop and route to protect product condition during export.',
+                'image' => 'images/how-we-export/export-journey.jpg',
+                'date' => '2026-12-12',
+                'featured' => false,
+                'body' => <<<'HTML'
+<p>Cold-chain planning keeps fresh produce within the product-specific conditions agreed for handling from harvest through arrival. The right plan is not a single temperature for every crop. Variety, maturity, packaging, route, season and destination all affect the handling approach, so confirm the details with the supplier and logistics provider before an order is packed.</p>
+<h2>Plan cooling before dispatch</h2>
+<p>Discuss whether pre-cooling is needed, how it will be carried out and how much time packing or transfer may take. Cooling should suit the produce and pack design; do not assume that instructions for another commodity will apply. Confirm how the product moves from collection to packing and how avoidable heat and delays will be managed.</p>
+<h2>Agree storage and transport conditions</h2>
+<p>Ask providers about product-appropriate temperature, humidity, ventilation, packaging and loading. Tell the buyer and consignee what handling is expected at each handoff. If freight or transfers introduce different conditions, include them in the plan and confirm the equipment is suitable for the product.</p>
+<h2>Check the cold chain at handoffs</h2>
+<p>Set milestones for inspection, loading, carrier acceptance and arrival. Record times, lot identifiers, condition and any agreed temperature readings. Escalate delays promptly and document the actions taken with the responsible parties.</p>
+<p>Keep the final plan shipment-specific. Import rules, carrier capabilities and product needs vary; verify destination requirements with official sources and a qualified logistics or compliance adviser.</p>
+HTML,
+            ],
+            [
+                'slug' => 'air-or-sea-freight-for-fresh-produce',
+                'title' => 'Air or sea freight? Choosing a route for fresh produce',
+                'category' => 'trade',
+                'excerpt' => 'Compare shipment timing, handling, volume and total landed cost before choosing a freight route.',
+                'image' => 'images/how-we-export/shipment.png',
+                'date' => '2026-12-08',
+                'featured' => false,
+                'body' => <<<'HTML'
+<p>Choosing between air and sea freight depends on the product, destination, delivery window and buyer’s priorities. The quoted transport rate is only one part of the decision: packing, handling, inland movement, customs procedures and arrival arrangements all contribute to the total landed cost.</p>
+<h2>Start with the product and delivery window</h2>
+<p>Review the produce’s shelf life, maturity, packaging and handling needs alongside the planned route. Air freight may be worth considering when a shorter transit window or a smaller urgent consignment is important. Sea freight can suit planned larger volumes when the product and route can support the longer journey and required handling conditions.</p>
+<h2>Compare complete route costs</h2>
+<p>Request comparable quotes that identify the route, service, estimated transit time, handling fees and any temperature-control arrangements. Include collection, airport or port charges, documentation, customs, delivery and likely storage at arrival. Confirm which costs are estimates and who is responsible for each step.</p>
+<h2>Coordinate the handoffs</h2>
+<p>Ask the logistics provider about cut-off times, booking requirements, cargo acceptance and updates during transit. Make sure the consignee can receive and handle the goods when they arrive. For a first shipment, allow time to verify import rules and documents with the destination-country adviser.</p>
+<p>There is no universally best freight method. Compare shipment-specific options with the supplier, carrier and importer, then confirm the selected route and handling plan before packing begins.</p>
+HTML,
+            ],
+            [
+                'slug' => 'write-a-clear-produce-product-specification',
+                'title' => 'How to write a clear produce product specification',
+                'category' => 'export-guide',
+                'excerpt' => 'Give suppliers and inspectors a shared reference for variety, grade, size, packaging and acceptable variation.',
+                'image' => 'images/how-we-export/quality-inspection.jpg',
+                'date' => '2026-12-04',
+                'featured' => false,
+                'body' => <<<'HTML'
+<p>A written product specification helps a buyer, supplier and inspector work to the same expectations. It should be detailed enough to guide sourcing and packing, while leaving room for natural variation where appropriate. Agree on the specification before an order is confirmed and update it when requirements change.</p>
+<h2>Identify the product and grade</h2>
+<p>Include the product name, variety or type, origin preference and intended grade. Define the size range or count, color and maturity that suit the order. For fresh produce, describe the expected condition and identify defects or damage that are not acceptable. Use a sample, reference photographs or a grading guide when words alone may be unclear.</p>
+<h2>Describe quantity and packaging</h2>
+<p>State the order quantity and how it is measured, such as net weight or unit count. Specify carton or crate dimensions, pack weight, ventilation, liners and stacking needs where relevant. Include label text, language, marks and batch information required by the buyer or destination, and confirm the final artwork before packing.</p>
+<h2>Agree how the order will be checked</h2>
+<p>Set out when samples are reviewed, what will be inspected before dispatch and how any variation will be recorded. Name the people who approve changes and decide how questions are escalated. Keep the approved specification with the purchase order and shipment documents so the receiving team can refer to the same version.</p>
+<p>Requirements differ by crop, buyer and market. Confirm applicable import, labeling and plant-health rules with official sources and your qualified adviser before the goods are prepared for export.</p>
+HTML,
+            ],
         ];
 
         foreach ($posts as $postData) {

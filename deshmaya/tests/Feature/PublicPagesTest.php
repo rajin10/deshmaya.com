@@ -19,7 +19,7 @@ class PublicPagesTest extends TestCase
             ->assertSee('Reliably With Confidence')
             ->assertSee('Quality fruits, vegetables and agricultural products, carefully sourced from trusted growers and prepared for reliable international supply.')
             ->assertSeeInOrder(['Harvest', 'Quality check', 'Packaging', 'Cold chain', 'Shipping']);
-        $this->get(route('about'))->assertOk()->assertSee('Growing Bangladesh');
+        $this->get(route('about'))->assertOk()->assertSee('Connecting Bangladesh');
         $this->get(route('certifications'))
             ->assertOk()
             ->assertSee('Credential Documents')
@@ -34,7 +34,7 @@ class PublicPagesTest extends TestCase
         $this->get(route('certification'))
             ->assertOk()
             ->assertSee('Insights for global buyers');
-        $this->get(route('how-we-export'))->assertOk()->assertSee('From farm to global market');
+        $this->get(route('how-we-export'))->assertOk()->assertSee('From Bangladesh to your market');
         $this->get(route('export-markets'))->assertOk()->assertSee('Our Market Reach');
         $this->get(route('quality-packaging'))->assertOk()->assertSeeText('Quality & Packaging');
     }
@@ -189,7 +189,7 @@ class PublicPagesTest extends TestCase
             ->assertSeeInOrder([
                 'Our Values',
                 'Where we export',
-                '42 countries',
+                'Connecting Bangladesh’s farms to global markets by air, sea and road.',
                 'export-world-map-bangladesh.svg',
                 'Animated world map centered on Bangladesh, with air, sea and road shipping routes from Bangladesh',
             ], false);
@@ -226,21 +226,24 @@ class PublicPagesTest extends TestCase
             ->assertSee('<h1>Fresh from Bangladesh</h1>', false);
     }
 
-    public function test_how_we_export_page_marks_steps_checkpoints_and_documents_as_placeholders(): void
+    public function test_how_we_export_page_shows_process_steps_and_documentation(): void
     {
         $html = $this->get(route('how-we-export'))
             ->assertOk()
             ->assertSee('Agricultural Export Process from Bangladesh')
-            ->assertSee('Placeholder content:')
-            ->assertSee('Quality checkpoint placeholder')
+            ->assertSee('From Bangladesh to your market')
+            ->assertSee('Supplier, origin and harvest availability verified.')
+            ->assertSee('Sampling done and lot accepted against agreed criteria.')
             ->assertSee('Documents for each shipment')
-            ->assertSee('Placeholder only')
-            ->assertSee('not a confirmed or exhaustive document list')
+            ->assertSee('Phytosanitary certificate')
+            ->assertSee('Document requirements differ by product and destination country.')
+            ->assertSee('/images/how-we-export/quality-inspection.png')
+            ->assertSee('/images/how-we-export/shipment.png')
             ->getContent();
 
         $this->assertSame(7, preg_match_all('/class="process-card"/', $html));
-        $this->assertSame(7, preg_match_all('/class="process-card__visual picture-placeholder"/', $html));
-        $this->assertSame(7, preg_match_all('/Quality checkpoint placeholder/', $html));
+        $this->assertSame(7, preg_match_all('/class="process-card__visual"/', $html));
+        $this->assertSame(7, preg_match_all('/Quality checkpoint/', $html));
         $this->assertSame(4, preg_match_all('/class="export-document-card"/', $html));
     }
 

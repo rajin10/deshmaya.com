@@ -152,8 +152,11 @@ class BlogTest extends TestCase
         $this->seed(BlogContentSeeder::class);
 
         $this->assertSame(5, BlogCategory::query()->count());
-        $this->assertSame(7, BlogPost::query()->count());
-        $this->assertSame(7, BlogPost::query()->published()->count());
+        $this->assertSame(10, BlogPost::query()->count());
+        $this->assertSame(10, BlogPost::query()->published()->count());
+        $this->assertDatabaseHas('blog_posts', ['slug' => 'cold-chain-planning-for-fresh-produce-exports']);
+        $this->assertDatabaseHas('blog_posts', ['slug' => 'air-or-sea-freight-for-fresh-produce']);
+        $this->assertDatabaseHas('blog_posts', ['slug' => 'write-a-clear-produce-product-specification']);
         $this->assertSame(1, BlogPost::query()->where('is_featured', true)->count());
     }
 
