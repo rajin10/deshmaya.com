@@ -57,8 +57,9 @@
                     {!! str($blogPost->body)->sanitizeHtml() !!}
                 </div>
                 <aside class="blog-article__aside">
-                    <span class="eyebrow">In this article</span>
-                    <p>{{ $blogPost->excerpt }}</p>
+                    <span class="eyebrow">Deshmaya buyer resources</span>
+                    <h2>Planning an order?</h2>
+                    <p>Talk with our team about sourcing, specifications and export requirements.</p>
                     <a class="text-link" href="{{ route('contact') }}">Talk to our team <span aria-hidden="true">→</span></a>
                 </aside>
             </div>
@@ -78,7 +79,7 @@
                 </div>
                 <div class="post-grid">
                     @foreach($relatedPosts as $post)
-                        <article class="post-card">
+                        <article class="post-card" data-reveal>
                             <a class="post-card__image" href="{{ route('blog.show', $post->slug) }}" aria-label="Read {{ $post->title }}">
                                 <x-picture :src="$post->getAvailableMediaUrl() ?? '/images/features/home-shipment.jpg'" :alt="$post->title" />
                             </a>

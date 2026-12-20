@@ -2,7 +2,7 @@
 @section('title', 'Blog')
 @section('description', 'Practical insights about agricultural exports, quality standards, sourcing and international trade from Deshmaya.')
 @section('content')
-<x-page-banner title="Blog" subtitle="Practical stories, export insights and industry knowledge." tone="quality" image="/images/features/home-shipment.jpg" />
+<x-page-banner title="Deshmaya Journal" subtitle="Export guidance, sourcing insights and quality stories for global buyers." tone="quality" image="/images/features/home-shipment.jpg" />
 
 <section class="blog-section">
     <div class="container-shell">
