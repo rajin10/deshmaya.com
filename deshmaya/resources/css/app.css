@@ -275,14 +275,21 @@ body.quick-view-open { overflow: hidden; }
 .page-banner .eyebrow { margin-bottom: 8px; }
 .page-banner h1 { max-width: 780px; font-size: clamp(34px, 5vw, 58px); }
 .page-banner__subtitle { max-width: 600px; margin-top: 12px; color: rgb(255 255 255 / .88); font-size: var(--text-body); line-height: 1.65; }
-.page-banner--journal { min-height: clamp(320px, 34vw, 420px); }
-.page-banner--journal .page-banner__shade { background: linear-gradient(90deg, color-mix(in srgb, var(--brand-primary-dark) 84%, transparent) 0%, color-mix(in srgb, var(--brand-primary-dark) 74%, transparent) 48%, color-mix(in srgb, var(--brand-primary-dark) 50%, transparent) 100%), linear-gradient(0deg, color-mix(in srgb, var(--brand-primary-dark) 12%, transparent), color-mix(in srgb, var(--brand-primary-dark) 12%, transparent)); }
-.page-banner--journal .page-banner__content { padding-block: clamp(42px, 6vw, 72px); }
-.page-banner--journal .page-banner__breadcrumb { margin-bottom: clamp(20px, 3vw, 32px); color: rgb(255 255 255 / .9); font-size: var(--text-small); }
+.page-banner__cta { display: inline-flex; min-height: 48px; align-items: center; gap: 14px; margin-top: 27px; border: 1px solid rgb(255 255 255 / .4); border-radius: 999px; background: var(--brand-lime); padding: 12px 19px; color: var(--brand-primary-dark); font-size: var(--text-small); font-weight: 800; box-shadow: 0 12px 28px rgb(0 0 0 / .18); transition: transform .2s ease, box-shadow .2s ease; }
+.page-banner__cta span:last-child { font-size: 19px; transition: transform .2s ease; }
+.page-banner__cta:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgb(0 0 0 / .24); }
+.page-banner__cta:hover span:last-child { transform: translateX(3px); }
+.page-banner__cta:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+.page-banner--journal { min-height: clamp(390px, 40vw, 520px); }
+.page-banner--journal .page-banner__image { transform: scale(1.025); object-position: center 54%; }
+.page-banner--journal .page-banner__shade { background: linear-gradient(90deg, color-mix(in srgb, var(--brand-primary-dark) 92%, transparent) 0%, color-mix(in srgb, var(--brand-primary-dark) 82%, transparent) 46%, color-mix(in srgb, var(--brand-primary-dark) 48%, transparent) 100%), linear-gradient(0deg, color-mix(in srgb, var(--brand-primary-dark) 20%, transparent), color-mix(in srgb, var(--brand-primary-dark) 8%, transparent)); }
+.page-banner--journal::after { position: absolute; z-index: 1; inset: 0; background: radial-gradient(ellipse at 82% 42%, rgb(177 250 23 / .1), transparent 31%), linear-gradient(135deg, transparent 62%, rgb(255 255 255 / .045)); content: ""; pointer-events: none; }
+.page-banner--journal .page-banner__content { padding-block: clamp(54px, 7vw, 86px); }
+.page-banner--journal .page-banner__breadcrumb { margin-bottom: clamp(24px, 3vw, 34px); color: rgb(255 255 255 / .9); font-size: var(--text-small); }
 .page-banner--journal .eyebrow { display: flex; align-items: center; gap: 11px; margin-bottom: 13px; color: var(--brand-lime); font-size: var(--text-small); font-weight: 800; letter-spacing: .14em; line-height: 1.4; text-transform: uppercase; }
 .page-banner--journal .eyebrow::before { width: 30px; height: 1px; background: currentColor; content: ""; }
-.page-banner--journal h1 { max-width: 900px; font-size: clamp(42px, 6.1vw, 72px); font-weight: 800; line-height: 1.04; letter-spacing: -.05em; text-shadow: 0 3px 28px rgb(0 0 0 / .16); text-wrap: balance; }
-.page-banner--journal .page-banner__subtitle { max-width: 660px; margin-top: 17px; color: rgb(255 255 255 / .92); font-size: clamp(16px, 1.35vw, 19px); line-height: 1.7; }
+.page-banner--journal h1 { max-width: 860px; font-size: clamp(48px, 6.4vw, 82px); font-weight: 800; line-height: 1.02; letter-spacing: -.055em; text-shadow: 0 3px 28px rgb(0 0 0 / .18); text-wrap: balance; }
+.page-banner--journal .page-banner__subtitle { max-width: 650px; margin-top: 19px; color: rgb(255 255 255 / .94); font-size: clamp(17px, 1.4vw, 20px); line-height: 1.7; }
 .about-hero { overflow: hidden; background: var(--brand-surface); }
 .about-hero picture { display: block; }
 .about-hero__image { display: block; width: 100%; height: auto; object-fit: contain; }
@@ -899,12 +906,13 @@ body.quick-view-open { overflow: hidden; }
     .page-banner__breadcrumb { margin-bottom: 16px; }
     .page-banner h1 { font-size: 38px; }
     .page-banner__subtitle { font-size: var(--text-small); }
-    .page-banner.page-banner--journal { min-height: clamp(330px, 90vw, 400px); }
-    .page-banner--journal .page-banner__shade { background: linear-gradient(90deg, color-mix(in srgb, var(--brand-primary-dark) 86%, transparent) 0%, color-mix(in srgb, var(--brand-primary-dark) 78%, transparent) 58%, color-mix(in srgb, var(--brand-primary-dark) 66%, transparent) 100%), linear-gradient(0deg, color-mix(in srgb, var(--brand-primary-dark) 10%, transparent), color-mix(in srgb, var(--brand-primary-dark) 10%, transparent)); }
-    .page-banner--journal .page-banner__content { padding-block: 28px; }
-    .page-banner--journal .page-banner__breadcrumb { margin-bottom: 20px; }
-    .page-banner--journal h1 { font-size: clamp(38px, 10.2vw, 48px); }
+    .page-banner.page-banner--journal { min-height: clamp(390px, 102vw, 460px); }
+    .page-banner--journal .page-banner__shade { background: linear-gradient(90deg, color-mix(in srgb, var(--brand-primary-dark) 90%, transparent) 0%, color-mix(in srgb, var(--brand-primary-dark) 82%, transparent) 58%, color-mix(in srgb, var(--brand-primary-dark) 68%, transparent) 100%), linear-gradient(0deg, color-mix(in srgb, var(--brand-primary-dark) 14%, transparent), color-mix(in srgb, var(--brand-primary-dark) 8%, transparent)); }
+    .page-banner--journal .page-banner__content { padding-block: 32px; }
+    .page-banner--journal .page-banner__breadcrumb { margin-bottom: 22px; }
+    .page-banner--journal h1 { font-size: clamp(42px, 11vw, 54px); }
     .page-banner--journal .page-banner__subtitle { max-width: 38ch; font-size: 16px; }
+    .page-banner--journal .page-banner__cta { margin-top: 22px; }
     .product-catalog-tools { align-items: stretch; flex-direction: column; gap: 11px; }
     .product-search { width: 100%; }
     .product-search .button { padding-inline: 14px; }

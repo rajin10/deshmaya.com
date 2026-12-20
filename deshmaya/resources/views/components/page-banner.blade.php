@@ -5,6 +5,8 @@
     'image',
     'eyebrow' => 'Deshmaya Global Agri Exporter',
     'breadcrumbTitle' => null,
+    'ctaText' => null,
+    'ctaUrl' => null,
     'showBreadcrumb' => true,
 ])
 
@@ -22,5 +24,11 @@
         <p class="eyebrow text-white/85">{{ $eyebrow }}</p>
         <h1>{{ $title }}</h1>
         @if($subtitle)<p class="page-banner__subtitle">{{ $subtitle }}</p>@endif
+        @if($ctaText && $ctaUrl)
+            <a class="page-banner__cta" href="{{ $ctaUrl }}">
+                <span>{{ $ctaText }}</span>
+                <span aria-hidden="true">→</span>
+            </a>
+        @endif
     </div>
 </section>

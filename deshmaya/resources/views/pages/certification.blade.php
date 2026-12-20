@@ -2,9 +2,19 @@
 @section('title', 'Deshmaya Journal')
 @section('description', 'Fresh guidance for global buyers on sourcing, quality, packaging and shipping agricultural products from Bangladesh.')
 @section('content')
-<x-page-banner class="page-banner--journal" eyebrow="The Deshmaya Journal" breadcrumbTitle="Deshmaya Journal" title="Fresh insight for global buyers" subtitle="Practical guidance on sourcing, quality and export logistics—rooted in Bangladesh, written for the world." tone="quality" image="/images/features/home-shipment.jpg" />
+<x-page-banner
+    class="page-banner--journal"
+    eyebrow="The Deshmaya Journal"
+    breadcrumbTitle="Deshmaya Journal"
+    title="Fresh insights. Stronger trade."
+    subtitle="Buyer-focused guidance on sourcing, quality and export logistics—grounded in Bangladesh and built for global trade."
+    ctaText="Explore the journal"
+    ctaUrl="#journal-articles"
+    tone="quality"
+    image="/images/features/home-shipment.jpg"
+/>
 
-<section class="blog-section">
+<section id="journal-articles" class="blog-section">
     <div class="container-shell">
         <div class="blog-toolbar" data-reveal>
             <div>
