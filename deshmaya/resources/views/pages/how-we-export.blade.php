@@ -7,17 +7,17 @@
         <x-section-heading eyebrow="Our export process" title="From Bangladesh to your market" description="Seven coordinated stages take your order from trusted sourcing to final delivery, tailored to your product, quantity and destination." center />
         <ol class="process-grid">
             @foreach([
-                ['number' => '01', 'icon' => '⌂', 'title' => 'Sourcing', 'text' => 'We source from trusted farmers, growers and producers across Bangladesh, matched to your product, volume and season. Before we commit, we confirm availability, origin and supplier readiness.', 'check' => 'Supplier, origin and harvest availability verified.'],
-                ['number' => '02', 'icon' => '◎', 'title' => 'Quality Inspection', 'text' => 'Every lot is inspected at collection for freshness, appearance, moisture and damage before it moves forward. Anything that does not meet your agreed specification is set aside.', 'check' => 'Sampling done and lot accepted against agreed criteria.'],
-                ['number' => '03', 'icon' => '↕', 'title' => 'Sorting & Grading', 'text' => 'Produce is sorted by size, colour, ripeness and quality grade to match your order specification. Handicraft and jute items are checked for finish, size and consistency.', 'check' => 'Grade, size and defect tolerance confirmed.'],
-                ['number' => '04', 'icon' => '▣', 'title' => 'Packaging', 'text' => 'We pack in export-grade cartons, crates or bags suited to the product and the journey, with labelling as your market and buyer require. Good packaging protects quality in transit.', 'check' => 'Packing, labels and net weight checked against the order.'],
-                ['number' => '05', 'icon' => '▤', 'title' => 'Documentation', 'text' => 'We prepare the export paperwork for your product and destination, from commercial invoice and packing list to product-specific certificates where required. Documents are cross-checked before dispatch to avoid delays at customs.', 'check' => 'All documents verified for product, buyer and destination.'],
-                ['number' => '06', 'icon' => '▱', 'title' => 'Shipment', 'text' => 'We book air or sea freight depending on product shelf life and your timeline, coordinate dispatch to the port or airport, and keep you updated through the journey.', 'check' => 'Handling, transport and temperature requirements confirmed where applicable.'],
-                ['number' => '07', 'icon' => '↗', 'title' => 'Delivery', 'text' => 'We track the consignment to its destination and support you through arrival and handover. After delivery, we confirm receipt and condition with you.', 'check' => 'Arrival condition and receipt confirmed.'],
+                ['number' => '01', 'title' => 'Sourcing', 'text' => 'We source from trusted farmers, growers and producers across Bangladesh, matched to your product, volume and season. Before we commit, we confirm availability, origin and supplier readiness.', 'check' => 'Supplier, origin and harvest availability verified.', 'image' => '/images/how-we-export/sourcing.jpg', 'image_alt' => 'Farmer presenting a crate of freshly harvested vegetables'],
+                ['number' => '02', 'title' => 'Quality Inspection', 'text' => 'Every lot is inspected at collection for freshness, appearance, moisture and damage before it moves forward. Anything that does not meet your agreed specification is set aside.', 'check' => 'Sampling done and lot accepted against agreed criteria.', 'image' => '/images/how-we-export/quality-inspection.jpg', 'image_alt' => 'Fresh vegetables arranged for quality inspection'],
+                ['number' => '03', 'title' => 'Sorting & Grading', 'text' => 'Produce is sorted by size, colour, ripeness and quality grade to match your order specification. Handicraft and jute items are checked for finish, size and consistency.', 'check' => 'Grade, size and defect tolerance confirmed.', 'image' => '/images/how-we-export/sorting-grading.jpg', 'image_alt' => 'Worker sorting red chillies by hand'],
+                ['number' => '04', 'title' => 'Packaging', 'text' => 'We pack in export-grade cartons, crates or bags suited to the product and the journey, with labelling as your market and buyer require. Good packaging protects quality in transit.', 'check' => 'Packing, labels and net weight checked against the order.', 'image' => '/images/how-we-export/packaging.jpg', 'image_alt' => 'Fresh vegetables packed together in a produce crate'],
+                ['number' => '05', 'title' => 'Documentation', 'text' => 'We prepare the export paperwork for your product and destination, from commercial invoice and packing list to product-specific certificates where required. Documents are cross-checked before dispatch to avoid delays at customs.', 'check' => 'All documents verified for product, buyer and destination.', 'image' => '/images/how-we-export/documentation.jpg', 'image_alt' => 'Person reviewing and signing shipment documents'],
+                ['number' => '06', 'title' => 'Shipment', 'text' => 'We book air or sea freight depending on product shelf life and your timeline, coordinate dispatch to the port or airport, and keep you updated through the journey.', 'check' => 'Handling, transport and temperature requirements confirmed where applicable.', 'image' => '/images/how-we-export/shipment.jpg', 'image_alt' => 'Cargo ships and containers at an international port'],
+                ['number' => '07', 'title' => 'Delivery', 'text' => 'We track the consignment to its destination and support you through arrival and handover. After delivery, we confirm receipt and condition with you.', 'check' => 'Arrival condition and receipt confirmed.', 'image' => '/images/how-we-export/delivery.jpg', 'image_alt' => 'Workers unloading crates from a delivery truck'],
             ] as $step)
                 <li class="process-card" data-reveal>
-                    <div class="process-card__visual picture-placeholder" role="img" aria-label="{{ $step['title'] }} stage in the export process">
-                        <span class="process-card__visual-icon" aria-hidden="true">{{ $step['icon'] }}</span>
+                    <div class="process-card__visual">
+                        <x-picture class="process-card__image" :src="$step['image']" :alt="$step['image_alt']" />
                         <span class="process-card__number">{{ $step['number'] }}</span>
                     </div>
                     <div class="process-card__body">
@@ -61,7 +61,7 @@
 </section>
 
 <section class="export-promise">
-    <x-picture class="export-promise__image" src="/images/features/export-shipment.jpg" alt="Bangladesh export shipment" />
+    <x-picture class="export-promise__image" src="/images/how-we-export/export-journey.jpg" alt="Cargo ship carrying containers through an international port" />
     <div class="export-promise__shade"></div>
     <div class="container-shell export-promise__content">
         <p class="eyebrow text-white/80">Your trust, our priority</p>
