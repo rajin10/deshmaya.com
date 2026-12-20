@@ -29,10 +29,22 @@
                 @if($email = setting('contact.email_primary', config('site-settings.groups.contact.values.email_primary')))<a href="mailto:{{ $email }}">{{ $email }}</a>@endif
                 <a class="site-footer__quote" href="{{ route('request-quote') }}">Request a Quote <span aria-hidden="true">→</span></a>
             </div>
+            @php
+                $footerSocialNetworks = [
+                    'facebook' => ['label' => 'Facebook', 'icon' => 'f'],
+                    'instagram' => ['label' => 'Instagram', 'icon' => '◎'],
+                    'linkedin' => ['label' => 'LinkedIn', 'icon' => 'in'],
+                    'youtube' => ['label' => 'YouTube', 'icon' => '▶'],
+                    'x' => ['label' => 'X', 'icon' => 'X'],
+                    'tiktok' => ['label' => 'TikTok', 'icon' => '♪'],
+                ];
+            @endphp
             <div class="social-links social-links--footer">
-                @foreach(['facebook','instagram','linkedin','youtube','x','tiktok'] as $network)
+                @foreach($footerSocialNetworks as $network => $social)
                     @if($url = setting("social.$network"))
-                        <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ ucfirst($network) }}">{{ strtoupper(substr($network, 0, 1)) }}</a>
+                        <a href="{{ $url }}" data-network="{{ $network }}" target="_blank" rel="noopener noreferrer" aria-label="Follow Deshmaya on {{ $social['label'] }}" title="{{ $social['label'] }}">
+                            <span aria-hidden="true">{{ $social['icon'] }}</span>
+                        </a>
                     @endif
                 @endforeach
             </div>

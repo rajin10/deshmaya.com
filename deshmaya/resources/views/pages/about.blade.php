@@ -17,29 +17,39 @@
     <div class="container-shell split-feature split-feature--about">
         <div class="split-feature__copy">
             <p class="eyebrow">Who we are</p>
-            <h2>Growing Bangladesh’s Goodness for the World</h2>
-            <p>Deshmaya is a Bangladesh-based agricultural export company focused on supplying high-quality fruits, vegetables and agricultural products to international buyers.</p>
-            <p>We work with trusted farmers and suppliers, carefully coordinating selection, preparation and delivery to meet the needs of every order.</p>
+            <h2>Connecting Bangladesh’s Agricultural Goodness to the World</h2>
+            <p>Deshmaya is a Bangladesh-based agricultural export company specializing in supplying high-quality fruits, vegetables, and agricultural products to overseas buyers and importers.</p>
+            <p>We source our products from trusted farmers and suppliers, carefully coordinating selection, preparation, and delivery to meet the specific needs of each customer and order.</p>
             <a class="text-link" href="{{ route('products.index') }}">Explore our products <span aria-hidden="true">→</span></a>
         </div>
         <x-picture class="split-feature__image" src="/images/features/about-farmers.jpg" alt="Farmer selecting fresh produce" sizes="(min-width: 1024px) 50vw, 100vw" />
     </div>
 </section>
 
-<section class="section-shell section-shell--tint">
+<section class="section-shell section-shell--tint foundation-section">
     <div class="container-shell">
-        <x-section-heading eyebrow="Our foundation" title="Our Mission & Vision" center />
-        <div class="value-grid value-grid--two">
-            <article class="value-card" data-reveal>
-                <span class="value-card__icon" aria-hidden="true">◎</span>
-                <h3>Our Mission</h3>
-                <p>To connect Bangladesh’s agricultural excellence with global markets through responsible sourcing, dependable quality and reliable export service.</p>
-            </article>
-            <article class="value-card" data-reveal>
-                <span class="value-card__icon" aria-hidden="true">↗</span>
-                <h3>Our Vision</h3>
-                <p>To become a trusted global partner, known for the freshness, care and consistency we bring to every shipment.</p>
-            </article>
+        <x-section-heading
+            eyebrow="Our foundation"
+            title="What guides every partnership"
+            description="Our mission, vision and commitments shape how we source, prepare and deliver for every customer."
+            center
+        />
+        <div class="foundation-grid">
+            @foreach([
+                ['number' => '01', 'icon' => '◎', 'title' => 'Our Mission', 'text' => 'Connect Bangladesh’s agricultural excellence with global markets through responsible sourcing, dependable quality and reliable export service.'],
+                ['number' => '02', 'icon' => '↗', 'title' => 'Our Vision', 'text' => 'Become a trusted global sourcing partner, recognized for the freshness, care and consistency behind every shipment.'],
+                ['number' => '03', 'icon' => '✳', 'title' => 'Our Purpose', 'text' => 'Bring trusted producers and overseas buyers together, making Bangladesh’s agricultural products easier to source.'],
+                ['number' => '04', 'icon' => '✓', 'title' => 'Our Promise', 'text' => 'Every order receives clear communication, careful preparation and dependable coordination from selection through delivery.'],
+            ] as $principle)
+                <article class="foundation-card" data-reveal>
+                    <div class="foundation-card__header">
+                        <span class="foundation-card__icon" aria-hidden="true">{{ $principle['icon'] }}</span>
+                        <span class="foundation-card__number" aria-hidden="true">{{ $principle['number'] }}</span>
+                    </div>
+                    <h3>{{ $principle['title'] }}</h3>
+                    <p>{{ $principle['text'] }}</p>
+                </article>
+            @endforeach
         </div>
     </div>
 </section>

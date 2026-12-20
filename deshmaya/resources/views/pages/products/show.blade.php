@@ -53,8 +53,15 @@
             ->filter()
             ->unique('id')
             ->values();
+        $socialIcons = ['facebook' => 'f', 'instagram' => '◎', 'x' => 'X', 'linkedin' => 'in'];
+        $socialLabels = ['facebook' => 'Facebook', 'instagram' => 'Instagram', 'x' => 'X', 'linkedin' => 'LinkedIn'];
         $socialNetworks = collect(['facebook', 'instagram', 'x', 'linkedin'])
-            ->map(fn (string $network) => ['name' => $network, 'url' => setting("social.$network")])
+            ->map(fn (string $network) => [
+                'name' => $network,
+                'label' => $socialLabels[$network],
+                'icon' => $socialIcons[$network],
+                'url' => setting("social.$network"),
+            ])
             ->filter(fn (array $network) => filled($network['url']));
     @endphp
     <script type="application/ld+json">@json($productSchema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)</script>
@@ -180,8 +187,8 @@
                         <span>Follow us</span>
                         <div class="product-follow__links">
                             @foreach($socialNetworks as $network)
-                                <a href="{{ $network['url'] }}" target="_blank" rel="noopener noreferrer" aria-label="{{ ucfirst($network['name']) }}">
-                                    {{ strtoupper(substr($network['name'], 0, 1)) }}
+                                <a href="{{ $network['url'] }}" data-network="{{ $network['name'] }}" target="_blank" rel="noopener noreferrer" aria-label="Follow Deshmaya on {{ $network['label'] }}" title="{{ $network['label'] }}">
+                                    <span aria-hidden="true">{{ $network['icon'] }}</span>
                                 </a>
                             @endforeach
                         </div>

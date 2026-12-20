@@ -2,35 +2,29 @@
 @section('title', 'Agricultural Export Process from Bangladesh')
 @section('description', 'Explore the stages of agricultural exports from Bangladesh, from sourcing and product checks to packaging, documentation and shipment.')
 @section('content')
-<x-page-banner title="How We Export" subtitle="From farm to global market." tone="shipping" image="/images/banners/how-we-export.jpg" />
-
-<section class="section-shell">
+<section class="section-shell process-intro">
     <div class="container-shell">
-        <x-section-heading eyebrow="Export process from Bangladesh" title="From farm to global market" description="A seven-stage process outline for agricultural exports, ready to be updated with Deshmaya's confirmed workflow." center />
-        <p class="process-placeholder-notice" role="note">
-            <strong>Placeholder content:</strong> The steps, quality checkpoints and photo slots below are illustrative. Confirm them with Deshmaya's operations team before treating them as the actual export process.
-        </p>
+        <x-section-heading eyebrow="Our export process" title="From Bangladesh to your market" description="Seven coordinated stages take your order from trusted sourcing to final delivery, tailored to your product, quantity and destination." center />
         <ol class="process-grid">
             @foreach([
-                ['number' => '01', 'icon' => '⌂', 'title' => 'Sourcing', 'text' => 'Placeholder: describe how product, supplier and availability are confirmed.', 'check' => 'Placeholder: add supplier, origin and availability checks.'],
-                ['number' => '02', 'icon' => '◎', 'title' => 'Quality Inspection', 'text' => 'Placeholder: describe the agreed inspection process for the product.', 'check' => 'Placeholder: add actual sampling, inspection criteria and acceptance limits.'],
-                ['number' => '03', 'icon' => '↕', 'title' => 'Sorting & Grading', 'text' => 'Placeholder: explain how product is selected and prepared to specification.', 'check' => 'Placeholder: confirm size, grade and defect tolerances.'],
-                ['number' => '04', 'icon' => '▣', 'title' => 'Packaging', 'text' => 'Placeholder: outline packaging and labeling choices for each order.', 'check' => 'Placeholder: add buyer-approved packing, label and weight checks.'],
-                ['number' => '05', 'icon' => '▤', 'title' => 'Documentation', 'text' => 'Placeholder: describe how order and destination paperwork is confirmed.', 'check' => 'Placeholder: verify documents for the product, buyer and destination.'],
-                ['number' => '06', 'icon' => '▱', 'title' => 'Shipment', 'text' => 'Placeholder: explain booking, dispatch and shipment updates.', 'check' => 'Placeholder: add handling, transport and temperature checks where applicable.'],
-                ['number' => '07', 'icon' => '↗', 'title' => 'Delivery', 'text' => 'Placeholder: describe destination tracking and delivery handover.', 'check' => 'Placeholder: add arrival-condition and receipt confirmation steps.'],
+                ['number' => '01', 'icon' => '⌂', 'title' => 'Sourcing', 'text' => 'We source from trusted farmers, growers and producers across Bangladesh, matched to your product, volume and season. Before we commit, we confirm availability, origin and supplier readiness.', 'check' => 'Supplier, origin and harvest availability verified.'],
+                ['number' => '02', 'icon' => '◎', 'title' => 'Quality Inspection', 'text' => 'Every lot is inspected at collection for freshness, appearance, moisture and damage before it moves forward. Anything that does not meet your agreed specification is set aside.', 'check' => 'Sampling done and lot accepted against agreed criteria.'],
+                ['number' => '03', 'icon' => '↕', 'title' => 'Sorting & Grading', 'text' => 'Produce is sorted by size, colour, ripeness and quality grade to match your order specification. Handicraft and jute items are checked for finish, size and consistency.', 'check' => 'Grade, size and defect tolerance confirmed.'],
+                ['number' => '04', 'icon' => '▣', 'title' => 'Packaging', 'text' => 'We pack in export-grade cartons, crates or bags suited to the product and the journey, with labelling as your market and buyer require. Good packaging protects quality in transit.', 'check' => 'Packing, labels and net weight checked against the order.'],
+                ['number' => '05', 'icon' => '▤', 'title' => 'Documentation', 'text' => 'We prepare the export paperwork for your product and destination, from commercial invoice and packing list to product-specific certificates where required. Documents are cross-checked before dispatch to avoid delays at customs.', 'check' => 'All documents verified for product, buyer and destination.'],
+                ['number' => '06', 'icon' => '▱', 'title' => 'Shipment', 'text' => 'We book air or sea freight depending on product shelf life and your timeline, coordinate dispatch to the port or airport, and keep you updated through the journey.', 'check' => 'Handling, transport and temperature requirements confirmed where applicable.'],
+                ['number' => '07', 'icon' => '↗', 'title' => 'Delivery', 'text' => 'We track the consignment to its destination and support you through arrival and handover. After delivery, we confirm receipt and condition with you.', 'check' => 'Arrival condition and receipt confirmed.'],
             ] as $step)
                 <li class="process-card" data-reveal>
-                    <div class="process-card__visual picture-placeholder" role="img" aria-label="Photo placeholder for {{ $step['title'] }}">
+                    <div class="process-card__visual picture-placeholder" role="img" aria-label="{{ $step['title'] }} stage in the export process">
                         <span class="process-card__visual-icon" aria-hidden="true">{{ $step['icon'] }}</span>
-                        <span class="process-card__visual-label">Photo placeholder</span>
                         <span class="process-card__number">{{ $step['number'] }}</span>
                     </div>
                     <div class="process-card__body">
                         <h3>{{ $step['title'] }}</h3>
                         <p class="process-card__summary">{{ $step['text'] }}</p>
                         <div class="process-card__checkpoint">
-                            <strong>Quality checkpoint placeholder</strong>
+                            <strong>Quality checkpoint</strong>
                             <p>{{ $step['check'] }}</p>
                         </div>
                     </div>
@@ -45,25 +39,24 @@
         <x-section-heading
             eyebrow="Export documentation"
             title="Documents for each shipment"
-            description="Placeholder document groups. Actual paperwork depends on the product, buyer, route and destination requirements."
+            description="Required documents vary by product, buyer, route and destination. Here are the main groups we handle for each shipment."
             center
         />
         <div class="export-document-grid">
             @foreach([
-                ['title' => 'Product & Origin Records', 'text' => 'Placeholder: add verified product and origin records when applicable to the shipment.'],
-                ['title' => 'Commercial & Packing Documents', 'text' => 'Placeholder: confirm invoice, packing details and buyer order information.'],
-                ['title' => 'Quality & Compliance Records', 'text' => 'Placeholder: add product-specific certificates or inspection records only when verified and required.'],
-                ['title' => 'Shipping & Destination Documents', 'text' => 'Placeholder: confirm transport and destination paperwork for the selected route.'],
+                ['title' => 'Product & Origin Records', 'text' => 'Details of the product, its source and origin, prepared for the shipment and certificate of origin where required.'],
+                ['title' => 'Commercial & Packing Documents', 'text' => 'Commercial invoice, packing list and order details matched to your purchase order.'],
+                ['title' => 'Quality & Compliance Records', 'text' => 'Phytosanitary certificate and inspection records for agricultural products where required by the destination country.'],
+                ['title' => 'Shipping & Destination Documents', 'text' => 'Airway bill or bill of lading and the customs paperwork needed for your selected route and destination.'],
             ] as $document)
                 <article class="export-document-card" data-reveal>
                     <span class="export-document-card__icon" aria-hidden="true">▤</span>
-                    <span class="export-document-card__label">Placeholder only</span>
                     <h3>{{ $document['title'] }}</h3>
                     <p>{{ $document['text'] }}</p>
                 </article>
             @endforeach
         </div>
-        <p class="export-document-notice">These slots are not a confirmed or exhaustive document list. Check the applicable requirements for every product and destination before shipment.</p>
+        <p class="export-document-notice">Document requirements differ by product and destination country. Contact our team and we will confirm exactly what your shipment needs.</p>
     </div>
 </section>
 
@@ -73,7 +66,7 @@
     <div class="container-shell export-promise__content">
         <p class="eyebrow text-white/80">Your trust, our priority</p>
         <h2>Every shipment prepared with care.</h2>
-        <p>From the first product discussion to final dispatch, our team keeps your requirements at the center of the process.</p>
+        <p>Planning to import agricultural products from Bangladesh? Tell us your product, quantity and destination, and we will guide you through the export process.</p>
         <a class="button button--light" href="{{ route('request-quote') }}">Start an Inquiry <span aria-hidden="true">→</span></a>
     </div>
 </section>

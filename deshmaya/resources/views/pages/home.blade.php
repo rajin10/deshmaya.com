@@ -109,7 +109,7 @@
             <h2 class="benefits-band__title" id="benefits-band-title">From the field to shipping</h2>
             <div class="benefit-grid" role="list">
                 @foreach ([['icon' => 'harvest', 'title' => 'Harvest', 'text' => 'Picked at the right stage'], ['icon' => 'quality', 'title' => 'Quality check', 'text' => 'Checked against order requirements'], ['icon' => 'packaging', 'title' => 'Packaging', 'text' => 'Prepared to buyer specifications'], ['icon' => 'cold-chain', 'title' => 'Cold chain', 'text' => 'Temperature managed to protect freshness'], ['icon' => 'shipping', 'title' => 'Shipping', 'text' => 'Coordinated from order to delivery']] as $benefit)
-                    <article class="benefit-card" role="listitem">
+                    <article class="benefit-card" role="listitem" data-reveal>
                         <span class="benefit-card__icon" aria-hidden="true">
                             @switch($benefit['icon'])
                                 @case('harvest')
@@ -154,12 +154,74 @@
     <section class="section-shell">
         <div class="container-shell split-feature split-feature--reverse">
             <div class="split-feature__copy">
-                <p class="eyebrow">A clear, careful journey</p>
+                <p class="eyebrow">Seven coordinated stages</p>
                 <h2>Our Export Process</h2>
-                <p>Every order is coordinated from product selection and quality checks through packing, documentation and
-                    delivery.</p>
-                <a class="button button--primary" href="{{ route('how-we-export') }}">Learn More <span
-                        aria-hidden="true">→</span></a>
+                <p>From trusted sourcing in Bangladesh to confirmed delivery, each order follows seven quality-led stages, tailored to your product, volume, season and destination.</p>
+                <ol class="home-process-list" aria-label="Seven stages in our export process">
+                    @foreach([
+                        ['icon' => 'source', 'title' => 'Sourcing', 'text' => 'Confirm product, origin, season, volume and supplier readiness.'],
+                        ['icon' => 'inspect', 'title' => 'Quality inspection', 'text' => 'Check freshness, appearance and agreed specifications.'],
+                        ['icon' => 'grade', 'title' => 'Sorting & grading', 'text' => 'Match size, colour, ripeness and grade to your order.'],
+                        ['icon' => 'package', 'title' => 'Export packaging', 'text' => 'Pack for the journey with buyer-ready labels and weights.'],
+                        ['icon' => 'documents', 'title' => 'Documentation', 'text' => 'Verify invoices, packing lists and required certificates.'],
+                        ['icon' => 'shipment', 'title' => 'Shipment', 'text' => 'Coordinate suitable air or sea freight and handling.'],
+                        ['icon' => 'delivery', 'title' => 'Delivery', 'text' => 'Track arrival, support handover and confirm condition.'],
+                    ] as $stage)
+                        <li class="home-process-list__item" data-reveal>
+                            <span class="home-process-list__icon" aria-hidden="true">
+                                @switch($stage['icon'])
+                                    @case('source')
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="M12 21v-9m0 4c0-4-2.5-6.5-6.5-6.5C5.5 13.5 8 16 12 16Zm0-3c0-4 2.5-6.5 6.5-6.5 0 4-2.5 6.5-6.5 6.5Z" />
+                                        </svg>
+                                        @break
+                                    @case('inspect')
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="m12 3 8 3v6c0 5-3 8-8 10-5-2-8-5-8-10V6l8-3Z" />
+                                            <path d="m8.5 12 2.2 2.2 4.8-4.8" />
+                                        </svg>
+                                        @break
+                                    @case('grade')
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="M4 6h7m4 0h5M4 12h3m4 0h9M4 18h8m4 0h4M13 4v4m-4 2v4m6 2v4" />
+                                        </svg>
+                                        @break
+                                    @case('package')
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="m12 3 9 4.5v9L12 21l-9-4.5v-9L12 3Z" />
+                                            <path d="m3 7.5 9 4.5 9-4.5M12 12v9M7.5 5.3l9 4.5" />
+                                        </svg>
+                                        @break
+                                    @case('documents')
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="M6 3h8l4 4v14H6V3Zm8 0v5h5" />
+                                            <path d="m9 15 2 2 4-4" />
+                                        </svg>
+                                        @break
+                                    @case('shipment')
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="M3 6h11v11H3zM14 10h4l3 3v4h-7zM16 17a1.5 1.5 0 1 0 3 0m-12 0a1.5 1.5 0 1 0 3 0" />
+                                        </svg>
+                                        @break
+                                    @case('delivery')
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="M12 21s7-4.5 7-11a7 7 0 1 0-14 0c0 6.5 7 11 7 11Z" />
+                                            <path d="m9 10 2 2 4-4" />
+                                        </svg>
+                                        @break
+                                @endswitch
+                            </span>
+                            <span class="home-process-list__content">
+                                <span class="home-process-list__heading">
+                                    <span class="home-process-list__number" aria-hidden="true">{{ sprintf('%02d', $loop->iteration) }}</span>
+                                    <strong>{{ $stage['title'] }}</strong>
+                                </span>
+                                <small>{{ $stage['text'] }}</small>
+                            </span>
+                        </li>
+                    @endforeach
+                </ol>
+                <a class="button button--primary" href="{{ route('how-we-export') }}">Explore all seven stages <span aria-hidden="true">→</span></a>
             </div>
             <x-picture class="split-feature__image" src="/images/features/home-shipment.jpg"
                 alt="Export-ready produce shipment" sizes="(min-width: 1024px) 50vw, 100vw" />
