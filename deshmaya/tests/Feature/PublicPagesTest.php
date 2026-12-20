@@ -37,6 +37,8 @@ class PublicPagesTest extends TestCase
             ->assertSee('The Deshmaya Journal')
             ->assertSee('Fresh insights. Stronger trade.')
             ->assertSee('Explore the journal')
+            ->assertSee('href="#journal-articles"', false)
+            ->assertSee('id="journal-articles"', false)
             ->assertSee('Ideas for your next order');
         $this->get(route('how-we-export'))->assertOk()->assertSee('From Bangladesh to your market');
         $this->get(route('export-markets'))->assertOk()->assertSee('Our Market Reach');
