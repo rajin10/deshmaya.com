@@ -1,15 +1,15 @@
 @extends('layouts.app')
-@section('title', 'Blog')
-@section('description', 'Practical insights about agricultural exports, quality standards, sourcing and international trade from Deshmaya.')
+@section('title', 'Deshmaya Journal')
+@section('description', 'Fresh guidance for global buyers on sourcing, quality, packaging and shipping agricultural products from Bangladesh.')
 @section('content')
-<x-page-banner title="Deshmaya Journal" subtitle="Export guidance, sourcing insights and quality stories for global buyers." tone="quality" image="/images/features/home-shipment.jpg" />
+<x-page-banner class="page-banner--journal" eyebrow="The Deshmaya Journal" breadcrumbTitle="Deshmaya Journal" title="Fresh insight for global buyers" subtitle="Practical guidance on sourcing, quality and export logistics—rooted in Bangladesh, written for the world." tone="quality" image="/images/features/home-shipment.jpg" />
 
 <section class="blog-section">
     <div class="container-shell">
         <div class="blog-toolbar" data-reveal>
             <div>
-                <p class="eyebrow">From our journal</p>
-                <h2>Insights for global buyers</h2>
+                <p class="eyebrow">The latest from Deshmaya</p>
+                <h2>Ideas for your next order</h2>
             </div>
             <nav class="blog-filters" aria-label="Filter articles by category">
                 <a href="{{ route('certification') }}" @class(['is-active' => ! $activeCategory]) @if(! $activeCategory) aria-current="page" @endif>All articles</a>

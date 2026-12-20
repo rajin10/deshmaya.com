@@ -33,7 +33,10 @@ class PublicPagesTest extends TestCase
             ->assertDontSee('class="blog-section"', false);
         $this->get(route('certification'))
             ->assertOk()
-            ->assertSee('Insights for global buyers');
+            ->assertSee('page-banner--journal', false)
+            ->assertSee('The Deshmaya Journal')
+            ->assertSee('Fresh insight for global buyers')
+            ->assertSee('Ideas for your next order');
         $this->get(route('how-we-export'))->assertOk()->assertSee('From Bangladesh to your market');
         $this->get(route('export-markets'))->assertOk()->assertSee('Our Market Reach');
         $this->get(route('quality-packaging'))->assertOk()->assertSeeText('Quality & Packaging');
@@ -237,6 +240,7 @@ class PublicPagesTest extends TestCase
             ->assertSee('Documents for each shipment')
             ->assertSee('Phytosanitary certificate')
             ->assertSee('Document requirements differ by product and destination country.')
+            ->assertSee('/images/how-we-export/packaging.png')
             ->assertSee('/images/how-we-export/quality-inspection.png')
             ->assertSee('/images/how-we-export/shipment.png')
             ->getContent();
