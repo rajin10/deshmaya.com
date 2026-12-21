@@ -13,6 +13,7 @@ use Database\Seeders\BlogContentSeeder;
 use Database\Seeders\BlogPostMetricsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -226,6 +227,45 @@ class BlogTest extends TestCase
         $this->assertDatabaseHas('blog_posts', ['slug' => 'air-or-sea-freight-for-fresh-produce']);
         $this->assertDatabaseHas('blog_posts', ['slug' => 'write-a-clear-produce-product-specification']);
         $this->assertSame(1, BlogPost::query()->where('is_featured', true)->count());
+    }
+
+    public function test_seeded_articles_use_export_process_images_and_clear_legacy_covers(): void
+    {
+        Storage::fake('public');
+        $this->seed(BlogContentSeeder::class);
+
+        $legacyCoverPost = BlogPost::query()
+            ->where('slug', 'guide-to-exporting-agricultural-products')
+            ->firstOrFail();
+        $legacyCoverPost->addMedia(UploadedFile::fake()->image('legacy-cover.jpg', 100, 100))
+            ->toMediaCollection('featured', 'public');
+
+        $this->seed(BlogContentSeeder::class);
+
+        $expectedImages = [
+            'guide-to-exporting-agricultural-products' => 'sourcing',
+            'choose-fresh-produce-that-travels-well' => 'sorting-grading',
+            'origin-certificates-and-export-paperwork' => 'documentation',
+            'bangladesh-seasonal-produce-sourcing-guide' => 'sourcing',
+            'packaging-that-protects-produce-in-transit' => 'packaging',
+            'traceability-from-farm-to-final-shipment' => 'documentation',
+            'first-international-produce-shipment-checklist' => 'delivery',
+            'cold-chain-planning-for-fresh-produce-exports' => 'quality-inspection',
+            'air-or-sea-freight-for-fresh-produce' => 'shipment',
+            'write-a-clear-produce-product-specification' => 'quality-inspection',
+        ];
+
+        foreach ($expectedImages as $slug => $imageKey) {
+            $post = BlogPost::query()->where('slug', $slug)->firstOrFail();
+
+            $this->assertSame($imageKey, $post->journal_image_key);
+            $this->assertSame(
+                BlogPost::getJournalImageOptions()[$imageKey]['image'],
+                $post->getJournalImageUrl(),
+            );
+        }
+
+        $this->assertFalse($legacyCoverPost->fresh()->hasMedia('featured'));
     }
 
     public function test_historical_metrics_seed_once_without_overwriting_live_counts(): void

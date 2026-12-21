@@ -32,7 +32,7 @@ class BlogContentSeeder extends Seeder
                 'title' => 'A practical guide to exporting agricultural products',
                 'category' => 'export-guide',
                 'excerpt' => 'From product selection and quality checks to documentation and delivery, here is what importers should consider before placing an international order.',
-                'image' => 'images/features/home-shipment.jpg',
+                'journal_image_key' => 'sourcing',
                 'date' => '2026-11-20',
                 'featured' => true,
                 'body' => <<<'HTML'
@@ -51,7 +51,7 @@ HTML,
                 'title' => 'How to choose fresh produce that travels well',
                 'category' => 'quality',
                 'excerpt' => 'The key quality markers buyers can look for to maintain freshness throughout long-distance transport.',
-                'image' => 'images/Vegetable list/carrot/c74fc84d79457a9fa8fe4d94735bc5f9.jpg',
+                'journal_image_key' => 'sorting-grading',
                 'date' => '2026-11-18',
                 'featured' => false,
                 'body' => <<<'HTML'
@@ -70,7 +70,7 @@ HTML,
                 'title' => 'Understanding origin certificates and export paperwork',
                 'category' => 'trade',
                 'excerpt' => 'A simple overview of the documents commonly reviewed during agricultural import and export.',
-                'image' => 'images/features/about-farmers.jpg',
+                'journal_image_key' => 'documentation',
                 'date' => '2026-11-14',
                 'featured' => false,
                 'body' => <<<'HTML'
@@ -89,7 +89,7 @@ HTML,
                 'title' => 'Bangladesh’s seasonal produce: what to source and when',
                 'category' => 'sourcing',
                 'excerpt' => 'Plan sourcing around local harvest seasons for better availability, value and consistent quality.',
-                'image' => 'images/Vegetable list/Onion/36700-0w0h0_Organic_Red_Onion_From_Italy.jpg',
+                'journal_image_key' => 'sourcing',
                 'date' => '2026-11-10',
                 'featured' => false,
                 'body' => <<<'HTML'
@@ -108,7 +108,7 @@ HTML,
                 'title' => 'Packaging choices that protect produce in transit',
                 'category' => 'packaging',
                 'excerpt' => 'Learn how ventilation, cushioning and carton selection help reduce damage during shipment.',
-                'image' => 'images/banners/products.webp',
+                'journal_image_key' => 'packaging',
                 'date' => '2026-11-06',
                 'featured' => false,
                 'body' => <<<'HTML'
@@ -127,7 +127,7 @@ HTML,
                 'title' => 'Traceability matters: from farm to final shipment',
                 'category' => 'quality',
                 'excerpt' => 'Why clear sourcing records and batch-level information are becoming essential for global buyers.',
-                'image' => 'images/Vegetable list/cabbage/2416b974b82a8ad589456bdaa37c3b35.jpg',
+                'journal_image_key' => 'documentation',
                 'date' => '2026-11-02',
                 'featured' => false,
                 'body' => <<<'HTML'
@@ -146,7 +146,7 @@ HTML,
                 'title' => 'Preparing for a first international produce shipment',
                 'category' => 'trade',
                 'excerpt' => 'A buyer’s checklist covering specifications, timelines, inspections, documentation and communication.',
-                'image' => 'images/banners/export-markets.jpg',
+                'journal_image_key' => 'delivery',
                 'date' => '2026-10-28',
                 'featured' => false,
                 'body' => <<<'HTML'
@@ -165,7 +165,7 @@ HTML,
                 'title' => 'Cold-chain planning for fresh produce exports',
                 'category' => 'quality',
                 'excerpt' => 'Plan pre-cooling, storage and handoffs around the crop and route to protect product condition during export.',
-                'image' => 'images/how-we-export/export-journey.jpg',
+                'journal_image_key' => 'quality-inspection',
                 'date' => '2026-12-12',
                 'featured' => false,
                 'body' => <<<'HTML'
@@ -184,7 +184,7 @@ HTML,
                 'title' => 'Air or sea freight? Choosing a route for fresh produce',
                 'category' => 'trade',
                 'excerpt' => 'Compare shipment timing, handling, volume and total landed cost before choosing a freight route.',
-                'image' => 'images/how-we-export/shipment.png',
+                'journal_image_key' => 'shipment',
                 'date' => '2026-12-08',
                 'featured' => false,
                 'body' => <<<'HTML'
@@ -203,7 +203,7 @@ HTML,
                 'title' => 'How to write a clear produce product specification',
                 'category' => 'export-guide',
                 'excerpt' => 'Give suppliers and inspectors a shared reference for variety, grade, size, packaging and acceptable variation.',
-                'image' => 'images/how-we-export/quality-inspection.jpg',
+                'journal_image_key' => 'quality-inspection',
                 'date' => '2026-12-04',
                 'featured' => false,
                 'body' => <<<'HTML'
@@ -228,19 +228,19 @@ HTML,
                     'excerpt' => $postData['excerpt'],
                     'body' => $postData['body'],
                     'author_name' => 'Deshmaya Export Team',
+                    'journal_image_key' => $postData['journal_image_key'],
                     'status' => 'published',
                     'is_featured' => $postData['featured'],
                     'published_at' => Carbon::parse($postData['date']),
                 ],
             );
 
-            $imagePath = public_path($postData['image']);
-
-            if (! $post->hasMedia('featured') && is_file($imagePath)) {
-                $post->addMedia($imagePath)
-                    ->preservingOriginal()
-                    ->toMediaCollection('featured', 'public');
+            if ($post->journal_image_key !== $postData['journal_image_key']) {
+                $post->journal_image_key = $postData['journal_image_key'];
+                $post->save();
             }
+
+            $post->clearMediaCollection('featured');
         }
     }
 }
