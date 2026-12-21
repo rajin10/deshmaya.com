@@ -1,7 +1,9 @@
 <?php
 
-use App\Http\Controllers\ContactMessageController;
 use App\Http\Controllers\BlogController;
+use App\Http\Controllers\BlogSubmissionController;
+use App\Http\Controllers\BlogSubmissionCoverController;
+use App\Http\Controllers\ContactMessageController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\QuoteRequestController;
@@ -19,6 +21,18 @@ Route::get('/products/category/{slug}', [ProductController::class, 'category'])-
 Route::get('/products/{slug}', [ProductController::class, 'show'])->name('products.show');
 Route::view('/certifications', 'pages.certifications')->name('certifications');
 Route::get('/certification', [BlogController::class, 'index'])->name('certification');
+Route::get('/certification/submit', [BlogSubmissionController::class, 'create'])->name('blog.submit');
+Route::post('/certification/submit', [BlogSubmissionController::class, 'store'])
+    ->middleware(['throttle:forms', DiscardHoneypotSubmission::class])
+    ->name('blog.submit.store');
+Route::get('/admin/blog-submission-covers/{submission}', [BlogSubmissionCoverController::class, 'show'])
+    ->name('admin.blog-submissions.cover');
+Route::post('/certification/{slug}/like', [BlogController::class, 'toggleLike'])
+    ->middleware('throttle:30,1')
+    ->name('blog.like');
+Route::post('/certification/{slug}/share', [BlogController::class, 'recordShare'])
+    ->middleware('throttle:30,1')
+    ->name('blog.share');
 Route::get('/certification/{slug}', [BlogController::class, 'show'])->name('blog.show');
 Route::view('/how-we-export', 'pages.how-we-export')->name('how-we-export');
 Route::view('/export-markets', 'pages.export-markets')->name('export-markets');

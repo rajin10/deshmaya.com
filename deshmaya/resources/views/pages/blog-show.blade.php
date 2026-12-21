@@ -4,7 +4,7 @@
 @section('og_type', 'article')
 @section('content')
 @php
-    $articleImage = $blogPost->getAvailableMediaUrl();
+    $articleImage = $blogPost->getJournalImageUrl();
     $articleSchema = [
         '@context' => 'https://schema.org',
         '@type' => 'BlogPosting',
@@ -21,7 +21,6 @@
 @push('head')
     <script type="application/ld+json">@json($articleSchema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)</script>
 @endpush
-
 <section class="blog-article-section">
     <div class="container-shell">
         <nav class="blog-article__breadcrumb" aria-label="Breadcrumb">
@@ -44,6 +43,7 @@
                     <span aria-hidden="true">•</span>
                     <span>{{ $blogPost->reading_time }} min read</span>
                 </div>
+                <x-blog-engagement :post="$blogPost" :liked="$likedByVisitor" />
             </header>
 
             @if($articleImage)
@@ -81,7 +81,7 @@
                     @foreach($relatedPosts as $post)
                         <article class="post-card" data-reveal>
                             <a class="post-card__image" href="{{ route('blog.show', $post->slug) }}" aria-label="Read {{ $post->title }}">
-                                <x-picture :src="$post->getAvailableMediaUrl() ?? '/images/features/home-shipment.jpg'" :alt="$post->title" />
+                                <x-picture :src="$post->getJournalImageUrl()" :alt="$post->title" />
                             </a>
                             <div class="post-card__body">
                                 <span class="post-category">{{ $post->category->name }}</span>
@@ -92,6 +92,7 @@
                                     <span aria-hidden="true">•</span>
                                     <span>{{ $post->reading_time }} min read</span>
                                 </div>
+                                <x-blog-engagement :post="$post" :liked="$post->liked_by_visitor" compact />
                             </div>
                         </article>
                     @endforeach

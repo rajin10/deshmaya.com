@@ -37,6 +37,7 @@ jobs:
           extensions: bcmath, gd, intl, mbstring, mysql, zip
           coverage: none
           tools: composer:v2
+          ini-values: memory_limit=512M
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

@@ -2,8 +2,10 @@
 
 namespace App\Filament\Admin\Widgets;
 
+use App\Filament\Admin\Resources\BlogSubmissions\BlogSubmissionResource;
 use App\Filament\Admin\Resources\ContactMessages\ContactMessageResource;
 use App\Filament\Admin\Resources\QuoteRequests\QuoteRequestResource;
+use App\Models\BlogSubmission;
 use App\Models\ContactMessage;
 use App\Models\QuoteRequest;
 use Filament\Widgets\Widget;
@@ -48,9 +50,23 @@ class LatestSubmissions extends Widget
                 'url' => QuoteRequestResource::getUrl('view', ['record' => $record]),
             ]);
 
+        $blogStories = BlogSubmission::query()
+            ->latest('created_at')
+            ->latest('id')
+            ->limit(5)
+            ->get(['id', 'title', 'author_name', 'created_at'])
+            ->map(fn (BlogSubmission $record): array => [
+                'type' => 'Blog story',
+                'name' => $record->author_name,
+                'detail' => $record->title,
+                'created_at' => $record->created_at->timezone(config('app.display_timezone')),
+                'url' => BlogSubmissionResource::getUrl('view', ['record' => $record]),
+            ]);
+
         return [
             'submissions' => $contacts
                 ->concat($quotes)
+                ->concat($blogStories)
                 ->sortByDesc('created_at')
                 ->take(5)
                 ->values(),

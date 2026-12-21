@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Admin\Resources\ContactMessages\Pages\ListContactMessages;
 use App\Filament\Admin\Resources\QuoteRequests\Pages\ListQuoteRequests;
+use App\Models\BlogSubmission;
 use App\Models\ContactMessage;
 use App\Models\QuoteRequest;
 use App\Models\User;
@@ -36,15 +37,25 @@ class SubmissionAdminTest extends TestCase
             'quantity' => '100',
             'unit' => 'kg',
         ]);
+        $blogSubmission = BlogSubmission::query()->create([
+            'title' => 'Planning a better export',
+            'author_name' => 'Guest Writer',
+            'author_email' => 'guest@example.com',
+            'excerpt' => 'A practical lesson for export teams.',
+            'body' => 'A detailed account from a grower.',
+            'journal_image_key' => 'sourcing',
+        ]);
 
         $this->actingAs($admin)
             ->get('/admin')
             ->assertOk()
             ->assertSee('New contact messages')
             ->assertSee('New quote requests')
+            ->assertSee('Pending blog stories')
             ->assertSee('Latest submissions')
             ->assertSee($contact->name)
             ->assertSee($quote->name)
+            ->assertSee($blogSubmission->title)
             ->assertSee('Export Mangoes')
             ->assertSee('Dec 16, 2026 00:30')
             ->assertDontSee('Dec 15, 2026 18:30');

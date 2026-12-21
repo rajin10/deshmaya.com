@@ -8,8 +8,8 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreBulkAction;
-use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
@@ -24,10 +24,13 @@ class BlogPostsTable
             ->columns([
                 ImageColumn::make('featured_image')
                     ->label('Cover')
-                    ->state(fn (BlogPost $record): ?string => $record->getAvailableMediaUrl())
+                    ->state(fn (BlogPost $record): string => $record->getJournalImageUrl())
                     ->square(),
                 TextColumn::make('title')->searchable()->sortable()->limit(55),
                 TextColumn::make('category.name')->label('Category')->sortable(),
+                TextColumn::make('views_count')->label('Views')->numeric()->sortable(),
+                TextColumn::make('likes_count')->label('Likes')->numeric()->sortable(),
+                TextColumn::make('shares_count')->label('Shares')->numeric()->sortable(),
                 TextColumn::make('status')
                     ->badge()
                     ->color(fn (string $state): string => $state === 'published' ? 'success' : 'gray'),

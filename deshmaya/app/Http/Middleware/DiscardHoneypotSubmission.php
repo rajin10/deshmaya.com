@@ -15,9 +15,13 @@ class DiscardHoneypotSubmission
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->routeIs('contact.submit', 'request-quote.submit') && filled($request->input('website'))) {
+        if ($request->routeIs('contact.submit', 'request-quote.submit', 'blog.submit.store') && filled($request->input('website'))) {
             if ($request->routeIs('request-quote.submit')) {
                 return back()->with('status', 'Thank you. Your submission has been received.');
+            }
+
+            if ($request->routeIs('blog.submit.store')) {
+                return to_route('blog.submit')->with('status', 'Thank you for sharing your story. Our editorial team will review it before anything is published.');
             }
 
             return to_route('contact')->with('status', 'Thank you. Your submission has been received.');

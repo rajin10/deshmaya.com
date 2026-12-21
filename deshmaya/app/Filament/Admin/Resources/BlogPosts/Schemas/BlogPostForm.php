@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\BlogPosts\Schemas;
 
+use App\Models\BlogPost;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
@@ -48,8 +49,6 @@ class BlogPostForm
                         RichEditor::make('body')
                             ->label('Article content')
                             ->required()
-                            ->fileAttachmentsDisk('public')
-                            ->fileAttachmentsDirectory('blog/attachments')
                             ->columnSpanFull(),
                     ])
                     ->columns(2),
@@ -71,13 +70,45 @@ class BlogPostForm
                             ->label('Feature this article')
                             ->helperText('Featured articles are highlighted at the top of the blog.')
                             ->default(false),
+                        TextInput::make('views_count')
+                            ->label('Verified views total')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->default(0)
+                            ->required()
+                            ->helperText('Set a verified historical total. New unique visits are added automatically.'),
+                        TextInput::make('likes_count')
+                            ->label('Verified likes total')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->default(0)
+                            ->required()
+                            ->helperText('Set a verified historical total. Reader likes are added and removed automatically.'),
+                        TextInput::make('shares_count')
+                            ->label('Verified shares total')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->default(0)
+                            ->required()
+                            ->helperText('Set a verified historical total. Successful share actions are added automatically.'),
                         SpatieMediaLibraryFileUpload::make('featured_image')
                             ->collection('featured')
                             ->disk('public')
-                            ->label('Cover image')
+                            ->label('Custom cover image')
+                            ->helperText('A custom cover image takes priority over the selected gallery image.')
                             ->image()
                             ->conversion('preview')
-                            ->maxSize(10240)
+                            ->maxSize(15360)
+                            ->columnSpanFull(),
+                        Select::make('journal_image_key')
+                            ->label('Gallery fallback cover')
+                            ->options(collect(BlogPost::getJournalImageOptions())
+                                ->mapWithKeys(fn (array $option, string $key): array => [$key => $option['label']])
+                                ->all())
+                            ->required()
                             ->columnSpanFull(),
                     ])
                     ->columns(2),

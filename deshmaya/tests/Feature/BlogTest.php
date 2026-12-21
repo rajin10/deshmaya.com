@@ -10,6 +10,7 @@ use App\Models\BlogCategory;
 use App\Models\BlogPost;
 use App\Models\User;
 use Database\Seeders\BlogContentSeeder;
+use Database\Seeders\BlogPostMetricsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -26,7 +27,7 @@ class BlogTest extends TestCase
         $trade = BlogCategory::query()->create(['name' => 'Trade']);
         $inactive = BlogCategory::query()->create(['name' => 'Hidden', 'is_active' => false]);
 
-        $this->createPost($quality, 'Quality feature', ['is_featured' => true]);
+        $featured = $this->createPost($quality, 'Quality feature', ['is_featured' => true]);
         $this->createPost($quality, 'Quality article');
         $this->createPost($trade, 'Trade article');
         $this->createPost($inactive, 'Hidden category article');
@@ -38,6 +39,11 @@ class BlogTest extends TestCase
             ->assertSee('Quality feature')
             ->assertSee('Quality article')
             ->assertSee('Trade article')
+            ->assertSee('0 views')
+            ->assertSee('data-blog-like-form', false)
+            ->assertSee('data-blog-share-dialog', false)
+            ->assertSee($featured->getJournalImageUrl(), false)
+            ->assertSee('/images/how-we-export/quality-inspection.png', false)
             ->assertDontSee('Hidden category article')
             ->assertDontSee('Draft article')
             ->assertDontSee('Scheduled article');
@@ -67,13 +73,24 @@ class BlogTest extends TestCase
             ->assertSee('Useful')
             ->assertSee('export guidance')
             ->assertSee('Another export guide')
+            ->assertSee('1 view')
+            ->assertSee('data-blog-like-form', false)
+            ->assertSee('data-blog-share-dialog', false)
+            ->assertSee('WhatsApp')
+            ->assertSee('Copy link')
             ->assertSee('<meta property="og:type" content="article">', false)
             ->assertSee('"@type":"BlogPosting"', false)
+            ->assertSee($post->getJournalImageUrl(), false)
             ->assertDontSee('window.alert')
             ->assertDontSee($draft->title)
             ->getContent();
 
         $this->assertSame(1, preg_match_all('/<h1(?:\s|>)/i', $html));
+
+        $this->assertDatabaseHas('blog_posts', [
+            'id' => $post->id,
+            'views_count' => 1,
+        ]);
 
         $this->get(route('blog.show', $draft->slug))->assertNotFound();
         $this->get(route('blog.show', 'missing-article'))->assertNotFound();
@@ -83,6 +100,50 @@ class BlogTest extends TestCase
             ->assertSee(route('blog.show', $post->slug), false)
             ->assertSee(route('blog.show', $related->slug), false)
             ->assertDontSee($draft->slug);
+    }
+
+    public function test_article_views_are_counted_once_per_session_and_likes_can_be_toggled(): void
+    {
+        $category = BlogCategory::query()->create(['name' => 'Export Guide']);
+        $post = $this->createPost($category, 'Real engagement guide');
+
+        $this->get(route('blog.show', $post->slug))->assertOk();
+        $sessionCookie = config('session.cookie');
+        $visitorSessionId = $this->app['session']->getId();
+        $this->withCookie($sessionCookie, $visitorSessionId);
+        $this->get(route('blog.show', $post->slug))->assertOk();
+        $this->assertDatabaseHas('blog_posts', ['id' => $post->id, 'views_count' => 1]);
+
+        $this->withCredentials()->postJson(route('blog.like', $post->slug))
+            ->assertOk()
+            ->assertJson(['liked' => true, 'likes_count' => 1]);
+
+        $this->get(route('certification'))
+            ->assertOk()
+            ->assertSee(route('blog.like', $post->slug), false)
+            ->assertSee('aria-pressed="true"', false);
+
+        $this->withCredentials()->postJson(route('blog.like', $post->slug))
+            ->assertOk()
+            ->assertJson(['liked' => false, 'likes_count' => 0]);
+
+        $this->assertDatabaseHas('blog_posts', ['id' => $post->id, 'likes_count' => 0]);
+    }
+
+    public function test_successful_share_actions_increment_the_real_share_total(): void
+    {
+        $category = BlogCategory::query()->create(['name' => 'Export Guide']);
+        $post = $this->createPost($category, 'Shareable export guide');
+
+        $this->postJson(route('blog.share', $post->slug))
+            ->assertOk()
+            ->assertJson(['shares_count' => 1]);
+
+        $this->postJson(route('blog.share', $post->slug))
+            ->assertOk()
+            ->assertJson(['shares_count' => 2]);
+
+        $this->assertDatabaseHas('blog_posts', ['id' => $post->id, 'shares_count' => 2]);
     }
 
     public function test_admin_can_create_blog_categories_and_publish_articles(): void
@@ -123,6 +184,10 @@ class BlogTest extends TestCase
                 'status' => 'published',
                 'published_at' => now()->toDateTimeString(),
                 'is_featured' => true,
+                'journal_image_key' => 'sourcing',
+                'views_count' => 2534,
+                'likes_count' => 18,
+                'shares_count' => 150,
             ])
             ->call('create')
             ->assertHasNoErrors();
@@ -132,6 +197,9 @@ class BlogTest extends TestCase
             'blog_category_id' => $category->id,
             'status' => 'published',
             'is_featured' => true,
+            'views_count' => 2534,
+            'likes_count' => 18,
+            'shares_count' => 150,
         ]);
         $this->get(route('blog.show', 'planning-a-produce-order'))->assertOk();
 
@@ -158,6 +226,24 @@ class BlogTest extends TestCase
         $this->assertDatabaseHas('blog_posts', ['slug' => 'air-or-sea-freight-for-fresh-produce']);
         $this->assertDatabaseHas('blog_posts', ['slug' => 'write-a-clear-produce-product-specification']);
         $this->assertSame(1, BlogPost::query()->where('is_featured', true)->count());
+    }
+
+    public function test_historical_metrics_seed_once_without_overwriting_live_counts(): void
+    {
+        Storage::fake('public');
+        $this->seed(BlogContentSeeder::class);
+
+        $this->seed(BlogPostMetricsSeeder::class);
+
+        $post = BlogPost::query()->where('slug', 'guide-to-exporting-agricultural-products')->firstOrFail();
+        $this->assertSame(8452, $post->views_count);
+        $this->assertSame(3184, $post->likes_count);
+        $this->assertSame(428, $post->shares_count);
+
+        $post->increment('views_count');
+        $this->seed(BlogPostMetricsSeeder::class);
+
+        $this->assertSame(8453, $post->fresh()->views_count);
     }
 
     private function createPost(BlogCategory $category, string $title, array $overrides = []): BlogPost

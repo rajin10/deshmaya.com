@@ -11,7 +11,7 @@
     ctaText="Explore the journal"
     ctaUrl="#journal-articles"
     tone="quality"
-    image="/images/features/home-shipment.jpg"
+    image="/images/how-we-export/shipment.png"
 />
 
 <section id="journal-articles" class="blog-section">
@@ -21,22 +21,25 @@
                 <p class="eyebrow">The latest from Deshmaya</p>
                 <h2>Ideas for your next order</h2>
             </div>
-            <nav class="blog-filters" aria-label="Filter articles by category">
-                <a href="{{ route('certification') }}" @class(['is-active' => ! $activeCategory]) @if(! $activeCategory) aria-current="page" @endif>All articles</a>
-                @foreach($categories as $category)
-                    <a href="{{ route('certification', ['category' => $category->slug]) }}"
-                        @class(['is-active' => $activeCategory?->is($category)])
-                        @if($activeCategory?->is($category)) aria-current="page" @endif>
-                        {{ $category->name }} <span>{{ $category->posts_count }}</span>
-                    </a>
-                @endforeach
-            </nav>
+            <div class="blog-toolbar__actions">
+                <a class="button button--primary blog-submit-link" href="{{ route('blog.submit') }}">Share your story <span aria-hidden="true">→</span></a>
+                <nav class="blog-filters" aria-label="Filter articles by category">
+                    <a href="{{ route('certification') }}" @class(['is-active' => ! $activeCategory]) @if(! $activeCategory) aria-current="page" @endif>All articles</a>
+                    @foreach($categories as $category)
+                        <a href="{{ route('certification', ['category' => $category->slug]) }}"
+                            @class(['is-active' => $activeCategory?->is($category)])
+                            @if($activeCategory?->is($category)) aria-current="page" @endif>
+                            {{ $category->name }} <span>{{ $category->posts_count }}</span>
+                        </a>
+                    @endforeach
+                </nav>
+            </div>
         </div>
 
         @if($featuredPost)
             <article class="featured-post" data-reveal>
                 <a class="featured-post__image" href="{{ route('blog.show', $featuredPost->slug) }}" aria-label="Read {{ $featuredPost->title }}">
-                    <x-picture :src="$featuredPost->getAvailableMediaUrl() ?? '/images/features/home-shipment.jpg'" :alt="$featuredPost->title" />
+                    <x-picture :src="$featuredPost->getJournalImageUrl()" :alt="$featuredPost->title" />
                 </a>
                 <div class="featured-post__body">
                     <a class="post-category" href="{{ route('certification', ['category' => $featuredPost->category->slug]) }}">{{ $featuredPost->category->name }}</a>
@@ -49,6 +52,7 @@
                         <span aria-hidden="true">•</span>
                         <span>{{ $featuredPost->reading_time }} min read</span>
                     </div>
+                    <x-blog-engagement :post="$featuredPost" :liked="$featuredPost->liked_by_visitor" compact />
                     <a class="text-link" href="{{ route('blog.show', $featuredPost->slug) }}">Read article <span aria-hidden="true">→</span></a>
                 </div>
             </article>
@@ -59,7 +63,7 @@
                 @foreach($posts as $post)
                     <article class="post-card" data-reveal>
                         <a class="post-card__image" href="{{ route('blog.show', $post->slug) }}" aria-label="Read {{ $post->title }}">
-                            <x-picture :src="$post->getAvailableMediaUrl() ?? '/images/features/home-shipment.jpg'" :alt="$post->title" />
+                            <x-picture :src="$post->getJournalImageUrl()" :alt="$post->title" />
                         </a>
                         <div class="post-card__body">
                             <a class="post-category" href="{{ route('certification', ['category' => $post->category->slug]) }}">{{ $post->category->name }}</a>
@@ -70,6 +74,7 @@
                                 <span aria-hidden="true">•</span>
                                 <span>{{ $post->reading_time }} min read</span>
                             </div>
+                            <x-blog-engagement :post="$post" :liked="$post->liked_by_visitor" compact />
                         </div>
                     </article>
                 @endforeach

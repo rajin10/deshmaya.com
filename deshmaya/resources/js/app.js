@@ -39,6 +39,195 @@ document.querySelectorAll('img[data-produce-image]').forEach((image) => {
     if (image.complete && image.naturalWidth === 0) handleProduceImageError(image);
 });
 
+document.addEventListener('submit', async (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches('[data-blog-like-form]')) return;
+
+    event.preventDefault();
+
+    const button = form.querySelector('[data-blog-like-button]');
+    const feedback = form.closest('[data-blog-engagement]')?.querySelector('[data-blog-engagement-feedback]');
+    if (!(button instanceof HTMLButtonElement)) return;
+
+    const wasLiked = button.getAttribute('aria-pressed') === 'true';
+    button.disabled = true;
+    if (feedback) feedback.textContent = '';
+    if (!wasLiked) {
+        button.classList.remove('is-loved');
+        requestAnimationFrame(() => button.classList.add('is-loved'));
+    }
+
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            body: new FormData(form),
+            credentials: 'same-origin',
+        });
+        const result = await response.json();
+        if (!response.ok || typeof result.liked !== 'boolean' || !Number.isInteger(result.likes_count)) {
+            throw new Error(`Like request failed with status ${response.status}.`);
+        }
+
+        const container = form.closest('[data-blog-engagement]');
+        const count = container?.querySelector('[data-blog-metric="likes"]');
+        const label = button.querySelector('[data-blog-like-label]');
+        if (count) count.textContent = new Intl.NumberFormat().format(result.likes_count);
+        button.setAttribute('aria-pressed', String(result.liked));
+        button.setAttribute('aria-label', result.liked ? 'Remove your like' : 'Like this article');
+        button.classList.toggle('is-liked', result.liked);
+        if (label) label.textContent = result.liked ? 'Remove your like' : 'Like this article';
+        if (feedback) feedback.textContent = result.liked ? 'Thanks for liking this article.' : 'Your like was removed.';
+    } catch (error) {
+        button.classList.remove('is-loved');
+        console.error('Unable to update the blog article like.', error);
+        if (feedback) feedback.textContent = 'Your like could not be updated. Please try again.';
+    } finally {
+        button.disabled = false;
+    }
+});
+
+const recordBlogShare = async (button) => {
+    const container = button.closest('[data-blog-engagement]');
+    const endpoint = button.dataset.shareEndpoint;
+    const csrfToken = button.dataset.shareCsrf;
+    if (!container || !endpoint || !csrfToken) {
+        throw new Error('The blog share action is missing required details.');
+    }
+
+    const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-TOKEN': csrfToken,
+        },
+        credentials: 'same-origin',
+        keepalive: true,
+    });
+    const result = await response.json();
+    if (!response.ok || !Number.isInteger(result.shares_count)) {
+        throw new Error(`Share count request failed with status ${response.status}.`);
+    }
+
+    const count = container.querySelector('[data-blog-metric="shares"]');
+    const feedback = container.querySelector('[data-blog-engagement-feedback]');
+    if (count) count.textContent = new Intl.NumberFormat().format(result.shares_count);
+    if (feedback) feedback.textContent = 'Thanks for sharing this article.';
+};
+
+document.querySelectorAll('[data-blog-share]').forEach((button) => {
+    if (!(button instanceof HTMLButtonElement)) return;
+
+    button.addEventListener('click', async () => {
+        const container = button.closest('[data-blog-engagement]');
+        const feedback = container?.querySelector('[data-blog-engagement-feedback]');
+        const shareTitle = button.dataset.shareTitle;
+        const shareText = button.dataset.shareText;
+        const shareUrl = button.dataset.shareUrl;
+        const dialog = container?.querySelector('[data-blog-share-dialog]');
+        if (!shareTitle || !shareText || !shareUrl || !(dialog instanceof HTMLDialogElement)) return;
+
+        if (feedback) feedback.textContent = '';
+
+        if (navigator.share) {
+            button.disabled = true;
+
+            try {
+                await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
+            } catch (error) {
+                if (error instanceof DOMException && error.name === 'AbortError') {
+                    button.disabled = false;
+                    return;
+                }
+
+                console.error('Unable to complete the blog share action.', error);
+                if (feedback) feedback.textContent = 'The article could not be shared. Please try another option.';
+                button.disabled = false;
+                return;
+            }
+
+            try {
+                await recordBlogShare(button);
+            } catch (error) {
+                console.error('The article was shared but its count could not be saved.', error);
+                if (feedback) feedback.textContent = 'The article was shared, but its count could not be saved.';
+            } finally {
+                button.disabled = false;
+            }
+
+            return;
+        }
+
+        dialog.showModal();
+    });
+});
+
+document.querySelectorAll('[data-blog-share-dialog]').forEach((dialog) => {
+    if (!(dialog instanceof HTMLDialogElement)) return;
+
+    dialog.querySelector('[data-blog-share-close]')?.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) dialog.close();
+    });
+});
+
+document.querySelectorAll('[data-blog-share-link]').forEach((link) => {
+    link.addEventListener('click', () => {
+        const button = link.closest('[data-blog-engagement]')?.querySelector('[data-blog-share]');
+        if (!(button instanceof HTMLButtonElement)) return;
+
+        const dialog = link.closest('[data-blog-share-dialog]');
+        if (dialog instanceof HTMLDialogElement) dialog.close();
+
+        recordBlogShare(button).catch((error) => {
+            console.error('The share link opened but its count could not be saved.', error);
+            const feedback = button.closest('[data-blog-engagement]')?.querySelector('[data-blog-engagement-feedback]');
+            if (feedback) feedback.textContent = 'The share opened, but its count could not be saved.';
+        });
+    });
+});
+
+document.querySelectorAll('[data-blog-share-copy]').forEach((button) => {
+    if (!(button instanceof HTMLButtonElement)) return;
+
+    button.addEventListener('click', async () => {
+        const container = button.closest('[data-blog-engagement]');
+        const shareButton = container?.querySelector('[data-blog-share]');
+        const urlInput = container?.querySelector('[data-blog-share-url]');
+        const feedback = container?.querySelector('[data-blog-engagement-feedback]');
+        if (!(shareButton instanceof HTMLButtonElement) || !(urlInput instanceof HTMLInputElement)) return;
+
+        if (!navigator.clipboard?.writeText) {
+            urlInput.focus();
+            urlInput.select();
+            if (feedback) feedback.textContent = 'Link selected. Copy it to share.';
+            return;
+        }
+
+        button.disabled = true;
+
+        try {
+            await navigator.clipboard.writeText(urlInput.value);
+        } catch (error) {
+            console.error('Unable to copy the blog article link.', error);
+            if (feedback) feedback.textContent = 'The link could not be copied. Select it above and copy it manually.';
+            button.disabled = false;
+            return;
+        }
+
+        try {
+            await recordBlogShare(shareButton);
+            if (feedback) feedback.textContent = 'Article link copied.';
+        } catch (error) {
+            console.error('The link was copied but its share count could not be saved.', error);
+            if (feedback) feedback.textContent = 'The link was copied, but its count could not be saved.';
+        } finally {
+            button.disabled = false;
+        }
+    });
+});
+
 document.querySelectorAll('.produce-marquee').forEach((marquee) => {
     const viewport = marquee.querySelector('.produce-marquee__viewport');
     const track = marquee.querySelector('.produce-marquee__track');
