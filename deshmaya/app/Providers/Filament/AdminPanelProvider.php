@@ -29,8 +29,25 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->colors([
-                'primary' => Color::Green,
+                'primary' => [
+                    50 => '#f1f8f3',
+                    100 => '#dceee1',
+                    200 => '#bdddc4',
+                    300 => '#91c49e',
+                    400 => '#62a774',
+                    500 => '#3d8b56',
+                    600 => '#145a32',
+                    700 => '#0d4a2a',
+                    800 => '#043f29',
+                    900 => '#033724',
+                    950 => '#02251a',
+                ],
             ])
+            ->brandName('Deshmaya')
+            ->brandLogo(asset('images/logo.jpeg'))
+            ->favicon(asset('favicon.ico'))
+            ->viteTheme('resources/css/filament/admin/theme.css')
+            ->sidebarCollapsibleOnDesktop()
             ->login()
             ->passwordReset()
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
