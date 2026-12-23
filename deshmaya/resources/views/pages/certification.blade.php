@@ -17,23 +17,58 @@
 <section id="journal-articles" class="blog-section">
     <div class="container-shell">
         <div class="blog-toolbar" data-reveal>
-            <div>
+            <div class="blog-toolbar__intro">
                 <p class="eyebrow">The latest from Deshmaya</p>
                 <h2>Ideas for your next order</h2>
+                <p>Practical perspectives on sourcing, quality and export, curated for global buyers.</p>
             </div>
-            <div class="blog-toolbar__actions">
-                <a class="button button--primary blog-submit-link" href="{{ route('blog.submit') }}">Share your story <span aria-hidden="true">→</span></a>
-                <nav class="blog-filters" aria-label="Filter articles by category">
-                    <a href="{{ route('certification') }}" @class(['is-active' => ! $activeCategory]) @if(! $activeCategory) aria-current="page" @endif>All articles</a>
-                    @foreach($categories as $category)
-                        <a href="{{ route('certification', ['category' => $category->slug]) }}"
-                            @class(['is-active' => $activeCategory?->is($category)])
-                            @if($activeCategory?->is($category)) aria-current="page" @endif>
-                            {{ $category->name }} <span>{{ $category->posts_count }}</span>
-                        </a>
-                    @endforeach
-                </nav>
+            <a class="blog-contribute-card" href="{{ route('blog.submit') }}">
+                <span class="blog-contribute-card__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M12 20h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                        <path d="m16.5 3.5 4 4L8 20l-5 1 1-5L16.5 3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                </span>
+                <span class="blog-contribute-card__copy">
+                    <span>Contribute to the journal</span>
+                    <strong>Share your story</strong>
+                </span>
+                <span class="blog-contribute-card__arrow" aria-hidden="true">↗</span>
+            </a>
+        </div>
+
+        <div class="blog-topic-panel" data-reveal>
+            <div class="blog-topic-panel__intro">
+                <div>
+                    <p class="eyebrow">Explore the journal</p>
+                    <h3>Browse by topic</h3>
+                    <p class="blog-topic-panel__description">Find the guidance you need, one subject at a time.</p>
+                </div>
+                <div class="blog-topic-panel__summary">
+                    <strong>{{ $categories->count() }}</strong>
+                    <span>{{ $categories->count() === 1 ? 'topic' : 'topics' }}</span>
+                    <i aria-hidden="true"></i>
+                    <strong>{{ $categories->sum('posts_count') }}</strong>
+                    <span>articles</span>
+                </div>
             </div>
+            <nav class="blog-filters" aria-label="Filter articles by category">
+                <a href="{{ route('certification') }}" @class(['is-active' => ! $activeCategory]) @if(! $activeCategory) aria-current="page" @endif aria-label="Show all {{ $categories->sum('posts_count') }} articles">
+                    <span class="blog-filter__index" aria-hidden="true">ALL</span>
+                    <span class="blog-filter__name">All articles</span>
+                    <span class="blog-filter__count">{{ $categories->sum('posts_count') }}</span>
+                </a>
+                @foreach($categories as $category)
+                    <a href="{{ route('certification', ['category' => $category->slug]) }}"
+                        @class(['is-active' => $activeCategory?->is($category)])
+                        @if($activeCategory?->is($category)) aria-current="page" @endif
+                        aria-label="Filter by {{ $category->name }}, {{ $category->posts_count }} {{ $category->posts_count === 1 ? 'article' : 'articles' }}">
+                        <span class="blog-filter__index" aria-hidden="true">{{ sprintf('%02d', $loop->iteration) }}</span>
+                        <span class="blog-filter__name">{{ $category->name }}</span>
+                        <span class="blog-filter__count">{{ $category->posts_count }}</span>
+                    </a>
+                @endforeach
+            </nav>
         </div>
 
         @if($featuredPost)

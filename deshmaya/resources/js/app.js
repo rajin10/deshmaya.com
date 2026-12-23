@@ -18,6 +18,39 @@ document.querySelectorAll('dialog[data-quote-success-modal]').forEach((dialog) =
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const getBlogMetricCount = (container, metric) => {
+    const value = container.querySelector(`[data-blog-metric="${metric}"]`);
+    const count = Number(value?.dataset.blogMetricValue);
+    if (!value || !Number.isSafeInteger(count) || count < 0) {
+        throw new Error(`The blog ${metric} metric is missing a valid count.`);
+    }
+
+    return count;
+};
+
+const setBlogMetricCount = (container, metric, count) => {
+    const value = container.querySelector(`[data-blog-metric="${metric}"]`);
+    if (!value) throw new Error(`The blog ${metric} metric is missing.`);
+
+    const label = metric === 'likes' ? 'like' : 'share';
+    const formattedCount = new Intl.NumberFormat().format(count);
+    value.dataset.blogMetricValue = String(count);
+    value.textContent = formattedCount;
+
+    const item = value.closest('.blog-metrics__item');
+    const unit = item?.querySelector('span:last-child');
+    if (unit) unit.textContent = `${label}${count === 1 ? '' : 's'}`;
+    if (item) item.setAttribute('aria-label', `${formattedCount} ${label}${count === 1 ? '' : 's'}`);
+};
+
+const setBlogLikeState = (button, liked) => {
+    const label = button.querySelector('[data-blog-like-label]');
+    button.setAttribute('aria-pressed', String(liked));
+    button.setAttribute('aria-label', liked ? 'Remove your like' : 'Like this article');
+    button.classList.toggle('is-liked', liked);
+    if (label) label.textContent = liked ? 'Remove your like' : 'Like this article';
+};
+
 const handleProduceImageError = (image) => {
     if (image.dataset.fallbackSrc && image.dataset.fallbackAttempted !== 'true') {
         image.dataset.fallbackAttempted = 'true';
@@ -44,18 +77,24 @@ document.addEventListener('submit', async (event) => {
     if (!(form instanceof HTMLFormElement) || !form.matches('[data-blog-like-form]')) return;
 
     event.preventDefault();
+    if (form.dataset.pending === 'true') return;
 
     const button = form.querySelector('[data-blog-like-button]');
-    const feedback = form.closest('[data-blog-engagement]')?.querySelector('[data-blog-engagement-feedback]');
-    if (!(button instanceof HTMLButtonElement)) return;
+    const container = form.closest('[data-blog-engagement]');
+    const feedback = container?.querySelector('[data-blog-engagement-feedback]');
+    if (!(button instanceof HTMLButtonElement) || !container) return;
 
     const wasLiked = button.getAttribute('aria-pressed') === 'true';
-    button.disabled = true;
-    if (feedback) feedback.textContent = '';
-    if (!wasLiked) {
-        button.classList.remove('is-loved');
-        requestAnimationFrame(() => button.classList.add('is-loved'));
-    }
+    const previousCount = getBlogMetricCount(container, 'likes');
+    const nextLiked = !wasLiked;
+
+    form.dataset.pending = 'true';
+    button.setAttribute('aria-busy', 'true');
+    setBlogLikeState(button, nextLiked);
+    setBlogMetricCount(container, 'likes', Math.max(0, previousCount + (nextLiked ? 1 : -1)));
+    if (feedback) feedback.textContent = 'Saving your reaction…';
+    button.classList.remove('is-loved');
+    if (!reduceMotion) requestAnimationFrame(() => button.classList.add('is-loved'));
 
     try {
         const response = await fetch(form.action, {
@@ -69,21 +108,18 @@ document.addEventListener('submit', async (event) => {
             throw new Error(`Like request failed with status ${response.status}.`);
         }
 
-        const container = form.closest('[data-blog-engagement]');
-        const count = container?.querySelector('[data-blog-metric="likes"]');
-        const label = button.querySelector('[data-blog-like-label]');
-        if (count) count.textContent = new Intl.NumberFormat().format(result.likes_count);
-        button.setAttribute('aria-pressed', String(result.liked));
-        button.setAttribute('aria-label', result.liked ? 'Remove your like' : 'Like this article');
-        button.classList.toggle('is-liked', result.liked);
-        if (label) label.textContent = result.liked ? 'Remove your like' : 'Like this article';
+        setBlogMetricCount(container, 'likes', result.likes_count);
+        setBlogLikeState(button, result.liked);
         if (feedback) feedback.textContent = result.liked ? 'Thanks for liking this article.' : 'Your like was removed.';
     } catch (error) {
+        setBlogMetricCount(container, 'likes', previousCount);
+        setBlogLikeState(button, wasLiked);
         button.classList.remove('is-loved');
         console.error('Unable to update the blog article like.', error);
         if (feedback) feedback.textContent = 'Your like could not be updated. Please try again.';
     } finally {
-        button.disabled = false;
+        delete form.dataset.pending;
+        button.removeAttribute('aria-busy');
     }
 });
 
@@ -95,25 +131,39 @@ const recordBlogShare = async (button) => {
         throw new Error('The blog share action is missing required details.');
     }
 
-    const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-            Accept: 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRF-TOKEN': csrfToken,
-        },
-        credentials: 'same-origin',
-        keepalive: true,
-    });
-    const result = await response.json();
-    if (!response.ok || !Number.isInteger(result.shares_count)) {
-        throw new Error(`Share count request failed with status ${response.status}.`);
-    }
-
-    const count = container.querySelector('[data-blog-metric="shares"]');
     const feedback = container.querySelector('[data-blog-engagement-feedback]');
-    if (count) count.textContent = new Intl.NumberFormat().format(result.shares_count);
-    if (feedback) feedback.textContent = 'Thanks for sharing this article.';
+    const revision = Number(button.dataset.shareRevision || 0) + 1;
+    button.dataset.shareRevision = String(revision);
+    setBlogMetricCount(container, 'shares', getBlogMetricCount(container, 'shares') + 1);
+    if (feedback) feedback.textContent = 'Saving your share…';
+    button.classList.remove('is-sharing');
+    if (!reduceMotion) requestAnimationFrame(() => button.classList.add('is-sharing'));
+
+    try {
+        const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken,
+            },
+            credentials: 'same-origin',
+            keepalive: true,
+        });
+        const result = await response.json();
+        if (!response.ok || !Number.isInteger(result.shares_count)) {
+            throw new Error(`Share count request failed with status ${response.status}.`);
+        }
+
+        if (button.dataset.shareRevision === String(revision)) {
+            setBlogMetricCount(container, 'shares', result.shares_count);
+        }
+        if (feedback) feedback.textContent = 'Thanks for sharing this article.';
+    } catch (error) {
+        setBlogMetricCount(container, 'shares', Math.max(0, getBlogMetricCount(container, 'shares') - 1));
+        button.classList.remove('is-sharing');
+        throw error;
+    }
 };
 
 document.querySelectorAll('[data-blog-share]').forEach((button) => {

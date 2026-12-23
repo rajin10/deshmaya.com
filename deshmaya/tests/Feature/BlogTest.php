@@ -40,6 +40,11 @@ class BlogTest extends TestCase
             ->assertSee('Quality feature')
             ->assertSee('Quality article')
             ->assertSee('Trade article')
+            ->assertSee('Browse by topic')
+            ->assertSee('class="blog-topic-panel__summary"', false)
+            ->assertSee('class="blog-filter__count">2</span>', false)
+            ->assertSee('Show all 3 articles', false)
+            ->assertSee('Filter by Quality, 2 articles', false)
             ->assertSee('0 views')
             ->assertSee('data-blog-like-form', false)
             ->assertSee('data-blog-share-dialog', false)
@@ -122,6 +127,7 @@ class BlogTest extends TestCase
         $this->get(route('certification'))
             ->assertOk()
             ->assertSee(route('blog.like', $post->slug), false)
+            ->assertSee('class="blog-engagement__controls"', false)
             ->assertSee('aria-pressed="true"', false);
 
         $this->withCredentials()->postJson(route('blog.like', $post->slug))

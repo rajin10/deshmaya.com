@@ -2,6 +2,17 @@
 @section('title', 'Export Markets')
 @section('description', 'Deshmaya connects Bangladesh-sourced agricultural products with buyers across international markets.')
 @section('content')
+@php
+$markets = [
+    ['name' => 'Malaysia', 'region' => 'Southeast Asia', 'flag' => 'my.png'],
+    ['name' => 'United Arab Emirates', 'region' => 'Gulf region', 'flag' => 'ae.png'],
+    ['name' => 'Saudi Arabia', 'region' => 'Gulf region', 'flag' => 'sa.png'],
+    ['name' => 'Qatar', 'region' => 'Gulf region', 'flag' => 'qa.png'],
+    ['name' => 'Oman', 'region' => 'Gulf region', 'flag' => 'om.png'],
+    ['name' => 'Kuwait', 'region' => 'Gulf region', 'flag' => 'kw.png'],
+];
+@endphp
+
 <x-page-banner title="Export Markets" subtitle="From Bangladesh to global markets." tone="markets" image="/images/banners/export-markets.png" />
 
 <section class="section-shell">
@@ -25,8 +36,29 @@
     <div class="container-shell">
         <x-section-heading eyebrow="Markets of focus" title="Expanding across global markets" description="We welcome inquiries from buyers in established and emerging destinations." center />
         <div class="market-list">
-            @foreach(['Malaysia', 'United Arab Emirates', 'Saudi Arabia', 'Qatar', 'Oman', 'Kuwait'] as $market)
-                <div class="market-list__item" data-reveal><span class="market-list__mark" aria-hidden="true">◎</span><strong>{{ $market }}</strong></div>
+            @foreach($markets as $market)
+                <article class="market-card" data-reveal>
+                    <div class="market-card__topline">
+                        <p class="market-card__region">{{ $market['region'] }}</p>
+                        <span class="market-card__index" aria-hidden="true">{{ sprintf('%02d', $loop->iteration) }}</span>
+                    </div>
+                    <div class="market-card__identity">
+                        <figure class="market-card__flag-frame">
+                            <img
+                                src="{{ asset('images/market-flags/' . $market['flag']) }}"
+                                alt="Flag of {{ $market['name'] }}"
+                                width="72"
+                                height="48"
+                                loading="lazy"
+                                decoding="async"
+                            >
+                        </figure>
+                        <div>
+                            <h3>{{ $market['name'] }}</h3>
+                            <p class="market-card__subtitle">Priority export destination</p>
+                        </div>
+                    </div>
+                </article>
             @endforeach
         </div>
     </div>

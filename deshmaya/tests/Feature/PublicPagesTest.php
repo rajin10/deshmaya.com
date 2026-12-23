@@ -71,12 +71,24 @@ class PublicPagesTest extends TestCase
 
     public function test_export_markets_page_uses_shipment_banner_and_custom_map_image(): void
     {
-        $this->get(route('export-markets'))
+        $response = $this->get(route('export-markets'));
+        $response
             ->assertOk()
             ->assertSee('export-markets.png', false)
             ->assertSee('market-reach.png', false)
             ->assertSee('Produce export routes from Bangladesh to global markets', false)
+            ->assertSeeInOrder([
+                'Malaysia',
+                'United Arab Emirates',
+                'Saudi Arabia',
+                'Qatar',
+                'Oman',
+                'Kuwait',
+            ])
             ->assertDontSee('Map artwork pending');
+        foreach (['my.png', 'ae.png', 'sa.png', 'qa.png', 'om.png', 'kw.png'] as $flag) {
+            $response->assertSee(asset('images/market-flags/'.$flag), false);
+        }
     }
 
     public function test_home_displays_active_products_in_a_looping_produce_marquee(): void
