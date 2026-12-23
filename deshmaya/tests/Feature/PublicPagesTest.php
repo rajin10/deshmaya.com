@@ -20,12 +20,36 @@ class PublicPagesTest extends TestCase
             ->assertSee('Quality fruits, vegetables and agricultural products, carefully sourced from trusted growers and prepared for reliable international supply.')
             ->assertSeeInOrder(['Harvest', 'Quality check', 'Packaging', 'Cold chain', 'Shipping']);
         $this->get(route('about'))->assertOk()->assertSee('Connecting Bangladesh');
-        $this->get(route('certifications'))
+        $certificationsPage = $this->get(route('certifications'));
+        $certificationsPage
             ->assertOk()
-            ->assertSee('Credential Documents')
-            ->assertSee('Business Registration')
-            ->assertSee('Placeholder only')
-            ->assertSee('do not represent issued or verified Deshmaya credentials')
+            ->assertSee('Registrations, Licenses & Memberships')
+            ->assertSee('Certifying bodies')
+            ->assertSeeInOrder([
+                'Export Registration, EPB',
+                'Jute Trade License',
+                'Food Grain Trade Licence',
+                'BFVAPEA Membership',
+                'Horticulture Export Registration',
+                'DCCI Membership',
+            ])
+            ->assertDontSee('Placeholder only')
+            ->assertDontSee('To be confirmed')
+            ->assertDontSee('Document slot')
+            ->assertDontSee('View document')
+            ->assertDontSee('credential-card__open', false)
+            ->assertSee('issued in the registered name Zayin Trade International');
+        foreach ([
+            'epb.png',
+            'dept-of-jute.png',
+            'dgfood.png',
+            'bfvapea.png',
+            'horticulture-export.png',
+            'dcci.png',
+        ] as $image) {
+            $certificationsPage->assertSee(asset('images/certifications/'.$image), false);
+        }
+        $certificationsPage
             ->assertDontSee('From our journal')
             ->assertDontSee('certifications-hero__actions', false)
             ->assertDontSee('https://wa.me/8801577775921', false)
