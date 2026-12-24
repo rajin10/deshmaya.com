@@ -110,7 +110,7 @@ $documents = [
             @endforeach
         </div>
 
-        <p class="certifications-documents__notice">These registrations and memberships are issued in the registered name Zayin Trade International. Contact our team for further information.</p>
+        <p class="certifications-documents__notice">These registrations and memberships are issued in the registered name Deshmaya. Contact our team for further information.</p>
     </div>
 </section>
 @endsection

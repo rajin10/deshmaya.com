@@ -38,7 +38,9 @@ class PublicPagesTest extends TestCase
             ->assertDontSee('Document slot')
             ->assertDontSee('View document')
             ->assertDontSee('credential-card__open', false)
-            ->assertSee('issued in the registered name Zayin Trade International');
+            ->assertSee('issued in the registered name Deshmaya')
+            ->assertDontSee('Zayin Trade International')
+            ->assertDontSee('Zyan Group');
         foreach ([
             'epb.png',
             'dept-of-jute.png',
