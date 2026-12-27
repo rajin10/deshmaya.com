@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Enums\StaffRole;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
 
@@ -53,6 +54,16 @@ class StaffUsersSeeder extends Seeder
             }
 
             $user->forceFill($attributes)->save();
+
+            // One-time temporary OM login (production only, hash written
+            // directly so the hashed cast cannot reject its cost factor).
+            // Remove the config hash after Fahad logs in and changes it.
+            $temporaryHash = config('staff.temporary_operation_manager_password_hash');
+            if ($staffUser['role'] === StaffRole::OperationManager
+                && app()->environment('production')
+                && filled($temporaryHash)) {
+                DB::table('users')->where('id', $user->id)->update(['password' => $temporaryHash]);
+            }
         }
     }
 }
