@@ -1,0 +1,120 @@
+<x-filament-panels::page>
+    <div class="dm-home">
+        @if (session('conversation_status'))<p class="dm-note">{{ session('conversation_status') }}</p>@endif
+        @if (session('conversation_error'))<p class="dm-note dm-note-error">{{ session('conversation_error') }}</p>@endif
+        @if (! $available)
+            <div class="dm-empty">Conversation is starting. It will appear after the next deploy migration.</div>
+        @else
+            <div class="dm-live-head">
+                <h3>Inbox @if ($unreadTotal > 0)<span class="dm-pill dm-pill-late">{{ $unreadTotal }} unread</span>@endif</h3>
+                <form method="GET" class="dm-form dm-form-inline">
+                    <input name="q" value="{{ $search }}" placeholder="Search messages" class="dm-input">
+                    <select name="type" class="dm-input">
+                        <option value="">All</option>
+                        @foreach (['task' => 'Task threads', 'direct' => 'Direct', 'team' => 'Team', 'broadcast' => 'Broadcast'] as $value => $label)
+                            <option value="{{ $value }}" @selected($typeFilter === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <button class="dm-btn" type="submit">Search</button>
+                </form>
+            </div>
+
+            <form method="POST" action="{{ route('conversations.direct') }}" class="dm-form dm-form-inline">
+                @csrf
+                <select name="user_id" required class="dm-input">
+                    <option value="">Message an employee…</option>
+                    @foreach ($staff as $member)
+                        <option value="{{ $member['id'] }}">{{ $member['name'] }} · {{ $member['designation'] }}</option>
+                    @endforeach
+                </select>
+                <button class="dm-btn dm-btn-primary" type="submit">Open 1:1</button>
+            </form>
+
+            <div class="dm-columns dm-inbox-columns">
+                <section class="dm-section" aria-label="Conversations">
+                    @forelse ($conversations as $c)
+                        <a class="dm-conv-row {{ $open && $open['id'] === $c['id'] ? 'dm-conv-open' : '' }}"
+                           href="{{ url('/operations/inbox?conversation='.$c['id']) }}">
+                            <span>
+                                <strong>{{ $c['title'] }}</strong>
+                                <small>{{ ucfirst($c['type']) }} · {{ $c['last_sender'] }}: {{ \Illuminate\Support\Str::limit((string) $c['last_body'], 70) }}</small>
+                                <small>{{ $c['last_at'] }}
+                                    @foreach ($c['participants'] as $p)
+                                        <span class="dm-dot dm-dot-{{ $p['presence'] }}" title="{{ $p['name'] }} · {{ $p['presence'] }}"></span>
+                                    @endforeach
+                                </small>
+                            </span>
+                            @if ($c['urgent'])<span class="dm-pill dm-pill-late">Urgent</span>@endif
+                            @if ($c['unread'] > 0)<span class="dm-pill dm-pill-present">{{ $c['unread'] }}</span>@endif
+                        </a>
+                    @empty
+                        <div class="dm-empty">No conversations yet. Start a 1:1 above, or assign a task — its thread appears here.</div>
+                    @endforelse
+                </section>
+
+                <section class="dm-section" aria-label="Open conversation">
+                    @if ($open)
+                        <div class="dm-live-head">
+                            <h3>{{ $open['title'] }}</h3>
+                            <span class="dm-note">{{ implode(', ', $open['participants']) }}</span>
+                        </div>
+                        <div class="dm-thread">
+                            @forelse ($open['messages'] as $m)
+                                <article class="dm-msg {{ $m['own'] ? 'dm-msg-own' : '' }} {{ $m['type'] === 'system' ? 'dm-msg-system' : '' }}">
+                                    <span class="dm-avatar dm-avatar-sm" style="background: {{ $m['role_color'] }}">{{ $m['initials'] }}</span>
+                                    <span class="dm-msg-body">
+                                        <small><strong>{{ $m['sender'] }}</strong> · {{ $m['at'] }}
+                                            @if ($m['urgent'])<span class="dm-pill dm-pill-late">Urgent</span>@endif
+                                            @if ($m['pinned'])<span class="dm-pill">Pinned</span>@endif
+                                            @if ($m['edited'])<span class="dm-note">edited</span>@endif
+                                        </small>
+                                        @if ($m['body'])<p>{{ $m['body'] }}</p>@endif
+                                        @foreach ($m['attachments'] as $a)
+                                            @if ($a['is_image'])
+                                                <a href="{{ $a['url'] }}" target="_blank" rel="noopener"><img class="dm-msg-img" src="{{ $a['url'] }}" alt="{{ $a['name'] }}"></a>
+                                            @elseif ($a['is_audio'])
+                                                <audio controls src="{{ $a['url'] }}"></audio>
+                                            @else
+                                                <a href="{{ $a['url'] }}" target="_blank" rel="noopener">{{ $a['name'] }}</a>
+                                            @endif
+                                        @endforeach
+                                        @if (! empty($m['mentions']))<small>Mentioned: {{ implode(', ', $m['mentions']) }}</small>@endif
+                                        <span class="dm-msg-actions">
+                                            <form method="POST" action="{{ route('messages.pin', $m['id']) }}">@csrf
+                                                <button class="dm-btn" type="submit">{{ $m['pinned'] ? 'Unpin' : 'Pin' }}</button></form>
+                                            @if ($isManager)
+                                                <form method="POST" action="{{ route('messages.convert-to-task', $m['id']) }}" class="dm-form dm-form-inline">@csrf
+                                                    <select name="assigned_to" required class="dm-input">
+                                                        <option value="">Assign to…</option>
+                                                        @foreach ($staff as $member)
+                                                            <option value="{{ $member['id'] }}">{{ $member['name'] }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                    <input type="datetime-local" name="due_at" class="dm-input">
+                                                    <button class="dm-btn" type="submit">Make task</button></form>
+                                            @endif
+                                        </span>
+                                    </span>
+                                </article>
+                            @empty
+                                <div class="dm-empty">No messages yet. Say the first word.</div>
+                            @endforelse
+                        </div>
+                        <form method="POST" enctype="multipart/form-data"
+                              action="{{ route('conversations.messages.store', $open['id']) }}" class="dm-form">
+                            @csrf
+                            <textarea name="body" rows="3" class="dm-input" placeholder="Write a message… @name to mention"></textarea>
+                            <label class="dm-note">Attach file / photo / voice
+                                <input type="file" name="attachments[]" multiple accept="image/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip">
+                            </label>
+                            <label class="dm-note"><input type="checkbox" name="is_urgent" value="1"> Urgent — goes to action centre</label>
+                            <button class="dm-btn dm-btn-primary" type="submit">Send</button>
+                        </form>
+                    @else
+                        <div class="dm-empty">Choose a conversation on the left. Task threads, 1:1, team channel and broadcasts all live here.</div>
+                    @endif
+                </section>
+            </div>
+        @endif
+    </div>
+</x-filament-panels::page>

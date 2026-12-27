@@ -75,6 +75,21 @@ return [
                 'meta_pixel_id' => '',
             ],
         ],
+        // Operation Manager identity branding (dashboard Step 1).
+        // Source for the fixed round medallion in the dashboard header;
+        // set from Settings -> Identity Branding, OM/Owner only.
+        'identity' => [
+            'type' => 'text',
+            'values' => [
+                'om_name' => '',
+                'om_designation' => 'Operation Manager',
+                'om_media_type' => 'photo',
+                'om_media_path' => '',
+                'om_fallback_photo' => '',
+                'om_ring_color' => '#145a32',
+                'om_glass_opacity' => '0.46',
+            ],
+        ],
         'mail' => [
             'type' => 'text',
             'values' => [

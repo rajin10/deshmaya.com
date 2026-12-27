@@ -1,0 +1,167 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ApprovalRequest;
+use App\Models\LeaveRequest;
+use App\Models\OvertimeRequest;
+use App\Services\ApprovalService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+
+/**
+ * Approval endpoints (Step 7): generic OM queue + leave/overtime.
+ * Decision rules and domain sync live in ApprovalService.
+ */
+class ApprovalController extends Controller
+{
+    public function store(Request $request, ApprovalService $approvals): JsonResponse|RedirectResponse
+    {
+        $validated = $request->validate([
+            'type' => ['required', 'string', 'in:price,publish,payment,salary,leave,overtime,delete,role,other'],
+            'title' => ['required', 'string', 'max:255'],
+            'payload' => ['nullable', 'array'],
+            'details' => ['nullable', 'string', 'max:5000'],
+            'amount' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $payload = $validated['payload'] ?? [];
+        if (filled($validated['details'] ?? null)) {
+            $payload['details'] = $validated['details'];
+        }
+        if (isset($validated['amount'])) {
+            $payload['amount'] = $validated['amount'];
+        }
+
+        try {
+            $approval = $approvals->request($request->user(),
+                $validated['type'], $validated['title'], $payload);
+        } catch (\DomainException $e) {
+            return $this->fail($request, $e->getMessage(), 422);
+        }
+
+        return $this->ok($request, 'Approval request sent to the Operation Manager.',
+            ['approval_id' => $approval->id, 'status' => $approval->status]);
+    }
+
+    public function decide(Request $request, ApprovalRequest $approval, ApprovalService $approvals): JsonResponse|RedirectResponse
+    {
+        if (! $approvals->isManager($request->user())) {
+            return $this->fail($request, 'Only the Operation Manager can decide approvals.', 403);
+        }
+
+        $validated = $this->decisionData($request);
+
+        try {
+            $approval = $approvals->decide($request->user(), $approval,
+                $validated['decision'], $validated['decision_note'] ?? null);
+        } catch (\DomainException $e) {
+            return $this->fail($request, $e->getMessage(), 422);
+        }
+
+        return $this->ok($request, 'Approval '.ucfirst($approval->status).'.',
+            ['approval_id' => $approval->id, 'status' => $approval->status]);
+    }
+
+    public function storeLeave(Request $request, ApprovalService $approvals): JsonResponse|RedirectResponse
+    {
+        $validated = $request->validate([
+            'type' => ['nullable', 'string', 'in:casual,sick,earned,unpaid,other'],
+            'from_date' => ['required', 'date'],
+            'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
+            'reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $leave = $approvals->requestLeave($request->user(), $validated);
+        } catch (\DomainException $e) {
+            return $this->fail($request, $e->getMessage(), 422);
+        }
+
+        return $this->ok($request, 'Leave request sent for approval.',
+            ['leave_request_id' => $leave->id, 'status' => $leave->status]);
+    }
+
+    public function decideLeave(Request $request, LeaveRequest $leaveRequest, ApprovalService $approvals): JsonResponse|RedirectResponse
+    {
+        if (! $approvals->isManager($request->user())) {
+            return $this->fail($request, 'Only the Operation Manager can decide leave.', 403);
+        }
+
+        $validated = $this->decisionData($request);
+
+        try {
+            $leave = $approvals->decideLeave($request->user(), $leaveRequest,
+                $validated['decision'], $validated['decision_note'] ?? null);
+        } catch (\DomainException $e) {
+            return $this->fail($request, $e->getMessage(), 422);
+        }
+
+        return $this->ok($request, 'Leave '.ucfirst($leave->status).'.',
+            ['leave_request_id' => $leave->id, 'status' => $leave->status]);
+    }
+
+    public function storeOvertime(Request $request, ApprovalService $approvals): JsonResponse|RedirectResponse
+    {
+        $validated = $request->validate([
+            'work_date' => ['required', 'date'],
+            'minutes' => ['required', 'integer', 'min:1', 'max:1440'],
+            'reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $overtime = $approvals->requestOvertime($request->user(), $validated);
+        } catch (\DomainException $e) {
+            return $this->fail($request, $e->getMessage(), 422);
+        }
+
+        return $this->ok($request, 'Overtime request sent for approval.',
+            ['overtime_request_id' => $overtime->id, 'status' => $overtime->status]);
+    }
+
+    public function decideOvertime(Request $request, OvertimeRequest $overtimeRequest, ApprovalService $approvals): JsonResponse|RedirectResponse
+    {
+        if (! $approvals->isManager($request->user())) {
+            return $this->fail($request, 'Only the Operation Manager can decide overtime.', 403);
+        }
+
+        $validated = $this->decisionData($request);
+
+        try {
+            $overtime = $approvals->decideOvertime($request->user(), $overtimeRequest,
+                $validated['decision'], $validated['decision_note'] ?? null);
+        } catch (\DomainException $e) {
+            return $this->fail($request, $e->getMessage(), 422);
+        }
+
+        return $this->ok($request, 'Overtime '.ucfirst($overtime->status).'.',
+            ['overtime_request_id' => $overtime->id, 'status' => $overtime->status]);
+    }
+
+    protected function decisionData(Request $request): array
+    {
+        return $request->validate([
+            'decision' => ['required', 'string', 'in:approved,rejected'],
+            'decision_note' => ['nullable', 'string', 'max:2000'],
+        ]);
+    }
+
+    protected function ok(Request $request, string $message, array $data = []): JsonResponse|RedirectResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json(array_merge(['ok' => true, 'message' => $message], $data));
+        }
+
+        return back()->with('approval_status', $message);
+    }
+
+    protected function fail(Request $request, string $message, int $code): JsonResponse|RedirectResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => false, 'message' => $message], $code);
+        }
+
+        return back()->withInput()->with('approval_error', $message);
+    }
+}

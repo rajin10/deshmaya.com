@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Filament\Operations\Pages;
+use App\Enums\StaffRole;
+use App\Models\User;
+use App\Services\PresenceService;
+
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
+
+/** Employees (Step 9): team list; OM edits role/designation/active + options. */
+class Employees extends Page
+{
+    protected static string|\UnitEnum|null $navigationGroup = 'People';
+    protected static ?string $navigationLabel = 'Employees';
+    protected static ?string $title = 'Employees';
+    protected static ?int $navigationSort = 2;
+    protected static ?string $slug = 'employees';
+    protected string $view = 'filament.operations.pages.employees';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+        return (bool) $user && ($user->isOperationManager() || $user->is_admin);
+    }
+
+    public array $rows = [];
+    public array $roleOptions = [];
+    public bool $isManager = false;
+
+    public function mount(PresenceService $presence): void
+    {
+        $this->isManager = true;
+        $this->roleOptions = collect(StaffRole::cases())
+            ->mapWithKeys(fn (StaffRole $r) => [$r->value => $r->label()])->all();
+        try {
+            $this->rows = User::query()->whereNotNull('role')->orderBy('name')->limit(100)
+                ->get()->map(fn (User $u) => [
+                    'id' => $u->id, 'name' => $u->name, 'email' => $u->email,
+                    'initials' => $u->initials(), 'designation' => $u->designationLabel(),
+                    'designation_raw' => $u->designation, 'role' => $u->role?->value,
+                    'role_label' => $u->role?->label() ?? '—',
+                    'color' => $u->role?->color() ?? '#64746b',
+                    'employee_code' => $u->employee_code, 'phone' => $u->phone,
+                    'is_active' => $u->is_active !== false,
+                    'presence' => $presence->statusFor($u),
+                    'last_seen' => $presence->lastSeenLabel($u),
+                ])->all();
+        } catch (\Throwable $e) { report($e); $this->rows = []; }
+    }
+}

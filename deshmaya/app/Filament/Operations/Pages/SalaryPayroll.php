@@ -1,0 +1,66 @@
+<?php
+namespace App\Filament\Operations\Pages;
+
+use App\Models\User;
+use App\Services\PayrollService;
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * Salary & Payroll (Step 8) Money group.
+ * OM: structures, generate/adjust/approve/release. Others: own payslips only.
+ */
+class SalaryPayroll extends Page
+{
+    protected static string|\UnitEnum|null $navigationGroup = 'Money';
+    protected static ?string $navigationLabel = 'Salary & Payroll';
+    protected static ?string $title = 'Salary & Payroll';
+    protected static ?int $navigationSort = 2;
+    protected static ?string $slug = 'salary-payroll';
+    protected string $view = 'filament.operations.pages.salary-payroll';
+
+    public bool $isManager = false;
+    public bool $available = false;
+    public string $currentMonth = '';
+    /** @var array<int, array<string, mixed>> */ public array $structures = [];
+    /** @var array<int, array<string, mixed>> */ public array $runs = [];
+    /** @var array<int, array<string, mixed>> */ public array $ownPayslips = [];
+    /** @var array<int, array<string, mixed>> */ public array $staff = [];
+
+    public function mount(PayrollService $payroll): void
+    {
+        $user = Auth::user();
+        $this->isManager = $payroll->isManager($user);
+        $this->available = $payroll->available();
+        $this->currentMonth = now()->format('Y-m');
+        if ($this->isManager) {
+            $this->staff = User::whereNotNull('role')->orderBy('name')
+                ->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all();
+            $this->structures = $payroll->structures()->map(fn ($s) => [
+                'user_id' => $s->user_id, 'name' => $s->user?->name ?? '—',
+                'basic' => $s->basic, 'allowances_total' => $s->allowances_total,
+                'overtime_rate_per_hour' => $s->overtime_rate_per_hour,
+                'deductions_total' => $s->deductions_total, 'mode' => $s->mode ?: 'config',
+            ])->all();
+            $this->runs = $payroll->runs()->map(fn ($run) => [
+                'id' => $run->id, 'month' => $run->month, 'status' => $run->status,
+                'total' => \App\Support\Money::format($run->total_net),
+                'payslips' => $run->payslips->map(fn ($p) => [
+                    'id' => $p->id, 'name' => $p->user?->name ?? '—', 'status' => $p->status,
+                    'basic' => $p->basic, 'allowances' => $p->allowances,
+                    'overtime' => $p->overtime_amount, 'bonus' => $p->bonus,
+                    'deductions' => $p->deductions, 'advance' => $p->advance_adjusted,
+                    'absent' => $p->absent_days, 'late' => $p->late_days,
+                    'net' => \App\Support\Money::format($p->net),
+                ])->all(),
+            ])->all();
+        }
+        $this->ownPayslips = $user ? $payroll->ownPayslips($user)->map(fn ($p) => [
+            'month' => $p->run?->month ?? '—', 'status' => $p->status,
+            'basic' => $p->basic, 'allowances' => $p->allowances,
+            'overtime' => $p->overtime_amount, 'bonus' => $p->bonus,
+            'deductions' => $p->deductions, 'advance' => $p->advance_adjusted,
+            'net' => \App\Support\Money::format($p->net),
+        ])->all() : [];
+    }
+}

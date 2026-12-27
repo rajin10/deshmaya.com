@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Filament\Operations\Pages;
+use App\Enums\StaffRole;
+use App\Models\User;
+
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
+
+/** Roles & Control (Step 9): role catalogue cards with member counts. */
+class RolesControl extends Page
+{
+    protected static string|\UnitEnum|null $navigationGroup = 'People';
+    protected static ?string $navigationLabel = 'Roles & Control';
+    protected static ?string $title = 'Roles & Control';
+    protected static ?int $navigationSort = 5;
+    protected static ?string $slug = 'roles-control';
+    protected string $view = 'filament.operations.pages.roles-control';
+
+    public array $roles = [];
+    public bool $isManager = false;
+
+    public function mount(): void
+    {
+        $user = Auth::user();
+        $this->isManager = (bool) $user && ($user->isOperationManager() || $user->is_admin);
+        $counts = [];
+        try {
+            $counts = User::query()->whereNotNull('role')
+                ->selectRaw('role, count(*) as total')->groupBy('role')
+                ->pluck('total', 'role')->all();
+        } catch (\Throwable $e) { report($e); }
+        $this->roles = collect(StaffRole::cases())->map(fn (StaffRole $r) => [
+            'value' => $r->value, 'label' => $r->label(), 'color' => $r->color(),
+            'badge' => $r->badge(), 'scope' => $r->scope(),
+            'flags' => $r->sensitiveFlags(), 'members' => (int) ($counts[$r->value] ?? 0),
+        ])->all();
+    }
+}

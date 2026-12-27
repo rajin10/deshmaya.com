@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Filament\Operations\Pages;
+
+use App\Models\User;
+use App\Models\WorkIntakeItem;
+use App\Services\TaskService;
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * Work Intake (Step 5, Command group): where work is needed, grouped
+ * by source, one-click assign with the full source-asset bundle.
+ * Website quote/contact submissions sync in idempotently on load.
+ */
+class WorkIntake extends Page
+{
+    protected static string|\UnitEnum|null $navigationGroup = 'Command';
+
+    protected static ?string $navigationLabel = 'Work Intake';
+
+    protected static ?string $title = 'Work Intake';
+
+    protected static ?int $navigationSort = 3;
+
+    protected static ?string $slug = 'work-intake';
+
+    protected string $view = 'filament.operations.pages.work-intake';
+
+    public bool $isManager = false;
+
+    public bool $available = false;
+
+    /** @var array<int, array<string, mixed>> */
+    public array $groups = [];
+
+    /** @var array<int, array<string, mixed>> */
+    public array $people = [];
+
+    public function mount(TaskService $tasks): void
+    {
+        $user = Auth::user();
+        $this->isManager = $tasks->isManager($user);
+        $this->available = $tasks->available();
+
+        if (! $this->available) {
+            return;
+        }
+
+        $tasks->syncWebsiteIntake();
+        $load = $tasks->openLoadByUser();
+
+        $this->groups = $tasks->intakeBySource()->map(fn (array $group) => [
+            'label' => $group['label'],
+            'count' => $group['count'],
+            'oldest_label' => $group['oldest']?->diffForHumans() ?? '',
+            'items' => $group['items']->map(fn (WorkIntakeItem $item) => [
+                'id' => $item->id,
+                'title' => $item->title,
+                'description' => $item->description,
+                'priority' => $item->priority,
+                'age' => $item->created_at?->diffForHumans(),
+                'due_label' => $item->due_at?->format('d M, g:i A'),
+            ])->all(),
+        ])->all();
+
+        try {
+            $this->people = User::query()->whereNotNull('role')
+                ->where('is_active', true)->orderBy('name')->limit(50)
+                ->get(['id', 'name', 'role', 'designation'])
+                ->map(fn (User $person) => [
+                    'id' => $person->id,
+                    'label' => $person->name.' — '.$person->designationLabel()
+                        .' ('.($load->get($person->id) ?? 0).' open)',
+                ])->all();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+}

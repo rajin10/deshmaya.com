@@ -6,7 +6,10 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
 use Filament\Pages\Dashboard;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Support\HtmlString;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -25,6 +28,25 @@ abstract class StaffPanelProvider extends PanelProvider
 
     abstract protected function panelName(): string;
 
+    /** Pages registered on this panel; OM overrides with its first view. */
+    protected function panelPages(): array
+    {
+        return [Dashboard::class];
+    }
+
+    /**
+     * Sidebar groups in locked order (config/dashboard.php):
+     * COMMAND, PEOPLE, WORK, CONVERSATION, BUSINESS, MONEY, REPORTS,
+     * SYSTEM. Empty groups stay hidden until their modules land.
+     */
+    protected function navigationGroups(): array
+    {
+        return collect(config('dashboard.sidebar', []))
+            ->map(fn (array $group): NavigationGroup => NavigationGroup::make($group['label'])->collapsible())
+            ->values()
+            ->all();
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -36,9 +58,34 @@ abstract class StaffPanelProvider extends PanelProvider
             ])
             ->login()
             ->passwordReset()
-            ->pages([
-                Dashboard::class,
-            ])
+            ->pages($this->panelPages())
+            ->navigationGroups($this->navigationGroups())
+            ->sidebarCollapsibleOnDesktop()
+            // Desh Maya Command theme (Step 2). Render-hook CSS instead of
+            // viteTheme(): the repo Vite build covers only the public site,
+            // so a theme entry would need new build scaffolding. A plain
+            // public CSS file needs no build and cannot break the bundle.
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): HtmlString => new HtmlString('<link rel="stylesheet" href="'.asset('css/desh-maya-command.css').'">'),
+            )
+            // Presence heartbeat (Step 3): authenticated panel pages only,
+            // never the login screen. Endpoint + interval rendered
+            // server-side; JS reads the CSRF token from the page meta.
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                function (): HtmlString {
+                    if (! auth()->check()) {
+                        return new HtmlString('');
+                    }
+
+                    return new HtmlString(
+                        '<script defer src="'.asset('js/desh-maya-presence.js').'"'
+                        .' data-heartbeat-url="'.e(route('presence.heartbeat')).'"'
+                        .' data-heartbeat-minutes="'.(int) config('dashboard.heartbeat_minutes', 5).'"></script>'
+                    );
+                },
+            )
             ->widgets([])
             ->middleware([
                 EncryptCookies::class,

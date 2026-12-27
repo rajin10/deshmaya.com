@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Filament\Operations\Pages;
+
+use App\Models\DailyUpdate;
+use App\Services\DailyUpdateService;
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * Daily Updates (Step 7, Work group): own auto-filled submit form +
+ * history for everyone; OM sees team submitted/missing today and
+ * reviews each update (approved / needs correction).
+ */
+class DailyUpdates extends Page
+{
+    protected static string|\UnitEnum|null $navigationGroup = 'Work';
+
+    protected static ?string $navigationLabel = 'Daily Updates';
+
+    protected static ?string $title = 'Daily Updates';
+
+    protected static ?int $navigationSort = 4;
+
+    protected static ?string $slug = 'daily-updates';
+
+    protected string $view = 'filament.operations.pages.daily-updates';
+
+    public bool $available = false;
+
+    public bool $isManager = false;
+
+    public string $workDate = '';
+
+    public bool $cutoffPassed = false;
+
+    /** @var array<string, mixed> */
+    public array $form = [];
+
+    /** @var array<string, mixed>|null */
+    public ?array $today = null;
+
+    /** @var array<int, array<string, mixed>> */
+    public array $history = [];
+
+    /** @var array<int, array<string, mixed>> */
+    public array $team = [];
+
+    /** @var array<string, int> */
+    public array $counts = [];
+
+    public function mount(DailyUpdateService $updates): void
+    {
+        $user = Auth::user();
+        $this->available = $updates->available();
+        $this->isManager = $updates->isManager($user);
+        $this->workDate = $updates->workDate();
+        $this->cutoffPassed = $updates->cutoffPassed();
+
+        if (! $user) {
+            return;
+        }
+
+        $auto = $updates->autoFill($user);
+        $today = $updates->todayFor($user);
+        $this->form = [
+            'plan' => $today?->plan ?? $auto['plan'],
+            'done' => $today?->done ?? $auto['done'],
+            'blockers' => $today?->blockers ?? $auto['blockers'],
+            'tomorrow' => $today?->tomorrow ?? $auto['tomorrow'],
+            'hours_label' => $auto['hours_label'],
+            'completed_count' => $auto['completed_count'],
+            'open_count' => $auto['open_count'],
+        ];
+        $this->today = $today ? $this->row($today) : null;
+        $this->history = $updates->historyFor($user)
+            ->map(fn (DailyUpdate $update) => $this->row($update))->all();
+
+        if ($this->isManager) {
+            $this->counts = $updates->countsToday();
+            $this->team = $updates->teamForDate()->map(fn (array $row) => [
+                'name' => $row['user']->name,
+                'designation' => $row['user']->designationLabel(),
+                'status' => $row['status'],
+                'submitted' => $row['submitted'],
+                'update' => $row['update'] ? $this->row($row['update']) : null,
+            ])->all();
+        }
+    }
+
+    protected function row(DailyUpdate $update): array
+    {
+        return [
+            'id' => $update->id,
+            'date' => $update->work_date?->format('d M Y'),
+            'status' => $update->status,
+            'status_label' => $update->statusLabel(),
+            'plan' => $update->plan,
+            'done' => $update->done,
+            'blockers' => $update->blockers,
+            'tomorrow' => $update->tomorrow,
+            'review_note' => $update->review_note,
+            'reviewer' => $update->reviewer?->name,
+            'submitted_at' => $update->submitted_at
+                ?->copy()->setTimezone('Asia/Dhaka')->format('g:i A'),
+        ];
+    }
+}

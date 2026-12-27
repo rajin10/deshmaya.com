@@ -5,6 +5,15 @@ use App\Http\Controllers\BlogSubmissionController;
 use App\Http\Controllers\BlogSubmissionCoverController;
 use App\Http\Controllers\ContactMessageController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\AttendanceController;
+use App\Http\Controllers\PresenceController;
+use App\Http\Controllers\ConversationController;
+use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\MoneyController;
+use App\Http\Controllers\ReportExportController;
+use App\Http\Controllers\DailyUpdateController;
+use App\Http\Controllers\QualityReviewController;
+use App\Http\Controllers\TaskController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\QuoteRequestController;
 use App\Http\Controllers\SeoController;
@@ -45,3 +54,107 @@ Route::get('/request-a-quote', [QuoteRequestController::class, 'create'])->name(
 Route::post('/request-a-quote', [QuoteRequestController::class, 'store'])
     ->middleware(['throttle:forms', DiscardHoneypotSubmission::class])
     ->name('request-quote.submit');
+
+// Dashboard presence heartbeat (Step 3): authenticated staff only.
+// Passive active-now signal every 5 minutes; presence != attendance.
+Route::middleware('auth')->group(function () {
+    Route::post('/presence/heartbeat', [PresenceController::class, 'heartbeat'])
+        ->middleware('throttle:30,1')
+        ->name('presence.heartbeat');
+    Route::post('/presence/status', [PresenceController::class, 'status'])
+        ->middleware('throttle:10,1')
+        ->name('presence.status');
+
+    // Dashboard attendance (Step 4): check-in/out + breaks, instant
+    // presence touch in the service layer. Attendance != presence.
+    Route::post('/attendance/check-in', [AttendanceController::class, 'checkIn'])
+        ->middleware('throttle:20,1')->name('attendance.check-in');
+    Route::post('/attendance/check-out', [AttendanceController::class, 'checkOut'])
+        ->middleware('throttle:20,1')->name('attendance.check-out');
+    Route::post('/attendance/break/start', [AttendanceController::class, 'startBreak'])
+        ->middleware('throttle:20,1')->name('attendance.break.start');
+    Route::post('/attendance/break/end', [AttendanceController::class, 'endBreak'])
+        ->middleware('throttle:20,1')->name('attendance.break.end');
+
+    // Dashboard tasks (Step 5): intake assign with source assets,
+    // status transitions with proof/blocked rules in TaskService.
+    Route::post('/intake', [TaskController::class, 'storeIntake'])
+        ->middleware('throttle:20,1')->name('intake.store');
+    Route::post('/intake/{item}/assign', [TaskController::class, 'assignIntake'])
+        ->middleware('throttle:20,1')->name('intake.assign');
+    Route::post('/tasks', [TaskController::class, 'store'])
+        ->middleware('throttle:20,1')->name('tasks.store');
+    Route::post('/tasks/{task}/transition', [TaskController::class, 'transition'])
+        ->middleware('throttle:30,1')->name('tasks.transition');
+    Route::post('/tasks/{task}/reassign', [TaskController::class, 'reassign'])
+        ->middleware('throttle:20,1')->name('tasks.reassign');
+
+    // Dashboard conversation (Step 6): task threads, 1:1, team,
+    // broadcast. Access rules live in ConversationService.
+    Route::post('/conversations/{conversation}/messages', [ConversationController::class, 'storeMessage'])
+        ->middleware('throttle:60,1')->name('conversations.messages.store');
+    Route::post('/conversations/direct', [ConversationController::class, 'direct'])
+        ->middleware('throttle:20,1')->name('conversations.direct');
+    Route::post('/conversations/broadcast', [ConversationController::class, 'broadcast'])
+        ->middleware('throttle:10,1')->name('conversations.broadcast');
+    Route::post('/messages/{message}/pin', [ConversationController::class, 'pin'])
+        ->middleware('throttle:30,1')->name('messages.pin');
+    Route::post('/messages/{message}/convert-to-task', [ConversationController::class, 'convertToTask'])
+        ->middleware('throttle:20,1')->name('messages.convert-to-task');
+
+    // Dashboard daily updates + quality + approvals (Step 7).
+    // OM-only decisions are enforced in controllers/services.
+    Route::post('/daily-updates', [DailyUpdateController::class, 'store'])
+        ->middleware('throttle:20,1')->name('daily-updates.store');
+    Route::post('/daily-updates/{dailyUpdate}/review', [DailyUpdateController::class, 'review'])
+        ->middleware('throttle:30,1')->name('daily-updates.review');
+    Route::post('/tasks/{task}/qa-review', [QualityReviewController::class, 'store'])
+        ->middleware('throttle:30,1')->name('tasks.qa-review');
+    Route::post('/approvals', [ApprovalController::class, 'store'])
+        ->middleware('throttle:20,1')->name('approvals.store');
+    Route::post('/approvals/{approval}/decide', [ApprovalController::class, 'decide'])
+        ->middleware('throttle:30,1')->name('approvals.decide');
+    Route::post('/leave-requests', [ApprovalController::class, 'storeLeave'])
+        ->middleware('throttle:20,1')->name('leave-requests.store');
+    Route::post('/leave-requests/{leaveRequest}/decide', [ApprovalController::class, 'decideLeave'])
+        ->middleware('throttle:30,1')->name('leave-requests.decide');
+    Route::post('/overtime-requests', [ApprovalController::class, 'storeOvertime'])
+        ->middleware('throttle:20,1')->name('overtime-requests.store');
+    Route::post('/overtime-requests/{overtimeRequest}/decide', [ApprovalController::class, 'decideOvertime'])
+        ->middleware('throttle:30,1')->name('overtime-requests.decide');
+
+    // Money (Step 8): salary/payroll + payments, OM 100% control.
+    Route::post('/salary/structures', [MoneyController::class, 'saveStructure'])
+        ->middleware('throttle:20,1')->name('salary.structures.store');
+    Route::post('/payroll/generate', [MoneyController::class, 'generatePayroll'])
+        ->middleware('throttle:10,1')->name('payroll.generate');
+    Route::post('/payroll/{run}/approve', [MoneyController::class, 'approvePayroll'])
+        ->middleware('throttle:10,1')->name('payroll.approve');
+    Route::post('/payroll/{run}/release', [MoneyController::class, 'releasePayroll'])
+        ->middleware('throttle:10,1')->name('payroll.release');
+    Route::post('/payslips/{payslip}/adjust', [MoneyController::class, 'adjustPayslip'])
+        ->middleware('throttle:20,1')->name('payslips.adjust');
+    Route::post('/payslips/{payslip}/hold', [MoneyController::class, 'holdPayslip'])
+        ->middleware('throttle:20,1')->name('payslips.hold');
+    Route::post('/salary/advances', [MoneyController::class, 'storeAdvance'])
+        ->middleware('throttle:20,1')->name('salary.advances.store');
+    Route::post('/payments', [MoneyController::class, 'storePayment'])
+        ->middleware('throttle:20,1')->name('payments.store');
+    Route::post('/payments/{payment}/transition', [MoneyController::class, 'transitionPayment'])
+        ->middleware('throttle:20,1')->name('payments.transition');
+
+    // Reports + export/import + control pages (Step 9). OM rules in
+    // controller/service; exports audit-logged, imports dry-run first.
+    Route::get('/exports/{type}', [ReportExportController::class, 'export'])
+        ->middleware('throttle:20,1')->name('exports.download');
+    Route::get('/imports/{type}/template', [ReportExportController::class, 'template'])
+        ->middleware('throttle:20,1')->name('imports.template');
+    Route::post('/imports/{type}', [ReportExportController::class, 'import'])
+        ->middleware('throttle:10,1')->name('imports.store');
+    Route::post('/employees/{user}/update', [ReportExportController::class, 'updateEmployee'])
+        ->middleware('throttle:20,1')->name('employees.update');
+    Route::post('/dashboard-options/{user}', [ReportExportController::class, 'updateDashboardOptions'])
+        ->middleware('throttle:20,1')->name('dashboard-options.update');
+    Route::post('/sop/templates', [ReportExportController::class, 'storeTemplate'])
+        ->middleware('throttle:20,1')->name('sop.templates.store');
+});

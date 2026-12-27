@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Filament\Operations\Pages;
+
+use App\Models\Conversation;
+use App\Services\ConversationService;
+use App\Services\PresenceService;
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * Inbox (Step 6, Conversation group): task threads, 1:1, team and
+ * broadcast in one list with unread badges; open thread via
+ * ?conversation=ID, search via ?q=, filter via ?type=.
+ */
+class Inbox extends Page
+{
+    protected static string|\UnitEnum|null $navigationGroup = 'Conversation';
+
+    protected static ?string $navigationLabel = 'Inbox';
+
+    protected static ?string $title = 'Inbox';
+
+    protected static ?int $navigationSort = 1;
+
+    protected static ?string $slug = 'inbox';
+
+    protected string $view = 'filament.operations.pages.inbox';
+
+    public bool $available = false;
+
+    public bool $isManager = false;
+
+    public string $search = '';
+
+    public string $typeFilter = '';
+
+    public int $unreadTotal = 0;
+
+    /** @var array<int, array<string, mixed>> */
+    public array $conversations = [];
+
+    /** @var array<string, mixed>|null */
+    public ?array $open = null;
+
+    /** @var array<int, array<string, mixed>> */
+    public array $staff = [];
+
+    public function mount(ConversationService $conversations, PresenceService $presence): void
+    {
+        $user = Auth::user();
+        $this->available = $conversations->available();
+        $this->isManager = $conversations->isManager($user);
+        $this->search = (string) request()->query('q', '');
+        $this->typeFilter = (string) request()->query('type', '');
+
+        if (! $this->available || ! $user) {
+            return;
+        }
+
+        // Team channel exists from first inbox open.
+        $conversations->teamChannel($user);
+
+        $this->staff = $conversations->staffUsers()
+            ->reject(fn ($member) => $member->id === $user->id)
+            ->map(fn ($member) => [
+                'id' => $member->id, 'name' => $member->name,
+                'designation' => $member->designationLabel(),
+            ])->values()->all();
+
+        $list = $conversations->inboxFor($user,
+            in_array($this->typeFilter, Conversation::TYPES, true) ? $this->typeFilter : null,
+            $this->search ?: null);
+
+        $this->unreadTotal = (int) $list->sum('unread_count');
+        $this->conversations = $list->map(fn (Conversation $c) => [
+            'id' => $c->id,
+            'type' => $c->type,
+            'title' => $c->displayTitle($user),
+            'unread' => (int) $c->unread_count,
+            'last_body' => $c->latestMessage?->body,
+            'last_sender' => $c->latestMessage?->sender?->name ?? 'System',
+            'last_at' => $c->last_message_at?->diffForHumans(),
+            'urgent' => (bool) $c->latestMessage?->is_urgent,
+            'participants' => $c->participants->map(fn ($p) => [
+                'name' => $p->name,
+                'presence' => $presence->statusFor($p),
+            ])->all(),
+        ])->all();
+
+        $openId = (int) request()->query('conversation', 0);
+        if ($openId > 0) {
+            $this->open = $this->loadThread($conversations, $user, $openId);
+        }
+    }
+
+    protected function loadThread(ConversationService $conversations, $user, int $id): ?array
+    {
+        $conversation = Conversation::with(['participants', 'task'])->find($id);
+
+        if (! $conversation || ! $conversations->canAccess($user, $conversation)) {
+            return null;
+        }
+
+        $messages = $conversation->messages()
+            ->with(['sender', 'attachments', 'mentions'])
+            ->limit(200)->get();
+
+        $conversations->markRead($user, $conversation);
+
+        return [
+            'id' => $conversation->id,
+            'type' => $conversation->type,
+            'title' => $conversation->displayTitle($user),
+            'task_title' => $conversation->task?->title,
+            'participants' => $conversation->participants->pluck('name')->all(),
+            'messages' => $messages->map(fn ($m) => [
+                'id' => $m->id,
+                'sender' => $m->sender?->name ?? 'System',
+                'initials' => $m->sender?->initials() ?? 'DM',
+                'role_color' => $m->sender?->role?->color() ?? '#145a32',
+                'body' => $m->body,
+                'type' => $m->type,
+                'urgent' => (bool) $m->is_urgent,
+                'pinned' => (bool) $m->is_pinned,
+                'edited' => (bool) $m->edited_at,
+                'own' => $m->sender_id === $user->id,
+                'at' => $m->created_at?->copy()->setTimezone('Asia/Dhaka')->format('d M, g:i A'),
+                'mentions' => $m->mentions->pluck('name')->all(),
+                'attachments' => $m->attachments->map(fn ($a) => [
+                    'name' => $a->original_name ?: basename($a->path),
+                    'url' => $a->url(),
+                    'is_image' => $a->isImage(),
+                    'is_audio' => $a->isAudio(),
+                ])->all(),
+            ])->all(),
+        ];
+    }
+}

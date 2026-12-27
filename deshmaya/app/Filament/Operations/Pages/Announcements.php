@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Filament\Operations\Pages;
+
+use App\Services\ConversationService;
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
+
+/** Announcements (Step 6): pinned broadcast messages, read-only list. */
+class Announcements extends Page
+{
+    protected static string|\UnitEnum|null $navigationGroup = 'Conversation';
+
+    protected static ?string $navigationLabel = 'Announcements';
+
+    protected static ?string $title = 'Announcements';
+
+    protected static ?int $navigationSort = 4;
+
+    protected static ?string $slug = 'announcements';
+
+    protected string $view = 'filament.operations.pages.announcements';
+
+    public bool $available = false;
+
+    /** @var array<int, array<string, mixed>> */
+    public array $items = [];
+
+    public function mount(ConversationService $conversations): void
+    {
+        $user = Auth::user();
+        $this->available = $conversations->available();
+
+        if (! $this->available || ! $user) {
+            return;
+        }
+
+        $this->items = $conversations->announcements($user)->map(fn ($m) => [
+            'id' => $m->id,
+            'title' => $m->conversation?->title,
+            'body' => $m->body,
+            'sender' => $m->sender?->name ?? 'System',
+            'urgent' => (bool) $m->is_urgent,
+            'at' => $m->created_at?->copy()->setTimezone('Asia/Dhaka')->format('d M Y, g:i A'),
+            'conversation_id' => $m->conversation_id,
+        ])->all();
+    }
+}

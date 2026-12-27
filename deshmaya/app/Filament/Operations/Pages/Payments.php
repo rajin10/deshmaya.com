@@ -1,0 +1,39 @@
+<?php
+namespace App\Filament\Operations\Pages;
+
+use App\Services\PaymentService;
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
+
+/** Payments (Step 8) Money group. Accounts prepares; OM releases. */
+class Payments extends Page
+{
+    protected static string|\UnitEnum|null $navigationGroup = 'Money';
+    protected static ?string $navigationLabel = 'Payments';
+    protected static ?string $title = 'Payments';
+    protected static ?int $navigationSort = 1;
+    protected static ?string $slug = 'payments';
+    protected string $view = 'filament.operations.pages.payments';
+
+    public bool $isManager = false;
+    public bool $canPrepare = false;
+    public bool $available = false;
+    /** @var array<int, array<string, mixed>> */ public array $rows = [];
+    /** @var array<string, mixed> */ public array $totals = [];
+
+    public function mount(PaymentService $payments): void
+    {
+        $user = Auth::user();
+        $this->isManager = $payments->isManager($user);
+        $this->canPrepare = $this->isManager || ($user && $user->role?->value === 'accounts');
+        $this->available = $payments->available();
+        $this->totals = $payments->totals();
+        $this->rows = $payments->listFor($user)->map(fn ($p) => [
+            'id' => $p->id, 'type' => $p->type, 'direction' => $p->direction,
+            'party' => $p->party_name, 'amount' => \App\Support\Money::format($p->amount, $p->currency),
+            'method' => $p->method, 'status' => $p->status,
+            'due' => $p->due_at?->format('d M Y') ?? '—',
+            'creator' => $p->creator?->name ?? '—',
+        ])->all();
+    }
+}

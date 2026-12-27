@@ -1,0 +1,256 @@
+<?php
+
+namespace App\Filament\Operations\Pages;
+
+use App\Models\AttendanceSession;
+use App\Models\User;
+use App\Services\ActionCentreService;
+use App\Services\AttendanceService;
+use App\Services\ConversationService;
+use App\Services\PresenceService;
+use App\Services\SettingService;
+use App\Services\TaskService;
+use Carbon\Carbon;
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * Operation Manager main view — "Command Theatre" (Step 5 elevation).
+ *
+ * Aurora glass identity hero with team presence orbit, live pulse,
+ * decision cards, team constellation, intake river, today timeline
+ * and action queue. Every number is real (presence Step 3,
+ * attendance Step 4, intake/tasks Step 5) or an honest empty state;
+ * conversation preview is real (Step 6); decision strip + action
+ * queue are wired to the Action Centre (Step 7: approvals, quality,
+ * missing updates, urgent unread); money execution is Step 8.
+ * Other staff roles share this panel, so the page is visible to all
+ * panel users; identity branding itself is OM-only (IdentityBranding).
+ */
+class Overview extends Page
+{
+    protected static string|\UnitEnum|null $navigationGroup = 'Command';
+
+    protected static ?string $navigationLabel = 'Overview';
+
+    protected static ?string $title = 'Overview';
+
+    protected static ?int $navigationSort = 1;
+
+    protected static ?string $slug = '';
+
+    protected string $view = 'filament.operations.pages.overview';
+
+    /** @var array<string, mixed> */
+    public array $identity = [];
+
+    /** @var array<int, array<string, mixed>> */
+    public array $team = [];
+
+    public string $ownPresence = PresenceService::OFFLINE;
+
+    public int $onlineCount = 0;
+
+    /** @var array<string, mixed> Own attendance today (Step 4). */
+    public array $ownAttendance = [];
+
+    public int $missingCheckInCount = 0;
+
+    public string $greeting = '';
+
+    public string $dhakaNow = '';
+
+    /** @var array<string, int> */
+    public array $taskCounts = [];
+
+    public int $checkedInCount = 0;
+
+    /** @var array<int, array<string, mixed>> */
+    public array $intakeRiver = [];
+
+    /** @var array<int, array<string, mixed>> */
+    public array $timeline = [];
+
+    /** @var array<int, array<string, mixed>> */
+    public array $actionQueue = [];
+
+    public int $unreadMessages = 0;
+
+    public int $urgentMessages = 0;
+
+    /** @var array<int, array<string, mixed>> */
+    public array $latestUnread = [];
+
+    /** @var array<string, int> Step 7 Action Centre counts. */
+    public array $actionCounts = [];
+
+    public int $actionTotal = 0;
+
+    /** @var array<string, mixed> Gold money strip (Step 8). */
+    public array $moneyStrip = [];
+
+    public function mount(SettingService $settings, PresenceService $presence, AttendanceService $attendance, TaskService $tasks, ConversationService $conversations, ActionCentreService $actions, \App\Services\PaymentService $payments, \App\Services\PayrollService $payroll): void
+    {
+        $defaults = config('site-settings.groups.identity.values', []);
+        $stored = $settings->group('identity');
+        $identity = array_replace($defaults, array_filter($stored, fn ($value) => $value !== null && $value !== ''));
+
+        $user = Auth::user();
+
+        $this->identity = [
+            'name' => $identity['om_name'] ?: ($user?->isOperationManager() ? $user->name : 'Operation Manager'),
+            'designation' => $identity['om_designation'] ?: 'Operation Manager',
+            'media_type' => $identity['om_media_type'] ?: 'photo',
+            'media_url' => $this->mediaUrl($identity['om_media_path'] ?? null),
+            'fallback_url' => $this->mediaUrl($identity['om_fallback_photo'] ?? null),
+            'ring_color' => $identity['om_ring_color'] ?: '#145a32',
+            'glass_opacity' => is_numeric($identity['om_glass_opacity'] ?? null) ? (string) $identity['om_glass_opacity'] : '0.46',
+            'initials' => $user?->initials() ?? 'OM',
+        ];
+
+        $nowDhaka = Carbon::now('Asia/Dhaka');
+        $this->dhakaNow = $nowDhaka->format('l, d F Y · g:i A').' Dhaka';
+        $hour = (int) $nowDhaka->format('G');
+        $this->greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening');
+
+        $this->missingCheckInCount = $attendance->missingCheckInCount();
+        $tasks->syncWebsiteIntake();
+        $this->taskCounts = $tasks->counts();
+        $this->intakeRiver = $this->loadIntakeRiver($tasks);
+        $monitor = $tasks->todayMonitor();
+        $this->timeline = $this->loadTimeline($monitor);
+
+        $this->team = $this->loadTeam($presence, $attendance, $tasks);
+        $this->ownAttendance = $this->loadOwnAttendance($user, $attendance);
+        $this->missingCheckInCount = $attendance->missingCheckInCount();
+        $this->ownPresence = $user ? $presence->statusFor($user) : PresenceService::OFFLINE;
+        $this->onlineCount = collect($this->team)->where('presence_status', PresenceService::ONLINE)->count();
+        $total = max(1, count($this->team));
+        foreach ($this->team as $i => $member) {
+            $this->team[$i]['orbit_angle'] = (int) round($i * 360 / $total);
+        }
+        if ($user) {
+            $this->unreadMessages = $conversations->unreadCount($user);
+            $this->latestUnread = $conversations->latestUnread($user)->all();
+            // Step 7: one aggregated, severity-sorted action queue.
+            $actionCentre = $actions->forUser($user);
+            $this->actionCounts = array_merge([
+                'approval' => 0, 'quality' => 0, 'overdue' => 0, 'blocked' => 0,
+                'not_started' => 0, 'missing_check_in' => 0,
+                'missing_daily_update' => 0, 'urgent_message' => 0, 'intake' => 0,
+            ], $actionCentre['counts']);
+            $this->actionTotal = $actionCentre['total'];
+            $this->urgentMessages = (int) ($this->actionCounts['urgent_message'] ?? 0);
+            $this->actionQueue = $actionCentre['items']->take(8)
+                ->map(fn (array $item) => [
+                    'kind' => ucwords(str_replace('_', ' ', $item['type'])),
+                    'tone' => $item['tone'],
+                    'text' => $item['title'],
+                    'meta' => trim($item['meta'].' · '.$item['age_label'], ' ·'),
+                    'link' => $item['link'],
+                    'action_label' => $item['action_label'],
+                ])->all();
+        }
+        // Step 8 gold money strip: OM sees all; others own payslip status.
+        $isManager = $payroll->isManager($user);
+        $totals = $payments->totals();
+        $run = $payroll->currentRun();
+        $ownPayslip = $user ? $payroll->ownPayslips($user)->first() : null;
+        $this->moneyStrip = [
+            'is_manager' => $isManager,
+            'due_total' => \App\Support\Money::format($totals['due_total']),
+            'due_count' => $totals['due_count'],
+            'payroll_status' => $run ? ucfirst($run->status).' · '.$run->month : 'Not generated · '.now()->format('Y-m'),
+            'advance_outstanding' => \App\Support\Money::format($payroll->advanceOutstandingTotal()),
+            'own_payslip' => $ownPayslip ? ucfirst($ownPayslip->status).' · '.\App\Support\Money::format($ownPayslip->net) : 'No payslip yet',
+        ];
+        $this->checkedInCount = collect($this->team)
+            ->reject(fn (array $m) => $m['check_in_label'] === 'Not checked in')->count();
+    }
+
+    /**
+     * Real staff users with real presence (Step 3), sorted
+     * online, idle, away, offline by PresenceService. Guarded so a
+     * pre-migration database shows "presence starting", never errors.
+     */
+    protected function loadTeam(PresenceService $presence, AttendanceService $attendance, TaskService $tasks): array
+    {
+        $attendanceByUser = $attendance->teamToday()->keyBy('id');
+        $currentTask = $tasks->currentTaskByUser();
+
+        return $presence->team()->map(fn (User $member): array => [
+            'name' => $member->name,
+            'designation' => $member->designationLabel(),
+            'role_color' => $member->role?->color() ?? '#145a32',
+            'initials' => $member->initials(),
+            'photo_url' => $this->mediaUrl($member->photo_path ?? null),
+            'presence_status' => $member->presence_status,
+            'presence_label' => $member->presence_label,
+            'last_seen' => $member->last_seen_label,
+            'check_in_label' => $attendanceByUser->get($member->id)?->check_in_label ?? 'Not checked in',
+            'hours_today_label' => $attendanceByUser->get($member->id)?->hours_today_label ?? '0h 00m',
+            'late_minutes' => (int) ($attendanceByUser->get($member->id)?->late_minutes ?? 0),
+            'on_break' => (bool) ($attendanceByUser->get($member->id)?->on_break ?? false),
+            'current_task' => $currentTask->get($member->id)?->title,
+            'task_status' => $currentTask->get($member->id)?->status,
+            'task_progress' => (int) ($currentTask->get($member->id)?->progress_percent ?? 0),
+            'task_due_label' => $currentTask->get($member->id)?->due_at?->format('g:i A'),
+            'orbit_angle' => 0,
+        ])->all();
+    }
+
+    /** Own check-in state for the Overview attendance buttons. */
+    protected function loadOwnAttendance(?User $user, AttendanceService $attendance): array
+    {
+        $session = $user ? $attendance->todayFor($user) : null;
+
+        return [
+            'available' => $attendance->available(),
+            'checked_in' => (bool) $session?->isCheckedIn(),
+            'checked_out' => (bool) $session?->check_out_at,
+            'on_break' => (bool) $session?->openBreak(),
+            'status' => $session?->status,
+            'late_minutes' => (int) ($session?->late_minutes ?? 0),
+            'check_in_label' => $session?->check_in_at
+                ? 'In '.$session->check_in_at->copy()->setTimezone($attendance->timezone())->format('g:i A')
+                : 'Not checked in yet',
+            'hours_today_label' => AttendanceSession::hoursLabel(
+                $attendance->liveWorkedMinutes($session)),
+        ];
+    }
+
+
+    protected function loadIntakeRiver(TaskService $tasks): array
+    {
+        return $tasks->intakeBySource()->map(fn (array $group) => [
+            'label' => $group['label'],
+            'count' => $group['count'],
+            'oldest_label' => $group['oldest']?->diffForHumans() ?? '',
+            'first_title' => $group['items']->first()?->title,
+        ])->all();
+    }
+
+    protected function loadTimeline(array $monitor): array
+    {
+        return $monitor['timeline']->map(fn ($task) => [
+            'time' => $task->due_at?->copy()->setTimezone('Asia/Dhaka')->format('g:i A'),
+            'title' => $task->title,
+            'assignee' => $task->assignee?->name,
+            'status' => $task->status,
+            'overdue' => $task->isOverdue(),
+        ])->all();
+    }
+
+    protected function mediaUrl(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://') || str_starts_with($path, '/')) {
+            return $path;
+        }
+
+        return asset('storage/'.$path);
+    }
+}
