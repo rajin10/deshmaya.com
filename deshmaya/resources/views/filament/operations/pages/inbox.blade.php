@@ -19,6 +19,22 @@
                 </form>
             </div>
 
+            <div class="dm-people-strip" aria-label="Employees">
+                @foreach ($staff as $member)
+                    <form method="POST" action="{{ route('conversations.direct') }}">
+                        @csrf
+                        <input type="hidden" name="user_id" value="{{ $member['id'] }}">
+                        <button class="dm-person" type="submit" title="Message {{ $member['name'] }}">
+                            <span class="dm-person-photo" style="background: {{ $member['role_color'] }}">
+                                @if ($member['photo_url'])<img src="{{ $member['photo_url'] }}" alt="{{ $member['name'] }}">@else{{ $member['initials'] }}@endif
+                                <i class="dm-dot dm-dot-{{ $member['presence'] }}"></i>
+                            </span>
+                            <small>{{ $member['name'] }}</small>
+                        </button>
+                    </form>
+                @endforeach
+            </div>
+
             <form method="POST" action="{{ route('conversations.direct') }}" class="dm-form dm-form-inline">
                 @csrf
                 <select name="user_id" required class="dm-input">
@@ -103,7 +119,7 @@
                         <form method="POST" enctype="multipart/form-data"
                               action="{{ route('conversations.messages.store', $open['id']) }}" class="dm-form">
                             @csrf
-                            <textarea name="body" rows="3" class="dm-input" placeholder="Write a message… @name to mention"></textarea>
+                            <textarea name="body" rows="3" autofocus class="dm-input" placeholder="Write a message… @name to mention"></textarea>
                             <label class="dm-note">Attach file / photo / voice
                                 <input type="file" name="attachments[]" multiple accept="image/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip">
                             </label>

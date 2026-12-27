@@ -70,7 +70,7 @@ class Inbox extends Page
             ->reject(fn ($member) => $member->id === $user->id)
             ->map(fn ($member) => [
                 'id' => $member->id, 'name' => $member->name,
-                'designation' => $member->designationLabel(),
+                'designation' => $member->designationLabel(), 'initials' => $member->initials(), 'role_color' => $member->role?->color() ?? '#145a32', 'presence' => $presence->statusFor($member), 'photo_url' => $member->photo_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($member->photo_path) : null,
             ])->values()->all();
 
         $list = $conversations->inboxFor($user,
