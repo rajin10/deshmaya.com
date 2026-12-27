@@ -31,10 +31,11 @@
         {{-- Command Theatre hero: aurora glass, identity medallion,
              team presence orbit (Step 5 main-view elevation) --}}
         <header class="dm-identity dm-hero" id="dm-identity-header" style="--dm-ring: {{ $identity['ring_color'] }}; --dm-glass-opacity: {{ $identity['glass_opacity'] }}">
-            <div class="dm-hero-top">
-                <span class="dm-hero-chip">{{ $greeting }}</span>
-                <span class="dm-hero-chip dm-hero-clock">{{ $dhakaNow }}</span>
-            </div>
+            @if ($identity['media_url'] && $identity['media_type'] === 'video')
+                <video class="dm-hero-bg" src="{{ $identity['media_url'] }}" poster="{{ $identity['fallback_url'] }}" autoplay muted loop playsinline aria-hidden="true"></video>
+                <span class="dm-hero-shade" aria-hidden="true"></span>
+            @endif
+
             <div class="dm-orbit-wrap">
                 <div class="dm-orbit" aria-hidden="true">
                     @foreach ($team as $member)
