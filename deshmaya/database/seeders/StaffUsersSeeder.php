@@ -1,0 +1,47 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Enums\StaffRole;
+use App\Models\User;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
+use LogicException;
+
+class StaffUsersSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $staffUsers = [
+            [
+                'name' => 'Fahad Khan Rajin',
+                'email' => 'fahad@deshmaya.com',
+                'role' => StaffRole::OperationManager,
+            ],
+            [
+                'name' => 'Rawnak',
+                'email' => 'sales@deshmaya.com',
+                'role' => StaffRole::SalesManager,
+            ],
+            [
+                'name' => 'Bably',
+                'email' => 'bably@deshmaya.com',
+                'role' => StaffRole::BusinessDevelopment,
+            ],
+        ];
+
+        foreach ($staffUsers as $staffUser) {
+            $user = User::query()->firstOrNew(['email' => $staffUser['email']]);
+
+            if ($user->is_admin) {
+                throw new LogicException("Cannot assign staff access to admin account [{$user->email}].");
+            }
+
+            $user->forceFill([
+                'name' => $staffUser['name'],
+                'role' => $staffUser['role'],
+                ...($user->exists ? [] : ['password' => Str::random(64)]),
+            ])->save();
+        }
+    }
+}
