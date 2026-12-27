@@ -2,6 +2,7 @@
     <div class="dm-home dm-theatre">
         {{-- Muse-style compact profile header --}}
         <div class="dm-profile-bar" data-tooltip="Tomar profile">
+            <button type="button" class="dm-menu-btn" aria-label="Menu" onclick="document.querySelector('.fi-topbar button')?.click()">☰</button>
             <span class="dm-profile-avatar">
                 @if ($identity['media_url'] && $identity['media_type'] !== 'video')
                     <img src="{{ $identity['media_url'] }}" alt="{{ $identity['name'] }}">
@@ -16,13 +17,14 @@
                 <strong>{{ $identity['name'] }}</strong>
                 <small>{{ $identity['designation'] }} · Desh Maya · {{ ucfirst($ownPresence) }}</small>
             </span>
-            <span class="dm-pill dm-pill-present">{{ $onlineCount }} online</span>
+            <span class="dm-logo-mini">🌿 Desh Maya</span>
         </div>
 
         <section class="dm-quick" aria-label="Quick task">
-            <div class="dm-status-card">
+            <div class="dm-status-card dm-notify">
                 <span class="dm-status-dot"></span>
-                <span class="dm-status-text"><span>Infinity is working…</span><span>Researching now…</span><span>Inspecting work…</span><span>Creating task…</span></span>
+                <span class="dm-status-text"><span>Infinity watching…</span><span>{{ ($taskCounts['intake_open'] ?? 0) + ($taskCounts['moving'] ?? 0) + ($taskCounts['qa'] ?? 0) }} total tasks</span><span>{{ $onlineCount }} active now</span><span>{{ $actionTotal }} need attention</span></span>
+                <button type="button" class="dm-beep" id="dm-beep" aria-label="Sound on off">🔔</button>
             </div>
             <a class="dm-btn dm-btn-primary" href="{{ url('/operations/assign-board') }}" data-tooltip="Notun kaj baniye team ke daw">+ Create &amp; assign task</a>
             <a class="dm-btn" href="{{ url('/operations/work-intake') }}" data-tooltip="Jekhane kaj dorkar, age dekho">See work needed</a>
@@ -35,30 +37,6 @@
                 <video class="dm-hero-bg" src="{{ $identity['media_url'] }}" poster="{{ $identity['fallback_url'] }}" autoplay muted loop playsinline aria-hidden="true"></video>
                 <span class="dm-hero-shade" aria-hidden="true"></span>
             @endif
-
-            <div class="dm-orbit-wrap">
-                <div class="dm-orbit" aria-hidden="true">
-                    @foreach ($team as $member)
-                        <span class="dm-orbit-dot dm-dot-{{ $member['presence_status'] }}"
-                              style="--dm-angle: {{ $member['orbit_angle'] }}deg"
-                              title="{{ $member['name'] }} · {{ $member['presence_label'] }}"></span>
-                    @endforeach
-                </div>
-                <div class="dm-medallion">
-                    <div class="dm-medallion-inner">
-                        @if ($identity['media_url'] && $identity['media_type'] === 'video')
-                            <video src="{{ $identity['media_url'] }}" poster="{{ $identity['fallback_url'] }}" autoplay muted loop playsinline></video>
-                        @elseif ($identity['media_url'])
-                            <img src="{{ $identity['media_url'] }}" alt="{{ $identity['name'] }}">
-                        @elseif ($identity['fallback_url'])
-                            <img src="{{ $identity['fallback_url'] }}" alt="{{ $identity['name'] }}">
-                        @else
-                            {{ $identity['initials'] }}
-                        @endif
-                    </div>
-                    <span class="dm-presence dm-presence-{{ $ownPresence }}" title="Your presence: {{ ucfirst($ownPresence) }}"></span>
-                </div>
-            </div>
             <div class="dm-glass">
                 <div class="dm-name">{{ $identity['name'] }}</div>
                 <div class="dm-designation">{{ $identity['designation'] }} · Desh Maya</div>
@@ -119,7 +97,8 @@
 
         {{-- Important graphs: real counts only (Fahad, 28 Dec) --}}
         @php
-            $graphMax = max(1, $taskCounts['intake_open'] ?? 0, $taskCounts['moving'] ?? 0, $taskCounts['qa'] ?? 0, $taskCounts['blocked'] ?? 0, $taskCounts['overdue'] ?? 0);
+            $demoGraph = (($taskCounts['intake_open'] ?? 0) + ($taskCounts['moving'] ?? 0) + ($taskCounts['qa'] ?? 0)) === 0;
+            $graphMax = $demoGraph ? 7 : max(1, $taskCounts['intake_open'] ?? 0, $taskCounts['moving'] ?? 0, $taskCounts['qa'] ?? 0, $taskCounts['blocked'] ?? 0, $taskCounts['overdue'] ?? 0);
             $teamTotal = max(1, count($team));
             $onlinePct = (int) round($onlineCount * 100 / $teamTotal);
             $checkedPct = (int) round($checkedInCount * 100 / $teamTotal);
@@ -128,8 +107,8 @@
         <section class="dm-graphs" aria-label="Important graphs">
             <article class="dm-card dm-graph" data-tooltip="Live work flow — tap Assign Board to act">
                 <h3>Work flow graph</h3>
-                <p class="dm-note">Intake theke quality porjonto ekhon kothay kaj ache</p>
-                @foreach ([['Intake', $taskCounts['intake_open'] ?? 0, ''], ['Moving', $taskCounts['moving'] ?? 0, ''], ['Quality', $taskCounts['qa'] ?? 0, ''], ['Blocked', $taskCounts['blocked'] ?? 0, 'dm-bar-warn'], ['Overdue', $taskCounts['overdue'] ?? 0, 'dm-bar-alert']] as [$label, $value, $tone])
+                <p class="dm-note">Intake theke quality porjonto ekhon kothay kaj ache @if ($demoGraph) · <strong>Demo data — animation check</strong> @endif</p>
+                @foreach ($demoGraph ? [['Intake', 7, ''], ['Moving', 5, ''], ['Quality', 3, ''], ['Blocked', 2, 'dm-bar-warn'], ['Overdue', 1, 'dm-bar-alert']] : [['Intake', $taskCounts['intake_open'] ?? 0, ''], ['Moving', $taskCounts['moving'] ?? 0, ''], ['Quality', $taskCounts['qa'] ?? 0, ''], ['Blocked', $taskCounts['blocked'] ?? 0, 'dm-bar-warn'], ['Overdue', $taskCounts['overdue'] ?? 0, 'dm-bar-alert']] as [$label, $value, $tone])
                     <div class="dm-bar-row"><span>{{ $label }}</span><span class="dm-bar"><i class="{{ $tone }}" style="width: {{ (int) round($value * 100 / $graphMax) }}%"></i></span><strong>{{ $value }}</strong></div>
                 @endforeach
             </article>
@@ -365,4 +344,21 @@
             }
         })();
     </script>
+        <div class="dm-fab-wrap">
+            <div class="dm-fab-menu" id="dm-fab-menu">
+                <a href="{{ url('/operations/assign-board') }}">+ Create task</a>
+                <a href="{{ url('/operations/work-intake') }}">Work needed</a>
+                <a href="{{ url('/operations/inbox') }}">Inbox</a>
+                <a href="{{ url('/operations/attendance') }}">Check-in</a>
+            </div>
+            <button type="button" class="dm-fab" aria-label="Quick actions" onclick="document.getElementById('dm-fab-menu').classList.toggle('dm-open')">+</button>
+        </div>
+        <script>
+        (function(){var on=false,last={{ $onlineCount }};
+        function beep(){try{var c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.18);}catch(e){}}
+        var b=document.getElementById('dm-beep');
+        if(b){b.addEventListener('click',function(){on=!on;b.textContent=on?'🔔':'🔕';if(on)beep();});}
+        setInterval(function(){fetch(window.location.href).then(function(r){return r.text();}).then(function(t){var m=t.match(/(\d+) active now/);if(m&&on&&parseInt(m[1])>last){beep();}if(m)last=parseInt(m[1]);}).catch(function(){});},60000);
+        })();
+        </script>
 </x-filament-panels::page>

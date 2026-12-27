@@ -430,3 +430,18 @@ input:focus,select:focus,textarea:focus{border-color:#22b573!important;box-shado
 .dm-status-dot{background:var(--dm-lime)}
 ::selection{background:#ecfccb;color:#365314}
 ::-webkit-scrollbar-thumb{background:linear-gradient(var(--dm-lime),var(--dm-lemon))}
+
+/* ---- No topbar, notify bar, floating button ---- */
+.fi-topbar{display:none!important}
+.fi-main{padding-top:12px}
+.dm-menu-btn{width:44px;height:44px;border-radius:14px;border:1px solid var(--dm-border);background:#fff;font-size:20px;flex:none;cursor:pointer}
+.dm-logo-mini{font-size:11px;font-weight:900;color:#365314;background:#ecfccb;border:1px solid #d9f99d;border-radius:999px;padding:5px 9px;white-space:nowrap}
+.dm-notify{padding:7px 12px;font-size:12px;min-width:200px}
+.dm-beep{background:rgba(255,255,255,.12);border:none;border-radius:999px;width:34px;height:34px;cursor:pointer;flex:none}
+.dm-fab-wrap{position:fixed;right:18px;bottom:22px;z-index:80;display:grid;justify-items:end;gap:10px}
+.dm-fab{width:58px;height:58px;border-radius:50%;border:none;background:linear-gradient(135deg,#a3e635,#fde047);color:#1a2e05;font-size:30px;font-weight:900;box-shadow:0 16px 38px rgba(101,163,13,.45);cursor:pointer;transition:transform .18s ease}
+.dm-fab:active{transform:scale(.94) rotate(45deg)}
+.dm-fab-menu{display:none;gap:8px}
+.dm-fab-menu.dm-open{display:grid;animation:dmFadeUp .3s ease both}
+.dm-fab-menu a{background:#0b2e20;color:#ecfccb;text-decoration:none;font-weight:800;font-size:13px;border-radius:999px;padding:11px 16px;box-shadow:0 12px 28px rgba(6,61,36,.3);text-align:center}
+@media(max-width:640px){.dm-logo-mini{display:none}.dm-profile-meta small{max-width:150px}}
