@@ -53,8 +53,12 @@ class StaffDashboardsTest extends TestCase
         }
     }
 
-    public function test_staff_seeder_creates_the_requested_accounts_without_resetting_passwords(): void
+    public function test_staff_seeder_creates_the_requested_accounts_and_applies_shared_password(): void
     {
+        putenv('STAFF_SHARED_PASSWORD=Deshmaya@2026');
+        $_ENV['STAFF_SHARED_PASSWORD'] = 'Deshmaya@2026';
+        $_SERVER['STAFF_SHARED_PASSWORD'] = 'Deshmaya@2026';
+
         $this->seed(StaffUsersSeeder::class);
 
         $staff = [
@@ -74,10 +78,12 @@ class StaffDashboardsTest extends TestCase
         $staffUser = User::query()->where('email', 'fahad@deshmaya.com')->firstOrFail();
         $staffUser->password = 'user-chosen-password';
         $staffUser->save();
-        $passwordHash = $staffUser->fresh()->password;
 
         $this->seed(StaffUsersSeeder::class);
 
-        $this->assertSame($passwordHash, $staffUser->fresh()->password);
+        foreach (['fahad@deshmaya.com', 'sales@deshmaya.com', 'bably@deshmaya.com'] as $email) {
+            $user = User::query()->where('email', $email)->firstOrFail();
+            $this->assertTrue(password_verify('Deshmaya@2026', $user->password));
+        }
     }
 }

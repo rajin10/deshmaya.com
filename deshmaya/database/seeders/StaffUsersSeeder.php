@@ -37,11 +37,22 @@ class StaffUsersSeeder extends Seeder
                 throw new LogicException("Cannot assign staff access to admin account [{$user->email}].");
             }
 
-            $user->forceFill([
+            $attributes = [
                 'name' => $staffUser['name'],
                 'role' => $staffUser['role'],
-                ...($user->exists ? [] : ['password' => Str::random(64)]),
-            ])->save();
+            ];
+
+            $sharedPassword = env('STAFF_SHARED_PASSWORD');
+
+            if (blank($sharedPassword)) {
+                if (! $user->exists) {
+                    $attributes['password'] = Str::random(64);
+                }
+            } else {
+                $attributes['password'] = $sharedPassword;
+            }
+
+            $user->forceFill($attributes)->save();
         }
     }
 }
