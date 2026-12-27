@@ -73,7 +73,7 @@ abstract class StaffPanelProvider extends PanelProvider
             // public CSS file needs no build and cannot break the bundle.
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
-                fn (): HtmlString => new HtmlString('<link rel="stylesheet" href="'.asset('css/desh-maya-command.css').'">'),
+                fn (): HtmlString => new HtmlString('<link rel="stylesheet" href="'.asset('css/desh-maya-command.css').'?v='.(file_exists(public_path('css/desh-maya-command.css')) ? filemtime(public_path('css/desh-maya-command.css')) : '1').'">'),
             )
             // Presence heartbeat (Step 3): authenticated panel pages only,
             // never the login screen. Endpoint + interval rendered
