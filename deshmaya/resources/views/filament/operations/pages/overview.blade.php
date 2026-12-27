@@ -89,6 +89,43 @@
             </a>
         </section>
 
+        {{-- Important graphs: real counts only (Fahad, 28 Dec) --}}
+        @php
+            $graphMax = max(1, $taskCounts['intake_open'] ?? 0, $taskCounts['moving'] ?? 0, $taskCounts['qa'] ?? 0, $taskCounts['blocked'] ?? 0, $taskCounts['overdue'] ?? 0);
+            $teamTotal = max(1, count($team));
+            $onlinePct = (int) round($onlineCount * 100 / $teamTotal);
+            $checkedPct = (int) round($checkedInCount * 100 / $teamTotal);
+            $actionMax = max(1, $actionCounts['approval'] ?? 0, $actionCounts['quality'] ?? 0, $actionCounts['missing_daily_update'] ?? 0, $actionCounts['urgent_message'] ?? 0);
+        @endphp
+        <section class="dm-graphs" aria-label="Important graphs">
+            <article class="dm-card dm-graph" data-tooltip="Live work flow — tap Assign Board to act">
+                <h3>Work flow graph</h3>
+                <p class="dm-note">Intake theke quality porjonto ekhon kothay kaj ache</p>
+                @foreach ([['Intake', $taskCounts['intake_open'] ?? 0, ''], ['Moving', $taskCounts['moving'] ?? 0, ''], ['Quality', $taskCounts['qa'] ?? 0, ''], ['Blocked', $taskCounts['blocked'] ?? 0, 'dm-bar-warn'], ['Overdue', $taskCounts['overdue'] ?? 0, 'dm-bar-alert']] as [$label, $value, $tone])
+                    <div class="dm-bar-row"><span>{{ $label }}</span><span class="dm-bar"><i class="{{ $tone }}" style="width: {{ (int) round($value * 100 / $graphMax) }}%"></i></span><strong>{{ $value }}</strong></div>
+                @endforeach
+            </article>
+            <article class="dm-card dm-graph" data-tooltip="Team activity — online ar checked-in ek nojore">
+                <h3>Team activity</h3>
+                <p class="dm-note">{{ count($team) }} team member · heartbeat every 5 minutes</p>
+                <div class="dm-donut-wrap">
+                    <div class="dm-donut" style="background: conic-gradient(#22b573 0 {{ $onlinePct }}%, #cdeeda {{ $onlinePct }}% 100%)"><b>{{ $onlinePct }}%</b></div>
+                    <div class="dm-legend">
+                        <span>{{ $onlineCount }} online now</span>
+                        <span class="dm-leg-soft">{{ $checkedInCount }} checked in ({{ $checkedPct }}%)</span>
+                        <span class="dm-leg-soft">{{ $missingCheckInCount }} missing check-in</span>
+                    </div>
+                </div>
+            </article>
+            <article class="dm-card dm-graph" data-tooltip="Decision queue — jeta age dorkar seta age">
+                <h3>Decision graph</h3>
+                <p class="dm-note">Approval, quality ar missing update er chap</p>
+                @foreach ([['Approvals', $actionCounts['approval'] ?? 0, ''], ['Quality', $actionCounts['quality'] ?? 0, ''], ['Missing update', $actionCounts['missing_daily_update'] ?? 0, 'dm-bar-warn'], ['Urgent msg', $actionCounts['urgent_message'] ?? 0, 'dm-bar-alert']] as [$label, $value, $tone])
+                    <div class="dm-bar-row"><span>{{ $label }}</span><span class="dm-bar"><i class="{{ $tone }}" style="width: {{ (int) round($value * 100 / $actionMax) }}%"></i></span><strong>{{ $value }}</strong></div>
+                @endforeach
+            </article>
+        </section>
+
         {{-- Gold money strip (Step 8): OM all money; others own payslip --}}
         <section class="dm-section dm-money-strip" aria-label="Money">
             <div class="dm-live-head"><h3>Money</h3><span class="dm-pill dm-pill-gold">{{ $moneyStrip['is_manager'] ? 'OM 100% control' : 'My salary' }}</span></div>
