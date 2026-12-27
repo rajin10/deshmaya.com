@@ -31,7 +31,7 @@ class DashboardStep2Test extends TestCase
         $this->actingAs($om)
             ->get('/operations')
             ->assertOk()
-            ->assertSee('100% Control')
+            ->assertDontSee('100% Control')
             ->assertSee('Live team now');
     }
 
