@@ -381,3 +381,19 @@ input:focus,select:focus,textarea:focus{border-color:#22b573!important;box-shado
 .fi-sidebar .fi-sidebar-item-button:hover .fi-sidebar-item-icon{transform:scale(1.14) rotate(-4deg)}
 .fi-sidebar .fi-sidebar-item-button{min-height:46px}
 @media(prefers-reduced-motion:reduce){.dm-status-text span{animation:none}.dm-status-text span:first-child{opacity:1}}
+
+/* ---- Reference sidebar rows + rotating profile ring + colour slider ---- */
+.fi-sidebar .fi-sidebar-item-button{position:relative;min-height:52px;padding:10px 38px 10px 14px;border-radius:16px;gap:12px;font-size:15px}
+.fi-sidebar .fi-sidebar-item-button::after{content:"›";position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:20px;color:#8fd8ae;transition:transform .18s ease,color .18s ease}
+.fi-sidebar .fi-sidebar-item-button:hover{background:rgba(61,220,132,.16)!important}
+.fi-sidebar .fi-sidebar-item-button:hover::after{transform:translate(3px,-50%);color:#fff}
+.fi-sidebar .fi-sidebar-item.fi-active .fi-sidebar-item-button::after{color:#0a7a45}
+.fi-sidebar .fi-sidebar-item-icon{background:rgba(255,255,255,.10);border-radius:12px;padding:6px;width:34px;height:34px}
+.fi-sidebar .fi-sidebar-item.fi-active .fi-sidebar-item-icon{background:#dcf7e8}
+.dm-profile-bar{overflow:hidden;padding:14px 16px 18px}
+.dm-profile-bar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,#22b573,#3ddc84,#00c2a8,#ffc531,#ff7a59,#22b573);background-size:200% 100%;animation:dmSheen 5s linear infinite}
+.dm-profile-avatar{width:58px;height:58px}
+.dm-profile-avatar::before{content:"";position:absolute;inset:-7px;border-radius:50%;background:conic-gradient(from 0deg,#3ddc84,transparent 28%,#00c2a8,transparent 55%,#ffc531,transparent 82%,#3ddc84);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:dmRingSpin 7s linear infinite;pointer-events:none}
+@keyframes dmRingSpin{to{transform:rotate(360deg)}}
+.dm-hero .dm-orbit{border-color:rgba(61,220,132,.55)}
+@media(prefers-reduced-motion:reduce){.dm-profile-avatar::before,.dm-profile-bar::after{animation:none}}
