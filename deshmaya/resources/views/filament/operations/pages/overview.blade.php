@@ -1,5 +1,24 @@
 <x-filament-panels::page>
     <div class="dm-home dm-theatre">
+        {{-- Muse-style compact profile header --}}
+        <div class="dm-profile-bar" data-tooltip="Tomar profile — 100% control">
+            <span class="dm-profile-avatar">
+                @if ($identity['media_url'] && $identity['media_type'] !== 'video')
+                    <img src="{{ $identity['media_url'] }}" alt="{{ $identity['name'] }}">
+                @elseif ($identity['fallback_url'])
+                    <img src="{{ $identity['fallback_url'] }}" alt="{{ $identity['name'] }}">
+                @else
+                    {{ $identity['initials'] }}
+                @endif
+                <i class="dm-presence dm-presence-{{ $ownPresence }}"></i>
+            </span>
+            <span class="dm-profile-meta">
+                <strong>{{ $identity['name'] }}</strong>
+                <small>{{ $identity['designation'] }} · Desh Maya · {{ ucfirst($ownPresence) }}</small>
+            </span>
+            <span class="dm-pill dm-pill-gold">100% Control</span>
+        </div>
+
         {{-- Command Theatre hero: aurora glass, identity medallion,
              team presence orbit (Step 5 main-view elevation) --}}
         <header class="dm-identity dm-hero" id="dm-identity-header" style="--dm-ring: {{ $identity['ring_color'] }}; --dm-glass-opacity: {{ $identity['glass_opacity'] }}">
