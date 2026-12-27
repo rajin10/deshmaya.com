@@ -444,4 +444,4 @@ input:focus,select:focus,textarea:focus{border-color:#22b573!important;box-shado
 .dm-fab-menu{display:none;gap:8px}
 .dm-fab-menu.dm-open{display:grid;animation:dmFadeUp .3s ease both}
 .dm-fab-menu a{background:#0b2e20;color:#ecfccb;text-decoration:none;font-weight:800;font-size:13px;border-radius:999px;padding:11px 16px;box-shadow:0 12px 28px rgba(6,61,36,.3);text-align:center}
-@media(max-width:640px){.dm-logo-mini{display:none}.dm-profile-meta small{max-width:150px}}
+@media(max-width:640px){.dm-logo-mini{font-size:10px;padding:4px 7px}.dm-profile-meta small{max-width:150px}}
