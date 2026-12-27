@@ -537,3 +537,31 @@ a{-webkit-tap-highlight-color:transparent}
 .dm-quick form{margin:0}
 .fi-sidebar-item-button{transition:all .28s cubic-bezier(.22,1,.36,1)}
 .fi-main{animation:dmFadeUp .45s cubic-bezier(.22,1,.36,1) both}
+
+/* Fixed profile in global header */
+.dm-gh-profile{display:flex;align-items:center;gap:9px;text-decoration:none;min-width:0}
+.dm-gh-avatar{position:relative;width:46px;height:46px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#a3e635,#fde047);color:#1a2e05;font-weight:900}
+.dm-gh-avatar::before{content:"";position:absolute;inset:-3px;border-radius:50%;background:conic-gradient(#a3e635,#fde047,#22c55e,#a3e635);z-index:-1;animation:dmSpin 5s linear infinite}
+.dm-gh-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.dm-gh-avatar i{position:absolute;right:1px;bottom:1px;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid #fff}
+.dm-gh-meta{display:grid;line-height:1.15;min-width:0}
+.dm-gh-meta strong{font-size:13.5px;color:#17301b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.dm-gh-meta small{font-size:11px;color:#6b7f6e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.dm-gh-logo{flex:0 1 auto;margin-left:auto}
+.dm-gh-logo img{height:34px;max-width:120px}
+@media(max-width:480px){.dm-gh-meta small{display:none}.dm-gh-logo img{max-width:92px;height:30px}}
+
+/* Premium line icons */
+.dm-gh-btn svg,.dm-footer a svg{width:22px;height:22px}
+.dm-footer a{color:#cfe8d8}
+.dm-footer a svg{color:#bef264}
+.dm-gh-btn{color:#365314}
+
+/* Hero pulse: compact grid, no giant ovals */
+.dm-hero{padding:24px 18px}
+.dm-glass{padding:18px 14px}
+.dm-pulse{display:grid!important;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+.dm-pulse>div{display:grid!important;justify-items:center;gap:2px;padding:12px 4px;border-radius:16px;min-height:0}
+.dm-pulse strong{font-size:24px;line-height:1}
+.dm-pulse span{font-size:9.5px;letter-spacing:.06em;text-align:center}
+@media(max-width:640px){.dm-pulse{grid-template-columns:repeat(4,1fr)}.dm-pulse>div:nth-child(n+5){grid-column:span 1}}

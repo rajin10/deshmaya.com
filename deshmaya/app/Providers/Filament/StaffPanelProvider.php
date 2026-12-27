@@ -101,19 +101,25 @@ abstract class StaffPanelProvider extends PanelProvider
                     }
                     $logo = asset('images/deshmaya-footer-logo.jpeg');
                     $home = url('/operations');
+                    $user = auth()->user();
+                    $identity = app(\App\Services\SettingService::class)->group('identity');
+                    $photo = $identity['om_media_path'] ?? $identity['om_fallback_photo'] ?? $user->photo_path ?? null;
+                    $photoUrl = $photo ? (str_starts_with($photo, 'http') ? $photo : asset('storage/'.$photo)) : null;
+                    $avatar = $photoUrl ? '<img src="'.e($photoUrl).'" alt="">' : '<span>'.e($user->initials()).'</span>';
                     return new HtmlString(
                         '<header class="dm-global-header">'
-                        .'<button type="button" class="dm-gh-btn" aria-label="Back" onclick="history.length>1?history.back():location.href=\''.$home.'\'">←</button>'
-                        .'<button type="button" class="dm-gh-btn" aria-label="Menu" onclick="document.querySelector(\'.fi-topbar button\')?.click()">☰</button>'
+                        .'<button type="button" class="dm-gh-btn" aria-label="Back" onclick="history.length>1?history.back():location.href=\''.$home.'\'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>'
+                        .'<button type="button" class="dm-gh-btn" aria-label="Menu" onclick="document.querySelector(\'.fi-topbar button\')?.click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>'
+                        .'<a class="dm-gh-profile" href="'.$home.'"><span class="dm-gh-avatar">'.$avatar.'<i></i></span><span class="dm-gh-meta"><strong>'.e($user->name).'</strong><small>'.e($user->designation ?? $user->role?->label() ?? 'Desh Maya').' · Online</small></span></a>'
                         .'<a class="dm-gh-logo" href="'.$home.'"><img src="'.$logo.'" alt="Desh Maya"></a>'
-                        .'<a class="dm-gh-btn" aria-label="Notifications" href="'.url('/operations/action-centre').'">🔔</a>'
+                        .'<a class="dm-gh-btn" aria-label="Notifications" href="'.url('/operations/action-centre').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7M10 20a2 2 0 0 0 4 0"/></svg></a>'
                         .'</header>'
                         .'<nav class="dm-footer" aria-label="Quick navigation">'
-                        .'<a href="'.$home.'"><span>⌂</span>Home</a>'
-                        .'<a href="'.url('/operations/my-tasks').'"><span>✓</span>Tasks</a>'
-                        .'<a href="https://www.google.com" target="_blank" rel="noopener"><span>G</span>Google</a>'
-                        .'<a href="'.url('/operations/inbox').'"><span>✉</span>Inbox</a>'
-                        .'<a href="'.url('/operations/attendance').'"><span>◷</span>Check-in</a>'
+                        .'<a href="'.$home.'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>Home</a>'
+                        .'<a href="'.url('/operations/my-tasks').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg>Tasks</a>'
+                        .'<a href="https://www.google.com" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.3M21 4v5h-5"/></svg>Google</a>'
+                        .'<a href="'.url('/operations/inbox').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg>Inbox</a>'
+                        .'<a href="'.url('/operations/attendance').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 7v5l3 2"/></svg>Check-in</a>'
                         .'</nav>'
                         .'<div class="dm-fab-wrap"><div class="dm-fab-menu" id="dm-fab-menu">'
                         .'<a href="'.url('/operations/assign-board').'">+ Create task</a>'
