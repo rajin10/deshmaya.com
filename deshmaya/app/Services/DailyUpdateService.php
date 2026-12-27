@@ -163,20 +163,33 @@ class DailyUpdateService
         }
 
         $auto = $this->autoFill($user, $workDate);
-        $update = DailyUpdate::query()->updateOrCreate(
-            ['user_id' => $user->id, 'work_date' => $workDate],
-            [
-                'plan' => filled($data['plan'] ?? null) ? $data['plan'] : $auto['plan'],
-                'done' => filled($data['done'] ?? null) ? $data['done'] : $auto['done'],
-                'blockers' => $data['blockers'] ?? $auto['blockers'],
-                'tomorrow' => filled($data['tomorrow'] ?? null) ? $data['tomorrow'] : $auto['tomorrow'],
-                'status' => $status,
-                // Resubmission after correction waits for a fresh review.
-                'reviewed_by' => $status === 'submitted' ? null : $existing?->reviewed_by,
-                'review_note' => $status === 'submitted' ? null : $existing?->review_note,
-                'submitted_at' => $status === 'submitted' ? now() : $existing?->submitted_at,
-            ]
-        );
+        // Not updateOrCreate(['work_date' => $workDate]): the date cast
+        // stores 'Y-m-d 00:00:00' in sqlite, so an equality lookup on
+        // 'Y-m-d' misses the existing row and the insert then violates
+        // unique(user_id, work_date) on resubmission. $existing was
+        // already found with whereDate() above.
+        $attributes = [
+            'plan' => filled($data['plan'] ?? null) ? $data['plan'] : $auto['plan'],
+            'done' => filled($data['done'] ?? null) ? $data['done'] : $auto['done'],
+            'blockers' => $data['blockers'] ?? $auto['blockers'],
+            'tomorrow' => filled($data['tomorrow'] ?? null) ? $data['tomorrow'] : $auto['tomorrow'],
+            'status' => $status,
+            // Resubmission after correction waits for a fresh review.
+            'reviewed_by' => $status === 'submitted' ? null : $existing?->reviewed_by,
+            'review_note' => $status === 'submitted' ? null : $existing?->review_note,
+            'submitted_at' => $status === 'submitted' ? now() : $existing?->submitted_at,
+        ];
+
+        if ($existing) {
+            $existing->update($attributes);
+            $update = $existing;
+        } else {
+            $update = DailyUpdate::query()->create([
+                'user_id' => $user->id,
+                'work_date' => $workDate,
+                ...$attributes,
+            ]);
+        }
 
         Audit::log($status === 'submitted' ? 'daily_update.submitted' : 'daily_update.drafted',
             $update, after: ['work_date' => $workDate, 'status' => $status], actor: $user);

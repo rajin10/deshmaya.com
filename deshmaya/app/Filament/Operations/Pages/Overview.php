@@ -11,7 +11,7 @@ use App\Services\PresenceService;
 use App\Services\SettingService;
 use App\Services\TaskService;
 use Carbon\Carbon;
-use Filament\Pages\Page;
+use Filament\Pages\Dashboard;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Auth;
  * Other staff roles share this panel, so the page is visible to all
  * panel users; identity branding itself is OM-only (IdentityBranding).
  */
-class Overview extends Page
+class Overview extends Dashboard
 {
     protected static string|\UnitEnum|null $navigationGroup = 'Command';
 

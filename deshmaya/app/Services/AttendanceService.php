@@ -97,15 +97,27 @@ class AttendanceService
             $now = now();
             $late = $this->lateMinutes($now);
 
-            $session = AttendanceSession::query()->updateOrCreate(
-                ['user_id' => $user->id, 'work_date' => $this->workDate()],
-                [
-                    'check_in_at' => $now,
-                    'status' => $late > 0 ? AttendanceSession::LATE : AttendanceSession::PRESENT,
-                    'late_minutes' => $late,
-                    'note' => $note ?: ($existing?->note),
-                ]
-            );
+            // Same date-cast/sqlite trap as DailyUpdateService: an
+            // updateOrCreate equality lookup on work_date 'Y-m-d' misses
+            // a row stored as 'Y-m-d 00:00:00' (e.g. an approved-leave
+            // row) and the insert violates unique(user_id, work_date).
+            $attributes = [
+                'check_in_at' => $now,
+                'status' => $late > 0 ? AttendanceSession::LATE : AttendanceSession::PRESENT,
+                'late_minutes' => $late,
+                'note' => $note ?: ($existing?->note),
+            ];
+
+            if ($existing) {
+                $existing->update($attributes);
+                $session = $existing;
+            } else {
+                $session = AttendanceSession::query()->create([
+                    'user_id' => $user->id,
+                    'work_date' => $this->workDate(),
+                    ...$attributes,
+                ]);
+            }
 
             $this->touchPresence($user, PresenceService::ONLINE);
             Audit::log('attendance.checked_in', $session, after: $this->snapshot($session), actor: $user);
