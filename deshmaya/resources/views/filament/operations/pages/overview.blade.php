@@ -193,7 +193,7 @@
                                 @else
                                     <small>No current task</small>
                                 @endif
-                                <small>{{ $member['check_in_label'] }} · {{ $member['hours_today_label'] }} today@if ($member['on_break']) · On break @endif
+                                <small>{{ $member['check_in_label'] }} · {{ $member['hours_today_label'] }} today @if ($member['on_break']) · On break @endif
                                     @if ($member['late_minutes'] > 0)<span class="dm-pill dm-pill-late">Late {{ $member['late_minutes'] }}m</span>@endif
                                 </small>
                             </span>

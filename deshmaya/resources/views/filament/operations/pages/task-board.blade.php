@@ -24,7 +24,7 @@
                             <article class="dm-task-card {{ $task['overdue'] ? 'dm-overdue' : '' }}">
                                 <strong>{{ $task['title'] }}</strong>
                                 <small>{{ $task['assignee'] }} · {{ ucfirst($task['priority']) }} · {{ $task['assets'] }} asset(s)</small>
-                                @if ($task['due_label'])<small>Due {{ $task['due_label'] }}@if ($task['overdue']) · Overdue @endif</small>@endif
+                                @if ($task['due_label'])<small>Due {{ $task['due_label'] }} @if ($task['overdue']) · Overdue @endif</small>@endif
                                 @if ($task['blocked_reason'])<small>Blocked: {{ $task['blocked_reason'] }}</small>@endif
                                 <span class="dm-progress"><i style="width: {{ $task['progress'] }}%"></i></span>
                             </article>

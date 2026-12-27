@@ -20,7 +20,7 @@
                     <span class="dm-pill">{{ ucwords(str_replace('_', ' ', $item['type'])) }}</span>
                     <span class="dm-action-body">
                         <strong>{{ $item['title'] }}</strong>
-                        <small>{{ $item['meta'] }}@if ($item['age_label']) · {{ $item['age_label'] }} @endif</small>
+                        <small>{{ $item['meta'] }} @if ($item['age_label']) · {{ $item['age_label'] }} @endif</small>
                     </span>
                     <a class="dm-btn {{ $item['severity'] === 1 ? 'dm-btn-primary' : '' }}" href="{{ $item['link'] }}">{{ $item['action_label'] }} →</a>
                 </div>

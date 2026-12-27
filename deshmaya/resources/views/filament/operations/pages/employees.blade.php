@@ -8,7 +8,7 @@
 <thead><tr><th>Person</th><th>Role</th><th>Presence</th><th>Active</th><th>OM edit</th></tr></thead><tbody>
 @foreach ($rows as $row)<tr>
 <td><span class="dm-avatar dm-avatar-sm" style="background:{{ $row['color'] }}">{{ $row['initials'] }}</span>
-<strong>{{ $row['name'] }}</strong><small>{{ $row['designation'] }} · {{ $row['email'] }}@if($row['employee_code']) · {{ $row['employee_code'] }}@endif</small></td>
+<strong>{{ $row['name'] }}</strong><small>{{ $row['designation'] }} · {{ $row['email'] }} @if($row['employee_code']) · {{ $row['employee_code'] }} @endif</small></td>
 <td><span class="dm-pill">{{ $row['role_label'] }}</span></td>
 <td><span class="dm-dot dm-dot-{{ $row['presence'] }}"></span> {{ ucfirst($row['presence']) }}<small>{{ $row['last_seen'] }}</small></td>
 <td>{{ $row['is_active'] ? 'Active' : 'Inactive' }}</td>

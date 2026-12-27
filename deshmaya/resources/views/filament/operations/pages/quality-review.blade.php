@@ -40,9 +40,9 @@
                         @if (! empty($task['past_reviews']))
                             <p class="dm-note">Past reviews:
                                 @foreach ($task['past_reviews'] as $review)
-                                    {{ ucfirst($review['decision']) }}@if ($review['score']) ({{ $review['score'] }}/5)@endif
+                                    {{ ucfirst($review['decision']) }} @if ($review['score']) ({{ $review['score'] }}/5) @endif
                                     @if ($review['defect_reason']) — {{ $review['defect_reason'] }} @endif
-                                    · {{ $review['at'] }}@if (! $loop->last); @endif
+                                    · {{ $review['at'] }} @if (! $loop->last); @endif
                                 @endforeach
                             </p>
                         @endif

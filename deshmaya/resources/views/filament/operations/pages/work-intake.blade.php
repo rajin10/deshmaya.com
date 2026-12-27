@@ -38,7 +38,7 @@
                         <article class="dm-intake-item">
                             <strong>{{ $item['title'] }}</strong>
                             <span class="dm-pill dm-pill-{{ $item['priority'] }}">{{ ucfirst($item['priority']) }}</span>
-                            <small>{{ $item['age'] }}@if ($item['due_label']) · Due {{ $item['due_label'] }}@endif</small>
+                            <small>{{ $item['age'] }} @if ($item['due_label']) · Due {{ $item['due_label'] }} @endif</small>
                             @if ($item['description'])<p class="dm-note">{{ $item['description'] }}</p>@endif
                             @if ($isManager)
                                 <details class="dm-assign">

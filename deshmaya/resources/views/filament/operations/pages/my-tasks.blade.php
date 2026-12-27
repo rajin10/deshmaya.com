@@ -11,7 +11,7 @@
                         <h3>{{ $task['title'] }}</h3>
                         <span class="dm-pill dm-pill-{{ $task['status'] }}">{{ $task['status_label'] }}</span>
                     </div>
-                    <p class="dm-note">{{ ucfirst($task['priority']) }}@if ($task['due_label']) · Due {{ $task['due_label'] }}@endif
+                    <p class="dm-note">{{ ucfirst($task['priority']) }} @if ($task['due_label']) · Due {{ $task['due_label'] }} @endif
                         @if ($task['overdue']) · <span class="dm-pill dm-pill-late">Overdue</span>@endif</p>
                     @if ($task['brief'])<p>{{ $task['brief'] }}</p>@endif
                     <span class="dm-progress"><i style="width: {{ $task['progress'] }}%"></i></span>
