@@ -53,9 +53,13 @@ class StaffDashboardsTest extends TestCase
         }
     }
 
-    public function test_staff_seeder_creates_the_requested_accounts_and_applies_shared_password(): void
+    public function test_staff_seeder_applies_each_role_specific_password(): void
     {
-        config()->set('staff.shared_password', 'Deshmaya@2026');
+        config()->set('staff.passwords', [
+            'operation_manager' => 'Operation!Pass2026',
+            'sales_manager' => 'Sales!Pass2026',
+            'business_development' => 'Business!Pass2026',
+        ]);
 
         $this->seed(StaffUsersSeeder::class);
 
@@ -73,15 +77,17 @@ class StaffDashboardsTest extends TestCase
             $this->assertFalse($user->is_admin);
         }
 
-        $staffUser = User::query()->where('email', 'fahad@deshmaya.com')->firstOrFail();
-        $staffUser->password = 'user-chosen-password';
-        $staffUser->save();
-
         $this->seed(StaffUsersSeeder::class);
 
-        foreach (['fahad@deshmaya.com', 'sales@deshmaya.com', 'bably@deshmaya.com'] as $email) {
+        $passwords = [
+            'fahad@deshmaya.com' => 'Operation!Pass2026',
+            'sales@deshmaya.com' => 'Sales!Pass2026',
+            'bably@deshmaya.com' => 'Business!Pass2026',
+        ];
+
+        foreach ($passwords as $email => $password) {
             $user = User::query()->where('email', $email)->firstOrFail();
-            $this->assertTrue(password_verify('Deshmaya@2026', $user->password));
+            $this->assertTrue(password_verify($password, $user->password));
         }
     }
 }

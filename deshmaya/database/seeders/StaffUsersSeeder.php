@@ -42,14 +42,14 @@ class StaffUsersSeeder extends Seeder
                 'role' => $staffUser['role'],
             ];
 
-            $sharedPassword = config('staff.shared_password');
+            $password = config("staff.passwords.{$staffUser['role']->value}");
 
-            if (blank($sharedPassword)) {
+            if (blank($password)) {
                 if (! $user->exists) {
                     $attributes['password'] = Str::random(64);
                 }
             } else {
-                $attributes['password'] = $sharedPassword;
+                $attributes['password'] = $password;
             }
 
             $user->forceFill($attributes)->save();
