@@ -55,9 +55,7 @@ class StaffDashboardsTest extends TestCase
 
     public function test_staff_seeder_creates_the_requested_accounts_and_applies_shared_password(): void
     {
-        putenv('STAFF_SHARED_PASSWORD=Deshmaya@2026');
-        $_ENV['STAFF_SHARED_PASSWORD'] = 'Deshmaya@2026';
-        $_SERVER['STAFF_SHARED_PASSWORD'] = 'Deshmaya@2026';
+        config()->set('staff.shared_password', 'Deshmaya@2026');
 
         $this->seed(StaffUsersSeeder::class);
 
