@@ -11,7 +11,10 @@ use Illuminate\View\Component;
 class Picture extends Component
 {
     public ?array $meta;
+
     public bool $available;
+
+    private string $query;
 
     public function __construct(
         public string $src,
@@ -19,10 +22,13 @@ class Picture extends Component
         public string $sizes = '100vw',
         public bool $eager = false,
     ) {
-        $this->meta = self::manifest()[ltrim($src, '/')] ?? null;
+        $path = parse_url($src, PHP_URL_PATH);
+        $path = is_string($path) ? $path : $src;
+        $this->query = parse_url($src, PHP_URL_QUERY) ?: '';
+        $this->meta = self::manifest()[ltrim($path, '/')] ?? null;
         $this->available = $this->meta !== null
             || str_starts_with($src, 'http')
-            || is_file(public_path(ltrim($src, '/')));
+            || is_file(public_path(ltrim($path, '/')));
     }
 
     public static function manifest(): array
@@ -37,7 +43,7 @@ class Picture extends Component
     public function srcset(string $format): string
     {
         return collect($this->meta['widths'])
-            ->map(fn ($w) => "/images/{$this->meta['base']}-{$w}.{$format} {$w}w")
+            ->map(fn ($w) => $this->versionedUrl("/images/{$this->meta['base']}-{$w}.{$format}")." {$w}w")
             ->implode(', ');
     }
 
@@ -46,12 +52,17 @@ class Picture extends Component
         $widths = collect($this->meta['widths']);
         $w = $widths->first(fn ($w) => $w >= 1024) ?? $widths->last();
 
-        return "/images/{$this->meta['base']}-{$w}.webp";
+        return $this->versionedUrl("/images/{$this->meta['base']}-{$w}.webp");
     }
 
     public function plainSrc(): string
     {
         return (str_starts_with($this->src, 'http') || str_starts_with($this->src, '/')) ? $this->src : asset($this->src);
+    }
+
+    private function versionedUrl(string $url): string
+    {
+        return $this->query === '' ? $url : "{$url}?{$this->query}";
     }
 
     public function render()
