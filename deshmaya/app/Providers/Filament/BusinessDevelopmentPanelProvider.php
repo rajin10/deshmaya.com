@@ -2,6 +2,8 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Staff\Pages\RoleOverview;
+
 class BusinessDevelopmentPanelProvider extends StaffPanelProvider
 {
     protected function panelId(): string
@@ -17,5 +19,9 @@ class BusinessDevelopmentPanelProvider extends StaffPanelProvider
     protected function panelName(): string
     {
         return 'Business Development';
+    }
+    protected function panelPages(): array
+    {
+        return [RoleOverview::class];
     }
 }

@@ -527,3 +527,13 @@ a{-webkit-tap-highlight-color:transparent}
 .dark .dm-card,.dark .dm-graph-card,.dark .dm-decision,.dark .dm-team-card{background:#14240f;border-color:#2a441f;color:#ecfccb}
 .dark .dm-global-header{background:rgba(20,36,15,.94)}
 @media(max-width:640px){.dm-hero{padding:26px 16px}.dm-decision strong{font-size:30px}.fi-main{padding-inline:12px}}
+
+/* ===== V10: role dashboards, watching behaviour, smooth integration ===== */
+.dm-avatar-lg{width:72px;height:72px;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#a3e635,#fde047);color:#1a2e05;font-size:26px;font-weight:900;box-shadow:0 0 0 5px rgba(217,249,157,.35),0 16px 36px rgba(0,0,0,.25)}
+.dm-focus{color:#ecfccb;font-size:14px;margin-top:8px}
+.dm-row{display:flex;justify-content:space-between;gap:12px;padding:13px 4px;border-bottom:1px solid #eef7dc;font-size:14px}
+.dm-row small{color:var(--v2-muted);white-space:nowrap}
+.dm-btn-ghost{background:#fff!important;color:#365314!important;border:1px solid var(--v2-line)}
+.dm-quick form{margin:0}
+.fi-sidebar-item-button{transition:all .28s cubic-bezier(.22,1,.36,1)}
+.fi-main{animation:dmFadeUp .45s cubic-bezier(.22,1,.36,1) both}

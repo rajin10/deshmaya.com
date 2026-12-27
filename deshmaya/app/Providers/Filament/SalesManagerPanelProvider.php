@@ -2,6 +2,8 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Staff\Pages\RoleOverview;
+
 class SalesManagerPanelProvider extends StaffPanelProvider
 {
     protected function panelId(): string
@@ -17,5 +19,9 @@ class SalesManagerPanelProvider extends StaffPanelProvider
     protected function panelName(): string
     {
         return 'Sales Manager';
+    }
+    protected function panelPages(): array
+    {
+        return [RoleOverview::class];
     }
 }
