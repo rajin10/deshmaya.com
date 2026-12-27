@@ -92,6 +92,38 @@ abstract class StaffPanelProvider extends PanelProvider
                     );
                 },
             )
+
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                function (): HtmlString {
+                    if (! auth()->check()) {
+                        return new HtmlString('');
+                    }
+                    $logo = asset('images/deshmaya-footer-logo.jpeg');
+                    $home = url('/operations');
+                    return new HtmlString(
+                        '<header class="dm-global-header">'
+                        .'<button type="button" class="dm-gh-btn" aria-label="Back" onclick="history.length>1?history.back():location.href=\''.$home.'\'">←</button>'
+                        .'<button type="button" class="dm-gh-btn" aria-label="Menu" onclick="document.querySelector(\'.fi-topbar button\')?.click()">☰</button>'
+                        .'<a class="dm-gh-logo" href="'.$home.'"><img src="'.$logo.'" alt="Desh Maya"></a>'
+                        .'<a class="dm-gh-btn" aria-label="Notifications" href="'.url('/operations/action-centre').'">🔔</a>'
+                        .'</header>'
+                        .'<nav class="dm-footer" aria-label="Quick navigation">'
+                        .'<a href="'.$home.'"><span>⌂</span>Home</a>'
+                        .'<a href="'.url('/operations/my-tasks').'"><span>✓</span>Tasks</a>'
+                        .'<a href="https://www.google.com" target="_blank" rel="noopener"><span>G</span>Google</a>'
+                        .'<a href="'.url('/operations/inbox').'"><span>✉</span>Inbox</a>'
+                        .'<a href="'.url('/operations/attendance').'"><span>◷</span>Check-in</a>'
+                        .'</nav>'
+                        .'<div class="dm-fab-wrap"><div class="dm-fab-menu" id="dm-fab-menu">'
+                        .'<a href="'.url('/operations/assign-board').'">+ Create task</a>'
+                        .'<a href="'.url('/operations/work-intake').'">Work needed</a>'
+                        .'<a href="'.url('/operations/inbox').'">Inbox</a>'
+                        .'<a href="'.url('/operations/attendance').'">Check-in</a>'
+                        .'</div><button type="button" class="dm-fab" aria-label="Quick actions" onclick="document.getElementById(\'dm-fab-menu\').classList.toggle(\'dm-open\')">+</button></div>'
+                    );
+                },
+            )
             ->widgets([])
             ->middleware([
                 EncryptCookies::class,
