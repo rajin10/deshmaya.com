@@ -21,7 +21,7 @@
                     <section class="dm-column" aria-label="{{ $column['label'] }}">
                         <h4>{{ $column['label'] }} <span class="dm-pill">{{ count($column['tasks']) }}</span></h4>
                         @forelse ($column['tasks'] as $task)
-                            <article class="dm-task-card @if ($task['overdue']) dm-overdue @endif">
+                            <article class="dm-task-card {{ $task['overdue'] ? 'dm-overdue' : '' }}">
                                 <strong>{{ $task['title'] }}</strong>
                                 <small>{{ $task['assignee'] }} · {{ ucfirst($task['priority']) }} · {{ $task['assets'] }} asset(s)</small>
                                 @if ($task['due_label'])<small>Due {{ $task['due_label'] }}@if ($task['overdue']) · Overdue @endif</small>@endif

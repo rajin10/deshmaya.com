@@ -18,7 +18,7 @@
                 <div class="dm-medallion">
                     <div class="dm-medallion-inner">
                         @if ($identity['media_url'] && $identity['media_type'] === 'video')
-                            <video src="{{ $identity['media_url'] }}" @if ($identity['fallback_url']) poster="{{ $identity['fallback_url'] }}" @endif autoplay muted loop playsinline></video>
+                            <video src="{{ $identity['media_url'] }}" poster="{{ $identity['fallback_url'] }}" autoplay muted loop playsinline></video>
                         @elseif ($identity['media_url'])
                             <img src="{{ $identity['media_url'] }}" alt="{{ $identity['name'] }}">
                         @elseif ($identity['fallback_url'])
@@ -165,7 +165,7 @@
         {{-- Team constellation --}}
         <section class="dm-section" aria-label="Live team">
             <div class="dm-live-head">
-                <h3>Live team constellation</h3>
+                <h3>Live team now</h3>
                 <span class="dm-note">{{ $onlineCount }} online · heartbeat every 5 minutes</span>
             </div>
             @if (empty($team))
