@@ -41,6 +41,12 @@ abstract class StaffPanelProvider extends PanelProvider
      */
     protected function navigationGroups(): array
     {
+        // Locked sidebar groups belong to the Operation Manager panel;
+        // Sales/Business Development keep their plain dashboard sidebar.
+        if ($this->panelId() !== 'operation-manager') {
+            return [];
+        }
+
         return collect(config('dashboard.sidebar', []))
             ->map(fn (array $group): NavigationGroup => NavigationGroup::make($group['label'])->collapsible())
             ->values()

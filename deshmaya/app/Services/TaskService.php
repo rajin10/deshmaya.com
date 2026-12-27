@@ -68,7 +68,7 @@ class TaskService
                 'assigned_by' => $actor->id,
                 'intake_item_id' => $data['intake_item_id'] ?? null,
                 'status' => 'new',
-                'priority' => in_array($data['priority'] ?? 'normal', Task::PRIORITIES, true)
+                'priority' => in_array($data['priority'] ?? null, Task::PRIORITIES, true)
                     ? $data['priority'] : 'normal',
                 'planned_start_at' => $data['planned_start_at'] ?? null,
                 'due_at' => $data['due_at'] ?? null,
@@ -79,7 +79,7 @@ class TaskService
                     continue;
                 }
                 $task->assets()->create([
-                    'type' => in_array($asset['type'] ?? 'source_link', \App\Models\TaskAsset::TYPES, true)
+                    'type' => in_array($asset['type'] ?? null, \App\Models\TaskAsset::TYPES, true)
                         ? $asset['type'] : 'source_link',
                     'title' => $asset['title'],
                     'url' => $asset['url'] ?? null,

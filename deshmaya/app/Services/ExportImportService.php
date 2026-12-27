@@ -374,7 +374,7 @@ class ExportImportService
 
         return $this->rows('attendance_sessions', $headers, function () use ($from, $to, $own) {
             $q = AttendanceSession::query()->with('user:id,name,email')
-                ->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])
+                ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())
                 ->orderBy('work_date');
             if ($own) {
                 $q->where('user_id', $own);
@@ -417,7 +417,7 @@ class ExportImportService
 
         return $this->rows('daily_updates', $headers, function () use ($from, $to, $own) {
             $q = DailyUpdate::query()->with('user:id,name,email')
-                ->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])
+                ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())
                 ->orderBy('work_date');
             if ($own) {
                 $q->where('user_id', $own);

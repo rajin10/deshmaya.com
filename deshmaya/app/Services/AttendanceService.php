@@ -209,7 +209,15 @@ class AttendanceService
 
             foreach (['check_in_at', 'check_out_at', 'status', 'note'] as $field) {
                 if (array_key_exists($field, $changes)) {
-                    $session->{$field} = $changes[$field];
+                    $value = $changes[$field];
+                    // Datetime casts store wall-clock in app timezone; a
+                    // Dhaka Carbon must be converted, not copied as-is,
+                    // or 09:05 Dhaka would be read back as 15:05 Dhaka.
+                    if ($value instanceof \DateTimeInterface) {
+                        $value = Carbon::instance(\DateTime::createFromInterface($value))
+                            ->setTimezone(config('app.timezone', 'UTC'));
+                    }
+                    $session->{$field} = $value;
                 }
             }
 
@@ -259,7 +267,8 @@ class AttendanceService
         try {
             $sessions = AttendanceSession::query()
                 ->where('user_id', $user->id)
-                ->whereBetween('work_date', [$from, $to])
+                ->whereDate('work_date', '>=', $from)
+                ->whereDate('work_date', '<=', $to)
                 ->get();
 
             foreach ($sessions as $session) {

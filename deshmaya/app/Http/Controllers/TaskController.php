@@ -179,7 +179,7 @@ class TaskController extends Controller
 
         $item = WorkIntakeItem::create([
             'title' => $validated['title'],
-            'source' => in_array($validated['source'] ?? 'manual', WorkIntakeItem::SOURCES, true)
+            'source' => in_array($validated['source'] ?? null, WorkIntakeItem::SOURCES, true)
                 ? $validated['source'] : 'manual',
             'description' => $validated['description'] ?? null,
             'priority' => $validated['priority'] ?? 'normal',
@@ -211,7 +211,7 @@ class TaskController extends Controller
 
     protected function fail(Request $request, string $message, int $code): JsonResponse|RedirectResponse
     {
-        if ($request->expectsJson()) {
+        if ($request->expectsJson() || $code !== 422) {
             return response()->json(['ok' => false, 'message' => $message], $code);
         }
 

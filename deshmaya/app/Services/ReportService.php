@@ -89,7 +89,7 @@ class ReportService
 
         return $this->guard('attendance_sessions', $empty, function () use ($from, $to, $userId) {
             $q = AttendanceSession::query()
-                ->whereBetween('work_date', [$from->toDateString(), $to->toDateString()]);
+                ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString());
             if ($userId) {
                 $q->where('user_id', $userId);
             }
@@ -172,7 +172,7 @@ class ReportService
 
         return $this->guard('daily_updates', $empty, function () use ($from, $to, $userId) {
             $q = DailyUpdate::query()
-                ->whereBetween('work_date', [$from->toDateString(), $to->toDateString()]);
+                ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString());
             if ($userId) {
                 $q->where('user_id', $userId);
             }

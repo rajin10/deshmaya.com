@@ -158,7 +158,7 @@ class ApprovalController extends Controller
 
     protected function fail(Request $request, string $message, int $code): JsonResponse|RedirectResponse
     {
-        if ($request->expectsJson()) {
+        if ($request->expectsJson() || $code !== 422) {
             return response()->json(['ok' => false, 'message' => $message], $code);
         }
 

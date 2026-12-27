@@ -255,7 +255,7 @@ class ReportExportController extends Controller
 
     protected function fail(Request $request, string $message, int $status = 422): JsonResponse|RedirectResponse
     {
-        if ($request->expectsJson()) {
+        if ($request->expectsJson() || $status !== 422) {
             return response()->json(['ok' => false, 'message' => $message], $status);
         }
 

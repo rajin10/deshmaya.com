@@ -175,7 +175,7 @@ class ApprovalService
         return DB::transaction(function () use ($user, $data, $from, $to) {
             $leave = LeaveRequest::create([
                 'user_id' => $user->id,
-                'type' => in_array($data['type'] ?? 'casual', LeaveRequest::TYPES, true)
+                'type' => in_array($data['type'] ?? null, LeaveRequest::TYPES, true)
                     ? $data['type'] : 'casual',
                 'from_date' => $from,
                 'to_date' => $to,

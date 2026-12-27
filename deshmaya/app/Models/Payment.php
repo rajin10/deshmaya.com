@@ -10,6 +10,6 @@ class Payment extends Model {
     public const METHODS = ['cash','bank','bkash','nagad','other'];
     public const STATUSES = ['pending','approved','released','held','refunded','cancelled'];
     protected $fillable = ['type','direction','party_name','amount','currency','method','reference','status','due_at','paid_at','created_by','approved_by','released_by','note'];
-    protected function casts(): array { return ['due_at'=>'datetime','paid_at'=>'datetime']; }
+    protected function casts(): array { return ['amount'=>'decimal:2','due_at'=>'datetime','paid_at'=>'datetime']; }
     public function creator(): BelongsTo { return $this->belongsTo(User::class,'created_by'); }
 }

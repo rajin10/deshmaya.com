@@ -94,10 +94,10 @@ class PayrollService
                 $uid = $s->user_id;
                 $absent = $late = $otMinutes = 0;
                 try {
-                    $absent = AttendanceSession::where('user_id', $uid)->whereBetween('work_date', [$start->toDateString(), $end->toDateString()])->where('status', 'absent')->count();
-                    $late = AttendanceSession::where('user_id', $uid)->whereBetween('work_date', [$start->toDateString(), $end->toDateString()])->where('status', 'late')->count();
+                    $absent = AttendanceSession::where('user_id', $uid)->whereDate('work_date', '>=', $start->toDateString())->whereDate('work_date', '<=', $end->toDateString())->where('status', 'absent')->count();
+                    $late = AttendanceSession::where('user_id', $uid)->whereDate('work_date', '>=', $start->toDateString())->whereDate('work_date', '<=', $end->toDateString())->where('status', 'late')->count();
                     $otMinutes = (int) OvertimeRequest::where('user_id', $uid)->where('status', 'approved')
-                        ->whereBetween('work_date', [$start->toDateString(), $end->toDateString()])->sum('minutes');
+                        ->whereDate('work_date', '>=', $start->toDateString())->whereDate('work_date', '<=', $end->toDateString())->sum('minutes');
                 } catch (\Throwable $e) { /* attendance tables pending */ }
                 $unpaidLeaveDays = 0;
                 try {

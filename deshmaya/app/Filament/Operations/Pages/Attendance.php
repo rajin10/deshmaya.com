@@ -145,7 +145,7 @@ class Attendance extends Page
         try {
             return AttendanceSession::query()
                 ->where('user_id', $user->id)
-                ->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])
+                ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())
                 ->orderByDesc('work_date')
                 ->get()
                 ->map(fn (AttendanceSession $session): array => [
