@@ -7,7 +7,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $sharedPassword = env('STAFF_SHARED_PASSWORD');
+        $sharedPassword = config('staff.shared_password');
 
         if (blank($sharedPassword)) {
             return;

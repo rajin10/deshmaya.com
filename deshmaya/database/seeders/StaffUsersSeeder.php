@@ -42,7 +42,7 @@ class StaffUsersSeeder extends Seeder
                 'role' => $staffUser['role'],
             ];
 
-            $sharedPassword = env('STAFF_SHARED_PASSWORD');
+            $sharedPassword = config('staff.shared_password');
 
             if (blank($sharedPassword)) {
                 if (! $user->exists) {
