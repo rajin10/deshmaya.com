@@ -565,3 +565,16 @@ a{-webkit-tap-highlight-color:transparent}
 .dm-pulse strong{font-size:24px;line-height:1}
 .dm-pulse span{font-size:9.5px;letter-spacing:.06em;text-align:center}
 @media(max-width:640px){.dm-pulse{grid-template-columns:repeat(4,1fr)}.dm-pulse>div:nth-child(n+5){grid-column:span 1}}
+
+/* White footer, beautiful fixed profile header, informative hero */
+.dm-footer{background:rgba(255,255,255,.96)!important;border:1px solid #e6f2cf;box-shadow:0 18px 44px rgba(101,163,13,.16)}
+.dm-footer a{color:#5b6b5e}.dm-footer a svg{color:#65a30d}
+.dm-footer a:hover,.dm-footer a:active{background:#f7fee7;color:#365314}
+.dm-global-header{background:rgba(255,255,255,.96);border:1px solid #e6f2cf;padding:10px 12px;border-radius:24px;box-shadow:0 18px 44px rgba(101,163,13,.14)}
+.dm-gh-profile{flex:1}
+.dm-gh-avatar{width:54px;height:54px}
+.dm-gh-avatar::before{inset:-4px;animation:dmSpin 4s linear infinite}
+.dm-gh-meta strong{font-size:15px;max-width:190px}
+.dm-gh-meta small{max-width:190px}
+.dm-hero-info{color:#ecfccb;font-size:13.5px;margin-top:12px;background:rgba(255,255,255,.08);border:1px solid rgba(217,249,157,.25);border-radius:999px;padding:8px 14px;display:inline-block}
+.fi-main{padding-top:96px}
