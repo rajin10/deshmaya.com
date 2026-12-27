@@ -5,32 +5,18 @@
             <a class="dm-btn dm-btn-primary" href="{{ url('/operations/assign-board') }}" data-tooltip="Notun kaj baniye team ke daw">+ Create &amp; assign task</a>
             <a class="dm-btn" href="{{ url('/operations/work-intake') }}" data-tooltip="Jekhane kaj dorkar, age dekho">See work needed</a>
         </section>
-
-        {{-- Command Theatre hero: aurora glass, identity medallion,
-             team presence orbit (Step 5 main-view elevation) --}}
-        <header class="dm-identity dm-hero" id="dm-identity-header" style="--dm-ring: {{ $identity['ring_color'] }}; --dm-glass-opacity: {{ $identity['glass_opacity'] }}">
-            @if ($identity['media_url'] && $identity['media_type'] === 'video')
-                <video class="dm-hero-bg" src="{{ $identity['media_url'] }}" poster="{{ $identity['fallback_url'] }}" autoplay muted loop playsinline aria-hidden="true"></video>
-                <span class="dm-hero-shade" aria-hidden="true"></span>
-            @endif
-            <div class="dm-glass">
-                <div class="dm-name">{{ $identity['name'] }}</div>
-                <div class="dm-designation">{{ $identity['designation'] }} · Desh Maya</div>
-                <div class="dm-badges">
-                    <span class="dm-badge dm-badge-soft">Team {{ count($team) }} · {{ $onlineCount }} online</span>
-                    <p class="dm-hero-info">{{ $taskCounts['intake_open'] ?? 0 }} ta kaj waiting · {{ $actionTotal }} ta decision lagbe · ekhon prothome intake assign koro</p>
-                </div>
-            </div>
+        <section class="dm-live-strip" aria-label="Live now">
+            <div class="dm-live-head"><strong>Live now</strong><span>{{ $taskCounts['intake_open'] ?? 0 }} waiting · {{ $actionTotal }} decision · {{ $onlineCount }} online</span></div>
             <div class="dm-pulse" role="list" aria-label="Live pulse">
-                <span role="listitem"><strong>{{ $onlineCount }}</strong> online now</span>
+                <span role="listitem"><strong>{{ $onlineCount }}</strong> online</span>
                 <span role="listitem"><strong>{{ $checkedInCount }}</strong> checked in</span>
-                <span role="listitem"><strong>{{ $taskCounts['moving'] ?? 0 }}</strong> tasks moving</span>
-                <span role="listitem" class="{{ ($taskCounts['overdue'] ?? 0) > 0 ? 'dm-pulse-alert' : '' }}"><strong>{{ $taskCounts['overdue'] ?? 0 }}</strong> overdue</span>
-                <span role="listitem"><strong>{{ $taskCounts['intake_open'] ?? 0 }}</strong> in intake</span>
-                <span role="listitem" class="{{ ($actionCounts['approval'] ?? 0) > 0 ? 'dm-pulse-alert' : '' }}"><strong>{{ $actionCounts['approval'] ?? 0 }}</strong> approvals</span>
-                <span role="listitem" class="{{ $urgentMessages > 0 ? 'dm-pulse-alert' : '' }}"><strong>{{ $urgentMessages }}</strong> urgent unread</span>
+                <span role="listitem"><strong>{{ $taskCounts['moving'] ?? 0 }}</strong> moving</span>
+                <span role="listitem"><strong>{{ $taskCounts['overdue'] ?? 0 }}</strong> overdue</span>
+                <span role="listitem"><strong>{{ $taskCounts['intake_open'] ?? 0 }}</strong> intake</span>
+                <span role="listitem"><strong>{{ $actionCounts['approval'] ?? 0 }}</strong> approvals</span>
+                <span role="listitem"><strong>{{ $urgentMessages }}</strong> urgent</span>
             </div>
-        </header>
+        </section>
 
         {{-- Decision cards: real Action Centre counts (Step 7) --}}
         <section class="dm-grid" aria-label="Decisions waiting">

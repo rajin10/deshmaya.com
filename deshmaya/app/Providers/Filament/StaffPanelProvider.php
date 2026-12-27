@@ -108,7 +108,6 @@ abstract class StaffPanelProvider extends PanelProvider
                     $avatar = $photoUrl ? '<img src="'.e($photoUrl).'" alt="">' : '<span>'.e($user->initials()).'</span>';
                     return new HtmlString(
                         '<header class="dm-global-header">'
-                        .'<button type="button" class="dm-gh-btn" aria-label="Back" onclick="history.length>1?history.back():location.href=\''.$home.'\'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>'
                         .'<a class="dm-gh-profile" href="'.$home.'"><span class="dm-gh-avatar">'.$avatar.'<i></i></span><span class="dm-gh-meta"><strong>'.e($user->name).'</strong><small>'.e($user->designation ?? $user->role?->label() ?? 'Desh Maya').' · Online</small></span></a>'
                         .'<a class="dm-gh-btn" aria-label="Notifications" href="'.url('/operations/action-centre').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7M10 20a2 2 0 0 0 4 0"/></svg></a>'
                         .'</header>'
