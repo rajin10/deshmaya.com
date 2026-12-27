@@ -368,3 +368,16 @@ input:focus,select:focus,textarea:focus{border-color:#22b573!important;box-shado
  .dm-orbit-wrap{width:138px;height:138px}
  .dm-pulse span{font-size:11px;padding:6px 10px}
 }
+
+/* ---- Easy system: status card, quick task, premium icons ---- */
+.dm-quick{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.dm-status-card{display:flex;align-items:center;gap:10px;background:#0b2e20;color:#d9f7e6;border-radius:999px;padding:10px 16px;font-size:13px;font-weight:700;box-shadow:0 12px 30px rgba(6,61,36,.25);flex:1;min-width:230px}
+.dm-status-dot{width:10px;height:10px;border-radius:50%;background:#3ddc84;animation:dmPulseDot 1.6s ease-out infinite;flex:none}
+.dm-status-text{position:relative;height:18px;overflow:hidden;flex:1}
+.dm-status-text span{position:absolute;inset:0;opacity:0;animation:dmStatusCycle 12s ease-in-out infinite}
+.dm-status-text span:nth-child(2){animation-delay:3s}.dm-status-text span:nth-child(3){animation-delay:6s}.dm-status-text span:nth-child(4){animation-delay:9s}
+@keyframes dmStatusCycle{0%{opacity:0;transform:translateY(8px)}4%,21%{opacity:1;transform:none}25%,100%{opacity:0;transform:translateY(-8px)}}
+.fi-sidebar .fi-sidebar-item-icon{width:22px;height:22px;transition:transform .18s ease}
+.fi-sidebar .fi-sidebar-item-button:hover .fi-sidebar-item-icon{transform:scale(1.14) rotate(-4deg)}
+.fi-sidebar .fi-sidebar-item-button{min-height:46px}
+@media(prefers-reduced-motion:reduce){.dm-status-text span{animation:none}.dm-status-text span:first-child{opacity:1}}

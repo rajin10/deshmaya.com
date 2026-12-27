@@ -1,6 +1,9 @@
 <?php
 
 namespace App\Filament\Operations\Pages;
+
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
 use App\Models\ContactMessage;
 use App\Models\Product;
 use App\Models\QuoteRequest;
@@ -12,6 +15,8 @@ use Illuminate\Support\Facades\Auth;
 /** Business overview (Step 9): quotes/contact/products/website at a glance. */
 class BusinessOverview extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBriefcase;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Business';
     protected static ?string $navigationLabel = 'Business Overview';
     protected static ?string $title = 'Business Overview';

@@ -1,6 +1,9 @@
 <?php
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Models\User;
 use App\Services\PayrollService;
 use Filament\Pages\Page;
@@ -9,6 +12,8 @@ use Illuminate\Support\Facades\Auth;
 /** Advances (Step 8) Money group. OM all; others own only. */
 class Advances extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowTrendingUp;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Money';
     protected static ?string $navigationLabel = 'Advances';
     protected static ?string $title = 'Advances';

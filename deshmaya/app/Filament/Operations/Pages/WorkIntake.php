@@ -2,6 +2,9 @@
 
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Models\User;
 use App\Models\WorkIntakeItem;
 use App\Services\TaskService;
@@ -15,6 +18,8 @@ use Illuminate\Support\Facades\Auth;
  */
 class WorkIntake extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedInboxArrowDown;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Command';
 
     protected static ?string $navigationLabel = 'Work Intake';

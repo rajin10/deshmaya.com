@@ -1,6 +1,9 @@
 <?php
 
 namespace App\Filament\Operations\Pages;
+
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
 use App\Enums\StaffRole;
 use App\Models\User;
 
@@ -10,6 +13,8 @@ use Illuminate\Support\Facades\Auth;
 /** Roles & Control (Step 9): role catalogue cards with member counts. */
 class RolesControl extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
+
     protected static string|\UnitEnum|null $navigationGroup = 'People';
     protected static ?string $navigationLabel = 'Roles & Control';
     protected static ?string $title = 'Roles & Control';

@@ -1,6 +1,9 @@
 <?php
 
 namespace App\Filament\Operations\Pages;
+
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
 use App\Enums\StaffRole;
 use App\Models\TaskAsset;
 use App\Models\TaskTemplate;
@@ -11,6 +14,8 @@ use Illuminate\Support\Facades\Auth;
 /** SOP & Asset Library (Step 9): templates + task assets. */
 class SopAssets extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFolderOpen;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Work';
     protected static ?string $navigationLabel = 'SOP & Asset Library';
     protected static ?string $title = 'SOP & Asset Library';

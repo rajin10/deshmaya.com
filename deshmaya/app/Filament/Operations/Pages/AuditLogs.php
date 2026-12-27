@@ -1,6 +1,9 @@
 <?php
 
 namespace App\Filament\Operations\Pages;
+
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
 use App\Models\AuditLog;
 use App\Models\User;
 
@@ -10,6 +13,8 @@ use Illuminate\Support\Facades\Auth;
 /** Audit Log (Step 9, OM): append-only history, filterable. */
 class AuditLogs extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedListBullet;
+
     protected static string|\UnitEnum|null $navigationGroup = 'System';
     protected static ?string $navigationLabel = 'Audit Log';
     protected static ?string $title = 'Audit Log';

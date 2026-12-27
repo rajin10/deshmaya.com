@@ -1,6 +1,9 @@
 <?php
 
 namespace App\Filament\Operations\Pages;
+
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
 use App\Models\AttendanceSession;
 use App\Services\ReportService;
 
@@ -10,6 +13,8 @@ use Illuminate\Support\Facades\Auth;
 /** Reports (Step 9): period summary + person scorecard. */
 class Reports extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBar;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Reports';
     protected static ?string $navigationLabel = 'Reports';
     protected static ?string $title = 'Reports';

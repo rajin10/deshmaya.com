@@ -2,6 +2,9 @@
 
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Models\Task;
 use App\Services\ConversationService;
 use App\Services\TaskService;
@@ -15,6 +18,8 @@ use Illuminate\Support\Facades\Auth;
  */
 class MyTasks extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Work';
 
     protected static ?string $navigationLabel = 'My Tasks';

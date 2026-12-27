@@ -2,6 +2,9 @@
 
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Services\ActionCentreService;
@@ -29,6 +32,8 @@ use Illuminate\Support\Facades\Auth;
  */
 class Overview extends Dashboard
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHome;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Command';
 
     protected static ?string $navigationLabel = 'Overview';

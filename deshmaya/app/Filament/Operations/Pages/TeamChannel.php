@@ -2,6 +2,9 @@
 
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Services\ConversationService;
 use App\Services\PresenceService;
 use Illuminate\Support\Facades\Auth;
@@ -9,6 +12,8 @@ use Illuminate\Support\Facades\Auth;
 /** Team Channel shortcut (Step 6): opens the shared team thread. */
 class TeamChannel extends Inbox
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;
+
     protected static ?string $navigationLabel = 'Team Channel';
 
     protected static ?string $title = 'Team Channel';

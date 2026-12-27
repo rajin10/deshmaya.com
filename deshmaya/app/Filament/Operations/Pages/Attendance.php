@@ -2,6 +2,9 @@
 
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Services\AttendanceService;
@@ -17,6 +20,8 @@ use Illuminate\Support\Facades\Auth;
  */
 class Attendance extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClock;
+
     protected static string|\UnitEnum|null $navigationGroup = 'People';
 
     protected static ?string $navigationLabel = 'Attendance';

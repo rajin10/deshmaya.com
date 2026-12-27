@@ -1,7 +1,7 @@
 <x-filament-panels::page>
     <div class="dm-home dm-theatre">
         {{-- Muse-style compact profile header --}}
-        <div class="dm-profile-bar" data-tooltip="Tomar profile — 100% control">
+        <div class="dm-profile-bar" data-tooltip="Tomar profile">
             <span class="dm-profile-avatar">
                 @if ($identity['media_url'] && $identity['media_type'] !== 'video')
                     <img src="{{ $identity['media_url'] }}" alt="{{ $identity['name'] }}">
@@ -16,8 +16,17 @@
                 <strong>{{ $identity['name'] }}</strong>
                 <small>{{ $identity['designation'] }} · Desh Maya · {{ ucfirst($ownPresence) }}</small>
             </span>
-            <span class="dm-pill dm-pill-gold">100% Control</span>
+            <span class="dm-pill dm-pill-present">{{ $onlineCount }} online</span>
         </div>
+
+        <section class="dm-quick" aria-label="Quick task">
+            <div class="dm-status-card">
+                <span class="dm-status-dot"></span>
+                <span class="dm-status-text"><span>Infinity is working…</span><span>Researching now…</span><span>Inspecting work…</span><span>Creating task…</span></span>
+            </div>
+            <a class="dm-btn dm-btn-primary" href="{{ url('/operations/assign-board') }}" data-tooltip="Notun kaj baniye team ke daw">+ Create &amp; assign task</a>
+            <a class="dm-btn" href="{{ url('/operations/work-intake') }}" data-tooltip="Jekhane kaj dorkar, age dekho">See work needed</a>
+        </section>
 
         {{-- Command Theatre hero: aurora glass, identity medallion,
              team presence orbit (Step 5 main-view elevation) --}}
@@ -53,7 +62,6 @@
                 <div class="dm-name">{{ $identity['name'] }}</div>
                 <div class="dm-designation">{{ $identity['designation'] }} · Desh Maya</div>
                 <div class="dm-badges">
-                    <span class="dm-badge dm-badge-gold">100% Control</span>
                     <span class="dm-badge dm-badge-soft">Team {{ count($team) }} · {{ $onlineCount }} online</span>
                 </div>
             </div>

@@ -2,6 +2,9 @@
 
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Models\ApprovalRequest;
 use App\Models\LeaveRequest;
 use App\Models\OvertimeRequest;
@@ -16,6 +19,8 @@ use Illuminate\Support\Facades\Auth;
  */
 class Approvals extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCheckBadge;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Command';
 
     protected static ?string $navigationLabel = 'Approvals';

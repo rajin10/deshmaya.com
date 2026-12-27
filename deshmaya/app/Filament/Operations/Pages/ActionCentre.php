@@ -2,6 +2,9 @@
 
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Services\ActionCentreService;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -14,6 +17,8 @@ use Illuminate\Support\Facades\Auth;
  */
 class ActionCentre extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBolt;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Command';
 
     protected static ?string $navigationLabel = 'Action Centre';

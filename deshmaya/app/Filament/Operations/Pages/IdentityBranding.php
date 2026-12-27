@@ -2,6 +2,9 @@
 
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Filament\Pages\SettingsPage;
 use App\Services\SettingService;
 use App\Support\Audit;
@@ -24,6 +27,8 @@ use Illuminate\Support\HtmlString;
  */
 class IdentityBranding extends SettingsPage
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedIdentification;
+
     protected static string $settingsGroup = 'identity';
 
     protected static string|\UnitEnum|null $navigationGroup = 'System';

@@ -1,6 +1,9 @@
 <?php
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Models\User;
 use App\Services\PayrollService;
 use Filament\Pages\Page;
@@ -12,6 +15,8 @@ use Illuminate\Support\Facades\Auth;
  */
 class SalaryPayroll extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedWallet;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Money';
     protected static ?string $navigationLabel = 'Salary & Payroll';
     protected static ?string $title = 'Salary & Payroll';

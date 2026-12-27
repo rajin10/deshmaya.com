@@ -2,6 +2,9 @@
 
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Models\DailyUpdate;
 use App\Services\DailyUpdateService;
 use Filament\Pages\Page;
@@ -14,6 +17,8 @@ use Illuminate\Support\Facades\Auth;
  */
 class DailyUpdates extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Work';
 
     protected static ?string $navigationLabel = 'Daily Updates';

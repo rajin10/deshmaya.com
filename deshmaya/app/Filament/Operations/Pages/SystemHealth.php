@@ -1,6 +1,9 @@
 <?php
 
 namespace App\Filament\Operations\Pages;
+
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Schema;
 
 use Filament\Pages\Page;
@@ -9,6 +12,8 @@ use Illuminate\Support\Facades\Auth;
 /** System Health (Step 9, OM): safe checks, no secrets shown. */
 class SystemHealth extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHeart;
+
     protected static string|\UnitEnum|null $navigationGroup = 'System';
     protected static ?string $navigationLabel = 'System Health';
     protected static ?string $title = 'System Health';

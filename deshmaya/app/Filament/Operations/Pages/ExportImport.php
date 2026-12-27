@@ -1,6 +1,9 @@
 <?php
 
 namespace App\Filament\Operations\Pages;
+
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
 use App\Services\ExportImportService;
 
 use Filament\Pages\Page;
@@ -9,6 +12,8 @@ use Illuminate\Support\Facades\Auth;
 /** Export / Import (Step 9): CSV now; XLSX/PDF later, no fake buttons. */
 class ExportImport extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowsUpDown;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Reports';
     protected static ?string $navigationLabel = 'Export / Import';
     protected static ?string $title = 'Export / Import';

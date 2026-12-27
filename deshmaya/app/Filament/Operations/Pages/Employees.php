@@ -1,6 +1,9 @@
 <?php
 
 namespace App\Filament\Operations\Pages;
+
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
 use App\Enums\StaffRole;
 use App\Models\User;
 use App\Services\PresenceService;
@@ -11,6 +14,8 @@ use Illuminate\Support\Facades\Auth;
 /** Employees (Step 9): team list; OM edits role/designation/active + options. */
 class Employees extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
+
     protected static string|\UnitEnum|null $navigationGroup = 'People';
     protected static ?string $navigationLabel = 'Employees';
     protected static ?string $title = 'Employees';

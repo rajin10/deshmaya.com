@@ -2,6 +2,9 @@
 
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Services\ConversationService;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -9,6 +12,8 @@ use Illuminate\Support\Facades\Auth;
 /** Announcements (Step 6): pinned broadcast messages, read-only list. */
 class Announcements extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSpeakerWave;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Conversation';
 
     protected static ?string $navigationLabel = 'Announcements';

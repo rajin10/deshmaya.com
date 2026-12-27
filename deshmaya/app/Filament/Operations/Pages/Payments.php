@@ -1,6 +1,9 @@
 <?php
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Services\PaymentService;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -8,6 +11,8 @@ use Illuminate\Support\Facades\Auth;
 /** Payments (Step 8) Money group. Accounts prepares; OM releases. */
 class Payments extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Money';
     protected static ?string $navigationLabel = 'Payments';
     protected static ?string $title = 'Payments';

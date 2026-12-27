@@ -2,6 +2,9 @@
 
 namespace App\Filament\Operations\Pages;
 
+use BackedEnum;
+use Filament\Support\Icons\Heroicon;
+
 use App\Models\Conversation;
 use App\Services\ConversationService;
 use App\Services\PresenceService;
@@ -15,6 +18,8 @@ use Illuminate\Support\Facades\Auth;
  */
 class Inbox extends Page
 {
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleLeftRight;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Conversation';
 
     protected static ?string $navigationLabel = 'Inbox';
