@@ -29,7 +29,7 @@ class RoleOverview extends Dashboard
         $user = Auth::user();
         $this->me = ['name' => $user->name, 'role' => $user->role?->label() ?? 'Team', 'initials' => $user->initials()];
         if (Schema::hasTable('tasks')) {
-            $tasks = Task::where('assignee_id', $user->id)->whereNotIn('status', ['approved','cancelled'])->orderBy('due_at')->limit(8)->get();
+            $tasks = Task::where('assigned_to', $user->id)->whereNotIn('status', ['approved','cancelled'])->orderBy('due_at')->limit(8)->get();
             $this->myTasks = $tasks->map(fn ($t) => ['title' => $t->title, 'status' => $t->status, 'due' => $t->due_at?->format('d M, h:i A')])->all();
             $this->openTasks = $tasks->count();
         }
