@@ -18,6 +18,7 @@
                 <div class="dm-designation">{{ $identity['designation'] }} · Desh Maya</div>
                 <div class="dm-badges">
                     <span class="dm-badge dm-badge-soft">Team {{ count($team) }} · {{ $onlineCount }} online</span>
+                    <p class="dm-hero-info">{{ $taskCounts['intake_open'] ?? 0 }} ta kaj waiting · {{ $actionTotal }} ta decision lagbe · ekhon prothome intake assign koro</p>
                 </div>
             </div>
             <div class="dm-pulse" role="list" aria-label="Live pulse">

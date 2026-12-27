@@ -578,3 +578,22 @@ a{-webkit-tap-highlight-color:transparent}
 .dm-gh-meta small{max-width:190px}
 .dm-hero-info{color:#ecfccb;font-size:13.5px;margin-top:12px;background:rgba(255,255,255,.08);border:1px solid rgba(217,249,157,.25);border-radius:999px;padding:8px 14px;display:inline-block}
 .fi-main{padding-top:96px}
+.dm-pulse>span{display:grid;justify-items:center;gap:2px;background:rgba(255,255,255,.08);border:1px solid rgba(217,249,157,.25);border-radius:16px;padding:12px 4px;color:#d9f99d;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;text-align:center}
+.dm-pulse>span strong{color:#fff;font-size:24px;line-height:1}
+
+/* All-dashboard improvement pack, OM first */
+.fi-sidebar{transition:transform .38s cubic-bezier(.22,1,.36,1)}
+.dm-card,.dm-decision,.dm-graph-card,.dm-team-card{will-change:transform}
+.dm-shell>*{scroll-margin-top:110px}
+::selection{background:#d9f99d;color:#365314}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#bef264;border-radius:99px}::-webkit-scrollbar-track{background:transparent}
+@media(max-width:640px){.dm-decision-grid{grid-template-columns:1fr 1fr}.dm-graph-grid{grid-template-columns:1fr}}
+
+/* Lemon-lime infinity profile ring + live strip (hero deleted) */
+.dm-gh-avatar::before{background:conic-gradient(from 0deg,#a3e635,#fde047,#bef264,#65a30d,#fde047,#a3e635);animation:dmSpin 3.5s linear infinite;filter:drop-shadow(0 0 6px rgba(163,230,53,.55))}
+.dm-gh-avatar{box-shadow:0 0 0 3px #fff,0 10px 26px rgba(101,163,13,.28)}
+.dm-live-strip{background:#fff;border:1px solid #e6f2cf;border-radius:24px;padding:16px;box-shadow:0 12px 34px rgba(101,163,13,.08)}
+.dm-live-head{display:flex;justify-content:space-between;gap:10px;margin-bottom:12px}
+.dm-live-head strong{font-size:15px}.dm-live-head span{color:#6b7f6e;font-size:12.5px}
+.dm-live-strip .dm-pulse>span{background:#f7fee7;border-color:#e6f2cf;color:#5b6b5e}
+.dm-live-strip .dm-pulse>span strong{color:#365314}
