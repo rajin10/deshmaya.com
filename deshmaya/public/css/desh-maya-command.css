@@ -611,3 +611,5 @@ a,button{transition:transform .16s ease,background-color .16s ease,box-shadow .1
 a:active,button:active{transform:scale(.98)}
 img{decoding:async}
 @media(max-width:640px){.dm-global-header,.dm-footer{backdrop-filter:none}}
+.dm-global-header{justify-content:flex-start}
+.dm-gh-profile{order:-1;margin-right:auto}
