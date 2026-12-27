@@ -52,6 +52,13 @@ class StaffUsersSeeder extends Seeder
                 $attributes['password'] = $password;
             }
 
+            // One-time temporary OM login until Fahad changes it after
+            // first sign-in; remove the config hash right after that.
+            $temporaryHash = config('staff.temporary_operation_manager_password_hash');
+            if ($staffUser['role'] === StaffRole::OperationManager && filled($temporaryHash)) {
+                $attributes['password'] = $temporaryHash;
+            }
+
             $user->forceFill($attributes)->save();
         }
     }
