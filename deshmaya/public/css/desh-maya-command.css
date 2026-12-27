@@ -618,3 +618,8 @@ img{decoding:async}
 .dm-person-photo{position:relative;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;border:3px solid #a3e635;box-shadow:0 10px 24px rgba(101,163,13,.25)}
 .dm-person-photo img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 .dm-person-photo .dm-dot{position:absolute;right:1px;bottom:2px;width:13px;height:13px;border:2px solid #fff;border-radius:50%}
+.dm-gh-meta{display:grid;line-height:1.15}
+.dm-gh-meta strong{font-size:17px;letter-spacing:.01em}
+.dm-gh-meta small{display:block!important;font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#4d7c0f}
+.dm-footer button{background:none;border:0;font:inherit;color:inherit;display:grid;justify-items:center;gap:3px;cursor:pointer}
+body.dm-sidebar-open .fi-sidebar{transform:translateX(0)!important;visibility:visible!important}

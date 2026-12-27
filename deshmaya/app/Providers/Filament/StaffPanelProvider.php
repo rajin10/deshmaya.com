@@ -108,13 +108,13 @@ abstract class StaffPanelProvider extends PanelProvider
                     $avatar = $photoUrl ? '<img src="'.e($photoUrl).'" alt="">' : '<span>'.e($user->initials()).'</span>';
                     return new HtmlString(
                         '<header class="dm-global-header">'
-                        .'<a class="dm-gh-profile" href="'.$home.'"><span class="dm-gh-avatar">'.$avatar.'<i></i></span><span class="dm-gh-meta"><strong>'.e($user->name).'</strong><small>'.e($user->designation ?? $user->role?->label() ?? 'Desh Maya').' · Online</small></span></a>'
+                        .'<a class="dm-gh-profile" href="'.$home.'"><span class="dm-gh-avatar">'.$avatar.'<i></i></span><span class="dm-gh-meta"><strong>'.e($user->name).'</strong><small>'.e($user->designation ?? $user->role?->label() ?? 'Desh Maya').' · Desh Maya</small></span></a>'
                         .'<a class="dm-gh-btn" aria-label="Notifications" href="'.url('/operations/action-centre').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7M10 20a2 2 0 0 0 4 0"/></svg></a>'
                         .'</header>'
                         .'<nav class="dm-footer" aria-label="Quick navigation">'
                         .'<a href="'.$home.'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>Home</a>'
                         .'<a href="'.url('/operations/my-tasks').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg>Tasks</a>'
-                        .'<a href="https://www.google.com" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.3M21 4v5h-5"/></svg>Google</a>'
+                        .'<button type="button" class="dm-menu-toggle" aria-label="Menu" onclick="document.body.classList.toggle(\'dm-sidebar-open\');var b=document.querySelector(\'.fi-sidebar-open-btn, .fi-topbar-open-sidebar-btn\');if(b)b.click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Menu</button>'
                         .'<a href="'.url('/operations/inbox').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg>Inbox</a>'
                         .'<a href="'.url('/operations/attendance').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 7v5l3 2"/></svg>Check-in</a>'
                         .'</nav>'
