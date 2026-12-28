@@ -284,10 +284,11 @@ class PublicPagesTest extends TestCase
             ->assertSee('/images/how-we-export/packaging.png')
             ->assertSee('/images/how-we-export/sorting-grading.png')
             ->assertSee('/images/how-we-export/quality-inspection.png')
-            ->assertSee('/images/how-we-export/shipment.png')
+            ->assertSee('/images/how-we-export/shipment-card.jpg')
+            ->assertSee('class="process-card process-card--shipment"', false)
             ->getContent();
 
-        $this->assertSame(7, preg_match_all('/class="process-card"/', $html));
+        $this->assertSame(7, preg_match_all('/class="process-card(?: process-card--shipment)?"/', $html));
         $this->assertSame(7, preg_match_all('/class="process-card__visual"/', $html));
         $this->assertSame(7, preg_match_all('/Quality checkpoint/', $html));
         $this->assertSame(4, preg_match_all('/class="export-document-card"/', $html));
