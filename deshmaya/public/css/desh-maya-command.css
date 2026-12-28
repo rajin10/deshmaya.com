@@ -645,3 +645,18 @@ body.dm-sidebar-open .fi-sidebar{transform:translateX(0)!important;visibility:vi
 .dm-notif-pop a{display:grid;padding:10px;border-radius:14px;background:#f7fee7;color:#1a2e05;text-decoration:none}
 .dm-notif-pop small{color:#65a30d}
 .dm-notif-all{text-align:center;font-weight:800}
+/* Bottom footer: all icons same bold style, white on deep green */
+.dm-footer{background:linear-gradient(120deg,#1a2e05,#365314);border:2px solid #a3e635}
+.dm-footer a,.dm-footer button{color:#fff!important;font-weight:700}
+.dm-footer svg{width:24px;height:24px;stroke:#fff;stroke-width:2.2}
+.dm-footer{background:linear-gradient(120deg,#84cc16,#a3e635 55%,#fde047);border:2px solid #fff}
+.dm-footer a,.dm-footer button{color:#fff!important;text-shadow:0 1px 6px rgba(54,83,20,.45)}
+.dm-footer svg{stroke:#fff;filter:drop-shadow(0 1px 4px rgba(54,83,20,.45))}
+.dm-footer{background:linear-gradient(120deg,#111827,#1f2937);border:2px solid #a3e635}
+.dm-footer a,.dm-footer button{color:#fff!important;text-shadow:none}
+.dm-footer svg{stroke:#fff;filter:none}
+/* Reference header: white bar, green ring avatar, bold name, grey designation */
+.dm-global-header{background:#fff;border:1px solid #e5e7eb;border-radius:22px;box-shadow:0 10px 28px rgba(17,24,39,.08)}
+.dm-gh-avatar{width:58px;height:58px;border:3px solid #22c55e;background:#fff}
+.dm-gh-meta strong{font-size:17px;color:#111827}
+.dm-gh-meta small{font-size:13px;letter-spacing:0;text-transform:none;color:#6b7280;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
