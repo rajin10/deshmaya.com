@@ -660,3 +660,5 @@ body.dm-sidebar-open .fi-sidebar{transform:translateX(0)!important;visibility:vi
 .dm-gh-avatar{width:58px;height:58px;border:3px solid #22c55e;background:#fff}
 .dm-gh-meta strong{font-size:17px;color:#111827}
 .dm-gh-meta small{font-size:13px;letter-spacing:0;text-transform:none;color:#6b7280;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+
+/* redeploy */
