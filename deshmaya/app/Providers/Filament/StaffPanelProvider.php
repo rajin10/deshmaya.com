@@ -125,10 +125,10 @@ abstract class StaffPanelProvider extends PanelProvider
                         .'</nav>'
                         .'<div class="dm-bottom-sheet" id="dm-bottom-sheet"><div class="dm-sheet-handle"></div><a href="'.url('/operations/action-centre').'">Action Centre</a><a href="'.url('/operations/work-intake').'">Work Intake</a><a href="'.url('/operations/employees').'">Employees</a><a href="'.url('/operations/attendance').'">Attendance</a><a href="'.url('/operations/payments').'">Payments</a><a href="'.url('/operations/salary-payroll').'">Salary</a><a href="'.url('/operations/reports').'">Reports</a><a href="'.url('/operations/identity-branding').'">Settings</a></div>'
                         .'<div class="dm-fab-wrap"><div class="dm-fab-menu" id="dm-fab-menu">'
-                        .'<a href="'.url('/operations/assign-board').'">+ Create task</a>'
-                        .'<a href="'.url('/operations/work-intake').'">Work needed</a>'
-                        .'<a href="'.url('/operations/inbox').'">Inbox</a>'
-                        .'<a href="'.url('/operations/attendance').'">Check-in</a>'
+                        .'<a href="'.url('/operations/assign-board').'">＋ Create task</a>'
+                        .'<a href="'.url('/operations/work-intake').'">▣ Work needed</a>'
+                        .'<a href="'.url('/operations/inbox').'">✉ Inbox</a>'
+                        .'<a href="'.url('/operations/attendance').'">◷ Check-in</a>'
                         .'</div><button type="button" class="dm-fab" aria-label="Quick actions" onclick="document.getElementById(\'dm-fab-menu\').classList.toggle(\'dm-open\')">+</button></div>'
                     );
                 },

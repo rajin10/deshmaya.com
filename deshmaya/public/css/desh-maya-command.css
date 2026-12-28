@@ -689,3 +689,14 @@ body.dm-sidebar-open .fi-sidebar{transform:translateX(0)!important;visibility:vi
 .dm-live-strip,.dm-decision-card,.dm-graph-card,.dm-section{background:#fff;border:1px solid #dcfce7;border-radius:24px;box-shadow:0 14px 34px rgba(20,83,45,.08);padding:18px}
 .dm-decision-card{border-top:4px solid #16a34a}
 .dm-section h2,.dm-graph-card h2{font-size:17px;font-weight:800;color:#14532d}
+
+/* Footer fixed no gap, matching icons */
+.dm-footer{left:0!important;right:0!important;bottom:0!important;border-radius:22px 22px 0 0!important;padding:10px 14px calc(10px + env(safe-area-inset-bottom))!important;background:#fff!important}
+.dm-footer a,.dm-footer button{width:52px;height:52px;display:grid;place-items:center;color:#9ca3af!important}
+.dm-footer svg{width:25px;height:25px;stroke:#9ca3af;stroke-width:2}
+.dm-footer a:active,.dm-footer button:active{background:#14532d;border-radius:18px;transform:translateY(-4px)}
+.dm-footer a:active svg,.dm-footer button:active svg{stroke:#fff;transform:none}
+.dm-fab{width:58px;height:58px;border-radius:20px;background:linear-gradient(135deg,#14532d,#16a34a);color:#fff;font-size:28px;box-shadow:0 14px 30px rgba(20,83,45,.35);animation:dmFabFloat 2.6s ease-in-out infinite}
+@keyframes dmFabFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-5px) rotate(4deg)}}
+.dm-fab-menu{transform-origin:bottom right;transition:all .3s cubic-bezier(.34,1.56,.64,1)}
+.dm-fab-menu a{display:block;background:#fff;border:1px solid #dcfce7;border-radius:16px;padding:12px 14px;margin:8px 0;font-weight:800;color:#14532d;box-shadow:0 10px 24px rgba(20,83,45,.12)}
