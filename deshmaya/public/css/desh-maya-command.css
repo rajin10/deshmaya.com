@@ -723,3 +723,28 @@ body.dm-sidebar-open .fi-sidebar{transform:translateX(0)!important;visibility:vi
 .dm-graph-card{background:linear-gradient(135deg,#052e16,#14532d);color:#fff;border:0;border-radius:26px;box-shadow:0 20px 40px rgba(20,83,45,.25)}
 .dm-graph-card h2{color:#fff}
 .dm-bar{height:14px;border-radius:99px;background:linear-gradient(90deg,#22c55e,#a3e635,#facc15)}
+.dm-inbox,.dm-conversation{background:#fff;border-radius:26px;padding:16px;box-shadow:0 16px 36px rgba(20,83,45,.08)}
+.dm-msg{max-width:82%;border-radius:20px;padding:12px 14px;margin:8px 0;background:#f0fdf4}
+.dm-msg.mine{margin-left:auto;background:#14532d;color:#fff}
+.dm-people-strip{display:flex;gap:12px;overflow-x:auto;padding:8px 2px}
+textarea.dm-input{border-radius:18px;border:1px solid #bbf7d0;padding:14px}
+body{font-size:15px;line-height:1.55}
+.dm-section p,.dm-section small{line-height:1.55}
+h1,h2,h3{line-height:1.25}
+body{color:#111827;-webkit-font-smoothing:antialiased}
+.dm-section,.dm-live-strip{background:#fff}
+small{color:#4b5563}
+.dm-sec-icon{width:32px;height:32px}
+.dm-sec-icon svg{width:18px;height:18px}
+.dm-footer svg{width:22px;height:22px}
+body,.fi-body{background:#f8faf8!important}
+.dm-home{background:transparent}
+
+.dm-bottom-sheet button{width:100%;background:#111827;color:#fff;border:0;border-radius:16px;padding:14px;font-weight:800}
+.dm-live-strip{border-radius:26px}
+.dm-team-card{border-radius:20px;background:#fff;box-shadow:0 10px 24px rgba(20,83,45,.07)}
+.dm-money{background:linear-gradient(135deg,#713f12,#a16207);color:#fff;border-radius:24px}
+.dm-section,.dm-live-strip,.dm-graph-card{border:1px solid #e5e7eb;box-shadow:0 8px 24px rgba(15,23,42,.06);background:#fff;color:#111827}
+.dm-graph-card{background:linear-gradient(135deg,#1e3a8a,#2563eb)}
+.dm-sec-icon{background:#eff6ff;color:#2563eb}
+.dm-pulse span:nth-child(1){background:#dcfce7}.dm-pulse span:nth-child(2){background:#dbeafe}.dm-pulse span:nth-child(3){background:#ffedd5}.dm-pulse span:nth-child(4){background:#fce7f3}
