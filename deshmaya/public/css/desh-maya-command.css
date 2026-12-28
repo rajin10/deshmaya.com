@@ -637,3 +637,11 @@ body.dm-sidebar-open .fi-sidebar{transform:translateX(0)!important;visibility:vi
 .dm-pulse span{background:linear-gradient(160deg,#f7fee7,#ecfccb);border:1px solid #bef264}
 .dm-decision strong{font-size:42px}
 .dm-sec-icon{width:22px;height:22px;color:#4d7c0f;background:#ecfccb;border-radius:8px;padding:4px;vertical-align:-6px;margin-right:8px}
+.dm-notif-wrap{position:relative}
+.dm-gh-btn{position:relative}
+.dm-badge-point{position:absolute;top:-4px;right:-4px;min-width:19px;height:19px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;font-style:normal;font-weight:800;display:grid;place-items:center;border:2px solid #fff}
+.dm-notif-pop{display:none;position:absolute;right:0;top:56px;width:min(320px,86vw);background:#fff;border:2px solid #a3e635;border-radius:20px;box-shadow:0 24px 50px rgba(54,83,20,.25);padding:14px;z-index:80}
+.dm-notif-pop.dm-open{display:grid;gap:8px}
+.dm-notif-pop a{display:grid;padding:10px;border-radius:14px;background:#f7fee7;color:#1a2e05;text-decoration:none}
+.dm-notif-pop small{color:#65a30d}
+.dm-notif-all{text-align:center;font-weight:800}

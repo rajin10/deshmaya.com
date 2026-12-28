@@ -105,11 +105,16 @@ abstract class StaffPanelProvider extends PanelProvider
                     $identity = app(\App\Services\SettingService::class)->group('identity');
                     $photo = $identity['om_media_path'] ?? $identity['om_fallback_photo'] ?? $user->photo_path ?? null;
                     $photoUrl = $photo ? (str_starts_with($photo, 'http') ? $photo : asset('storage/'.$photo)) : null;
+                    $notifTotal = 0; $notifItems = '';
+                    try { $ac = app(\App\Services\ActionCentreService::class)->forUser($user); $notifTotal = (int) $ac['total'];
+                        foreach ($ac['items']->take(5) as $it) { $notifItems .= '<a href="'.e($it['link']).'"><strong>'.e($it['title']).'</strong><small>'.e($it['meta']).'</small></a>'; }
+                    } catch (\Throwable) {}
+                    if ($notifItems === '') { $notifItems = '<span class="dm-notif-empty">No new notification</span>'; }
                     $avatar = $photoUrl ? '<img src="'.e($photoUrl).'" alt="">' : '<span>'.e($user->initials()).'</span>';
                     return new HtmlString(
                         '<header class="dm-global-header">'
                         .'<a class="dm-gh-profile" href="'.$home.'"><span class="dm-gh-avatar">'.$avatar.'<i></i></span><span class="dm-gh-meta"><strong>'.e($user->name).'</strong><small>'.e($user->designation ?? $user->role?->label() ?? 'Desh Maya').' · Desh Maya</small></span></a>'
-                        .'<a class="dm-gh-btn" aria-label="Notifications" href="'.url('/operations/action-centre').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7M10 20a2 2 0 0 0 4 0"/></svg></a>'
+                        .'<span class="dm-notif-wrap"><button type="button" class="dm-gh-btn" aria-label="Notifications" onclick="document.getElementById(\'dm-notif-pop\').classList.toggle(\'dm-open\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7M10 20a2 2 0 0 0 4 0"/></svg>'.($notifTotal > 0 ? '<i class="dm-badge-point">'.$notifTotal.'</i>' : '').'</button><span class="dm-notif-pop" id="dm-notif-pop"><strong>Notifications</strong>'.$notifItems.'<a class="dm-notif-all" href="'.url('/operations/action-centre').'">See all</a></span></span>'
                         .'</header>'
                         .'<nav class="dm-footer" aria-label="Quick navigation">'
                         .'<a href="'.$home.'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>Home</a>'
