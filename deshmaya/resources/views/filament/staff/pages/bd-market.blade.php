@@ -7,7 +7,7 @@
 
         <nav class="dm-chip-row" aria-label="Time range">
             @foreach ([7, 30, 90] as $d)
-                <a class="dm-chip {{ $d === $days && $from === '' ? 'dm-chip-on' : '' }}" @if ($d === $days && $from === '') aria-current="true" @endif href="{{ url()->current() }}?days={{ $d }}@if ($country)&country={{ urlencode($country) }}@endif">{{ $d }} days</a>
+                <a class="dm-chip {{ $d === $days && $from === '' ? 'dm-chip-on' : '' }}" @if ($d === $days && $from === '') aria-current="true" @endif href="{{ url()->current() }}?days={{ $d }}{{ $country ? '&country='.urlencode($country) : '' }}">{{ $d }} days</a>
             @endforeach
         </nav>
 
@@ -44,7 +44,7 @@
             @forelse ($followUps as $row)
                 <div class="dm-row {{ $row['overdue'] ? 'dm-row-late' : '' }}">
                     <span>{{ $row['product'] ?? 'Product?' }} · {{ $row['country'] ?? '' }}</span>
-                    <small>{{ $row['date'] }}{{ $row['overdue'] ? ' · overdue' : '' }} · {{ ucfirst($row['status']) }}@if ($row['assignee']) · {{ $row['assignee'] }}@endif</small>
+                    <small>{{ $row['date'] }}{{ $row['overdue'] ? ' · overdue' : '' }} · {{ ucfirst($row['status']) }} @if ($row['assignee']) · {{ $row['assignee'] }} @endif</small>
                 </div>
             @empty
                 <p class="dm-note">No follow-up due in next 7 days.</p>
@@ -82,14 +82,14 @@
         </section>
 
         <section class="dm-card" aria-label="Latest enquiries">
-            <h3>Latest enquiries@if ($country) · {{ $country }} @endif</h3>
+            <h3>Latest enquiries @if ($country) · {{ $country }} @endif</h3>
             <p class="dm-note">Assign to Sales, set follow-up and buyer type.
                 @if ($country)<a href="{{ url()->current() }}?days={{ $days }}">Show all countries</a>@endif</p>
             <button type="button" class="dm-btn" id="dm-market-csv">Download CSV</button>
             @forelse ($latest as $row)
                 <div class="dm-row">
                     <span>{{ $row['product'] ?? 'Product?' }} · {{ $row['source'] }}</span>
-                    <small>{{ $row['country'] ?? '' }} · {{ ucfirst($row['status']) }} · {{ $row['when'] }}@if ($row['buyer_type']) · {{ ucwords(str_replace('_', ' ', $row['buyer_type'])) }}@endif</small>
+                    <small>{{ $row['country'] ?? '' }} · {{ ucfirst($row['status']) }} · {{ $row['when'] }} @if ($row['buyer_type']) · {{ ucwords(str_replace('_', ' ', $row['buyer_type'])) }} @endif</small>
                 </div>
                 @if ($row['id'])
                     @php $isOldRow = (string) old('quote_id', '') === (string) $row['id']; @endphp
@@ -163,8 +163,8 @@
             </form>
             @forelse ($partners as $partner)
                 <div class="dm-row">
-                    <span>{{ $partner['name'] }}@if ($partner['country']) · {{ $partner['country'] }}@endif</span>
-                    <small>{{ $partner['type'] ? ucwords(str_replace('_', ' ', $partner['type'])) : 'Type?' }} · {{ ucfirst($partner['status']) }}@if ($partner['note']) · {{ $partner['note'] }}@endif</small>
+                    <span>{{ $partner['name'] }} @if ($partner['country']) · {{ $partner['country'] }} @endif</span>
+                    <small>{{ $partner['type'] ? ucwords(str_replace('_', ' ', $partner['type'])) : 'Type?' }} · {{ ucfirst($partner['status']) }} @if ($partner['note']) · {{ $partner['note'] }} @endif</small>
                 </div>
                 <span class="dm-form-inline">
                     <form method="POST" action="{{ route('bd.partners.status', $partner['id']) }}" class="dm-form">
@@ -221,8 +221,8 @@
                 @if ($type === 'sample')<p class="dm-note">Status: planned, sent, received.</p>@endif
                 @forelse ($notesByType[$type] ?? [] as $note)
                     <div class="dm-row">
-                        <span>{{ $note['title'] }}@if ($note['country']) · {{ $note['country'] }}@endif</span>
-                        <small>{{ ucfirst($note['status']) }}@if ($note['date']) · {{ $note['date'] }}@endif@if ($note['body']) · {{ $note['body'] }}@endif</small>
+                        <span>{{ $note['title'] }} @if ($note['country']) · {{ $note['country'] }} @endif</span>
+                        <small>{{ ucfirst($note['status']) }} @if ($note['date']) · {{ $note['date'] }} @endif @if ($note['body']) · {{ $note['body'] }} @endif</small>
                     </div>
                     @if ($note['mine'])
                         <form method="POST" action="{{ route('bd.notes.delete', $note['id']) }}" onsubmit="return confirm('Delete this note?')">
@@ -316,7 +316,7 @@
                 @forelse ($shipments as $row)
                     <div class="dm-row">
                         <span>{{ $row['product'] ?? 'Product?' }} · {{ $row['origin'] ?? '?' }} to {{ $row['destination'] ?? '?' }}</span>
-                        <small>{{ $row['status'] ? ucfirst($row['status']) : '' }}@if ($row['departure']) · out {{ $row['departure'] }}@endif@if ($row['arrival']) · in {{ $row['arrival'] }}@endif</small>
+                        <small>{{ $row['status'] ? ucfirst($row['status']) : '' }} @if ($row['departure']) · out {{ $row['departure'] }} @endif @if ($row['arrival']) · in {{ $row['arrival'] }} @endif</small>
                     </div>
                 @empty
                     <p class="dm-note">No shipment yet.</p>
@@ -327,7 +327,7 @@
         <section class="dm-card" aria-label="Calendar and scorecard">
             <h3>Calendar</h3>
             @forelse ($calendar as $row)
-                <div class="dm-row"><span>{{ $row['label'] }}@if ($row['country']) · {{ $row['country'] }}@endif</span><small>{{ $row['date'] }}</small></div>
+                <div class="dm-row"><span>{{ $row['label'] }} @if ($row['country']) · {{ $row['country'] }} @endif</span><small>{{ $row['date'] }}</small></div>
             @empty
                 <p class="dm-note">No upcoming dated note. Fair or visit date diye note add koro.</p>
             @endforelse

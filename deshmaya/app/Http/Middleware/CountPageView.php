@@ -31,10 +31,9 @@ class CountPageView
                 && ! preg_match('/bot|crawl|spider|slurp|preview/i', (string) $request->userAgent())
                 && Schema::hasTable('page_views')) {
                 $path = '/'.trim($request->path(), '/');
-                PageView::query()->updateOrCreate(
-                    ['path' => mb_substr($path === '/' ? '/' : $path, 0, 255), 'viewed_on' => now()->toDateString()],
-                    []
-                )->increment('views');
+                $key = ['path' => mb_substr($path, 0, 255), 'viewed_on' => now()->toDateString()];
+                PageView::query()->insertOrIgnore($key + ['views' => 0]);
+                PageView::query()->where($key)->increment('views');
             }
         } catch (\Throwable) {
             // Counting must never break the public site.

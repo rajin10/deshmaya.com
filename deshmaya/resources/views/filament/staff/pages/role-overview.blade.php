@@ -39,7 +39,7 @@
                         <option value="{{ $person['id'] }}" @selected((string) old('assigned_to') === (string) $person['id'])>{{ $person['name'] }}</option>
                     @endforeach
                 </select>
-                <button type="submit" class="dm-btn dm-btn-primary">Create task</button>
+                <button type="submit" class="dm-btn dm-btn-primary">Add task</button>
             </form>
         </section>
 

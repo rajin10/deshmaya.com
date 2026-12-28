@@ -248,13 +248,13 @@ class StaffDashboardsTest extends TestCase
         \App\Models\QuoteRequest::create([
             'name' => 'Buyer One', 'company' => 'Fresh Imports',
             'email' => 'buyer@example.com', 'country' => 'United Kingdom',
-            'product_name' => 'Green chilli', 'status' => 'new',
+            'product_name' => 'Green chilli', 'quantity' => 500, 'unit' => 'kg', 'status' => 'new',
             'phone' => '01712345678',
         ]);
         \App\Models\QuoteRequest::create([
             'name' => 'Buyer Two', 'company' => 'Desert Foods',
             'email' => 'two@example.com', 'country' => 'Saudi Arabia',
-            'product_name' => 'Potato', 'status' => 'closed',
+            'product_name' => 'Potato', 'quantity' => 500, 'unit' => 'kg', 'status' => 'closed',
         ]);
         $sales = User::factory()->create();
         $sales->forceFill(['role' => StaffRole::SalesManager])->save();
@@ -277,12 +277,12 @@ class StaffDashboardsTest extends TestCase
         $contact = \App\Models\ContactMessage::create([
             'name' => 'Buyer One', 'company' => 'Fresh Imports',
             'email' => 'buyer@example.com', 'country' => 'United Kingdom',
-            'message' => 'Need green chilli.', 'status' => 'new',
+            'subject' => 'Green chilli enquiry', 'message' => 'Need green chilli.', 'status' => 'new',
         ]);
         \App\Models\QuoteRequest::create([
             'name' => 'Buyer One', 'company' => 'Fresh Imports',
             'email' => 'buyer@example.com', 'country' => 'United Kingdom',
-            'product_name' => 'Green chilli', 'status' => 'quoted',
+            'product_name' => 'Green chilli', 'quantity' => 500, 'unit' => 'kg', 'status' => 'quoted',
         ]);
         $sales = User::factory()->create();
         $sales->forceFill(['role' => StaffRole::SalesManager])->save();
@@ -310,7 +310,7 @@ class StaffDashboardsTest extends TestCase
         \App\Models\QuoteRequest::create([
             'name' => 'Buyer One', 'company' => 'Fresh Imports',
             'email' => 'buyer@example.com', 'country' => 'United Kingdom',
-            'product_name' => 'Green chilli', 'status' => 'new',
+            'product_name' => 'Green chilli', 'quantity' => 500, 'unit' => 'kg', 'status' => 'new',
         ]);
         $om = User::factory()->create();
         $om->forceFill(['role' => StaffRole::OperationManager])->save();
@@ -339,13 +339,13 @@ class StaffDashboardsTest extends TestCase
         $old = \App\Models\QuoteRequest::create([
             'name' => 'Old Buyer', 'company' => 'Old Imports',
             'email' => 'old@example.com', 'country' => 'Saudi Arabia',
-            'product_name' => 'Potato', 'status' => 'new',
+            'product_name' => 'Potato', 'quantity' => 500, 'unit' => 'kg', 'status' => 'new',
         ]);
         $old->forceFill(['created_at' => now()->subDays(40)])->save();
         \App\Models\QuoteRequest::create([
             'name' => 'Buyer One', 'company' => 'Fresh Imports',
             'email' => 'buyer@example.com', 'country' => 'United Kingdom',
-            'product_name' => 'Green chilli', 'status' => 'quoted',
+            'product_name' => 'Green chilli', 'quantity' => 500, 'unit' => 'kg', 'status' => 'quoted',
         ]);
         $om = User::factory()->create();
         $om->forceFill(['role' => StaffRole::OperationManager])->save();

@@ -174,8 +174,9 @@ class SalesImprovementsTest extends TestCase
             'payroll_run_id' => $run->id, 'user_id' => $other->id,
             'basic' => 99000, 'net' => 99999, 'status' => 'released',
         ]);
+        $draftRun = PayrollRun::create(['month' => '2027-01', 'status' => 'draft']);
         Payslip::create([
-            'payroll_run_id' => $run->id, 'user_id' => $sales->id,
+            'payroll_run_id' => $draftRun->id, 'user_id' => $sales->id,
             'basic' => 11111, 'net' => 11111, 'status' => 'draft',
         ]);
 
