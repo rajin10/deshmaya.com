@@ -4,7 +4,7 @@
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
                 <section class="dm-live-strip" aria-label="Overview">
             <div class="dm-live-head"><strong>{{ $greeting }}</strong><span>{{ $dhakaNow }}</span></div>
-            <div class="dm-live-head"><strong>Overview</strong><span>{{ $taskCounts['intake_open'] ?? 0 }} waiting · {{ $actionTotal }} decision · {{ $onlineCount }} online</span></div>
+            <div class="dm-live-head"><strong>Overview</strong><span>{{ $taskCounts['intake_open'] ?? 0 }} waiting · {{ $actionTotal }} decision · {{ $onlineCount }} online</span><a class="dm-btn dm-btn-primary" href="{{ url('/operations/assign-board') }}">+ Create task</a></div>
             <div class="dm-pulse" role="list" aria-label="Live pulse">
                 <span role="listitem"><strong>{{ $onlineCount }}</strong> online</span>
                 <span role="listitem"><strong>{{ $checkedInCount }}</strong> checked in</span>
