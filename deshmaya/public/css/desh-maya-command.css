@@ -623,3 +623,9 @@ img{decoding:async}
 .dm-gh-meta small{display:block!important;font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#4d7c0f}
 .dm-footer button{background:none;border:0;font:inherit;color:inherit;display:grid;justify-items:center;gap:3px;cursor:pointer}
 body.dm-sidebar-open .fi-sidebar{transform:translateX(0)!important;visibility:visible!important}
+.dm-global-header{border-width:5px;border-radius:28px;box-shadow:0 0 0 2px rgba(163,230,53,.35),0 22px 48px rgba(54,83,20,.28)}
+/* Restore Software Engineer era header: text + image border */
+.dm-gh-avatar{width:62px;height:62px;border:4px solid transparent;background:linear-gradient(#fff,#fff) padding-box,conic-gradient(from 0deg,#365314,#a3e635,#fde047,#14532d,#a3e635,#365314) border-box;animation:dmInfinitySpin 7s linear infinite}
+.dm-gh-meta strong{font-size:18px;font-weight:800;color:#10240f}
+.dm-gh-meta small{font-size:11px;letter-spacing:.08em;text-transform:none;color:#3f6212}
+@keyframes dmInfinitySpin{to{filter:hue-rotate(18deg)}}
