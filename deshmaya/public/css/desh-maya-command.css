@@ -749,3 +749,8 @@ body,.fi-body{background:#f8faf8!important}
 .dm-sec-icon{background:#eff6ff;color:#2563eb}
 .dm-pulse span:nth-child(1){background:#dcfce7}.dm-pulse span:nth-child(2){background:#dbeafe}.dm-pulse span:nth-child(3){background:#ffedd5}.dm-pulse span:nth-child(4){background:#fce7f3}
 .dm-team-card small{background:#eff6ff;border-radius:99px;padding:4px 10px;display:inline-block;font-weight:700;color:#1d4ed8}
+.dm-gh-meta small{max-width:52vw}
+.dm-people-strip button{transform:scale(.82)}
+button[type=submit]{background:linear-gradient(90deg,#14532d,#16a34a)!important;color:#fff!important}
+.dm-fab{bottom:96px}
+.dm-footer svg{stroke:#374151}
