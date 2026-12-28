@@ -702,3 +702,16 @@ body.dm-sidebar-open .fi-sidebar{transform:translateX(0)!important;visibility:vi
 .dm-fab-menu a{display:block;background:#fff;border:1px solid #dcfce7;border-radius:16px;padding:12px 14px;margin:8px 0;font-weight:800;color:#14532d;box-shadow:0 10px 24px rgba(20,83,45,.12)}
 
 /* redeploy footer */
+
+.dm-decision-card:nth-child(1){background:linear-gradient(135deg,#f0fdf4,#dcfce7)}
+.dm-decision-card:nth-child(2){background:linear-gradient(135deg,#eff6ff,#dbeafe)}
+.dm-decision-card:nth-child(3){background:linear-gradient(135deg,#fff7ed,#ffedd5)}
+.dm-decision-card:nth-child(4){background:linear-gradient(135deg,#fdf2f8,#fce7f3)}
+.dm-pulse span{border-radius:18px;padding:12px;background:linear-gradient(135deg,#f0fdf4,#ecfccb)}
+.dm-extra summary{cursor:pointer;font-weight:800;color:#14532d;padding:10px 0}
+
+.dm-notif-pop{background:#fff;border:1px solid #bfdbfe;color:#1e3a8a}
+.dm-notif-pop a{background:#eff6ff;border-radius:14px}
+.dm-badge-point{background:#dc2626;color:#fff}
+.dm-notif-actions{display:flex;gap:6px;margin-top:8px}
+.dm-notif-actions button{flex:1;border:0;border-radius:10px;padding:7px;background:#2563eb;color:#fff;font-weight:700}

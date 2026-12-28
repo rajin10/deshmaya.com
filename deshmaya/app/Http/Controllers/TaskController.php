@@ -56,6 +56,7 @@ class TaskController extends Controller
             ];
         }
 
+        if ($assets === []) { $assets[] = ['type'=>'brief','title'=>$item->title,'note'=>$item->description,'is_required'=>true]; }
         try {
             $task = $tasks->assign($request->user(), [
                 'title' => $validated['title'] ?: $item->title,
@@ -112,6 +113,7 @@ class TaskController extends Controller
             ];
         }
 
+        if ($assets === []) { $assets[] = ['type'=>'brief','title'=>$validated['title'],'note'=>$validated['brief'] ?? null,'is_required'=>true]; }
         try {
             $task = $tasks->assign($request->user(), $validated, $assets,
                 $this->checklistLines($validated['checklist'] ?? null),

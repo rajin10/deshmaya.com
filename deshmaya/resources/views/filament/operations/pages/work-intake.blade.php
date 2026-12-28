@@ -56,8 +56,8 @@
                                             <option value="normal">Normal</option><option value="high">High</option>
                                             <option value="urgent">Urgent</option><option value="low">Low</option>
                                         </select>
-                                        <textarea name="brief" placeholder="Brief for the assignee" class="dm-input" rows="2"></textarea>
-                                        <input name="asset_title" placeholder="Source asset title (required)" class="dm-input">
+                                        <details class="dm-extra"><summary>+ Extra options (optional)</summary><textarea name="brief" placeholder="Brief for the assignee" class="dm-input" rows="2"></textarea>
+                                        <input name="asset_title" placeholder="Source asset title (optional)" class="dm-input">
                                         <input name="asset_url" placeholder="Source link / file URL" class="dm-input">
                                         <select name="asset_type" class="dm-input">
                                             @foreach (['source_link','file','photo','brand','template','sop','example','claim_note'] as $type)
@@ -67,7 +67,7 @@
                                         <textarea name="asset_note" placeholder="Asset note / SOP / claim-safety note" class="dm-input" rows="2"></textarea>
                                         <input name="proof_requirement" placeholder="Proof required (e.g. live link + screenshot)" class="dm-input">
                                         <textarea name="checklist" placeholder="Checklist, one per line" class="dm-input" rows="3"></textarea>
-                                        <input name="override_reason" placeholder="Override reason (only if asset missing)" class="dm-input">
+                                        </details>
                                         <button type="submit" class="dm-btn dm-btn-primary">Assign task</button>
                                     </form>
                                 </details>

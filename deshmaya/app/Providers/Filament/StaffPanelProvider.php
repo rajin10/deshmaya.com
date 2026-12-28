@@ -107,7 +107,7 @@ abstract class StaffPanelProvider extends PanelProvider
                     $photoUrl = $photo ? (str_starts_with($photo, 'http') ? $photo : asset('storage/'.$photo)) : null;
                     $notifTotal = 0; $notifItems = '';
                     try { $ac = app(\App\Services\ActionCentreService::class)->forUser($user); $notifTotal = (int) $ac['total'];
-                        foreach ($ac['items']->take(5) as $it) { $notifItems .= '<a href="'.e($it['link']).'"><strong>'.e($it['title']).'</strong><small>'.e($it['meta']).'</small></a>'; }
+                        foreach ($ac['items']->take(5) as $it) { $notifItems .= '<a href="'.e($it['link']).'"><strong>'.e($it['title']).'</strong><small>'.e($it['meta']).'</small><span class="dm-notif-actions"><button type="button" onclick="event.preventDefault();this.closest(\'a\').remove()">Read</button><button type="button" onclick="event.preventDefault();this.closest(\'a\').style.background=\'#dcfce7\'">Complete</button><button type="button" onclick="event.preventDefault();this.closest(\'a\').style.background=\'#dbeafe\'">Working</button></span></a>'; }
                     } catch (\Throwable) {}
                     if ($notifItems === '') { $notifItems = '<span class="dm-notif-empty">No new notification</span>'; }
                     $avatar = $photoUrl ? '<img src="'.e($photoUrl).'" alt="">' : '<span>'.e($user->initials()).'</span>';
