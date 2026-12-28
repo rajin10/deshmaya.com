@@ -5,8 +5,8 @@
             <a class="dm-btn dm-btn-primary" href="{{ url('/operations/assign-board') }}" data-tooltip="Notun kaj baniye team ke daw">+ Create &amp; assign task</a>
             <a class="dm-btn" href="{{ url('/operations/work-intake') }}" data-tooltip="Jekhane kaj dorkar, age dekho">See work needed</a>
         </section>
-        <section class="dm-live-strip" aria-label="Live now">
-            <div class="dm-live-head"><strong>Live now</strong><span>{{ $taskCounts['intake_open'] ?? 0 }} waiting · {{ $actionTotal }} decision · {{ $onlineCount }} online</span></div>
+        <section class="dm-live-strip" aria-label="Overview">
+            <div class="dm-live-head"><strong>Overview</strong><span>{{ $taskCounts['intake_open'] ?? 0 }} waiting · {{ $actionTotal }} decision · {{ $onlineCount }} online</span></div>
             <div class="dm-pulse" role="list" aria-label="Live pulse">
                 <span role="listitem"><strong>{{ $onlineCount }}</strong> online</span>
                 <span role="listitem"><strong>{{ $checkedInCount }}</strong> checked in</span>
