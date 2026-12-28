@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 use App\Enums\StaffRole;
@@ -14,6 +16,13 @@ use Illuminate\Support\Facades\Auth;
 /** Employees (Step 9): team list; OM edits role/designation/active + options. */
 class Employees extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['people', 'employees'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
 
     protected static string|\UnitEnum|null $navigationGroup = 'People';

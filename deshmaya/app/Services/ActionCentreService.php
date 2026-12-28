@@ -328,6 +328,9 @@ class ActionCentreService
         ?string $person,
     ): array {
         return [
+            // Stable key so notification swipe read/working state
+            // survives reloads for the same underlying item.
+            'key' => $type.'-'.md5($title.'|'.$meta.'|'.($at?->timestamp ?? 0)),
             'type' => $type,
             'title' => $title,
             'meta' => trim($meta, " ·"),

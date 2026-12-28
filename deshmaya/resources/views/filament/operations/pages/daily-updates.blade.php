@@ -1,44 +1,49 @@
 <x-filament-panels::page>
+    <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
-        @if (session('daily_update_status'))<p class="dm-note">{{ session('daily_update_status') }}</p>@endif
+        @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+                @if (session('daily_update_status'))<p class="dm-note">{{ session('daily_update_status') }}</p>@endif
         @if (session('daily_update_error'))<p class="dm-note dm-note-error">{{ session('daily_update_error') }}</p>@endif
 
         <section class="dm-section" aria-label="My daily update">
             <div class="dm-live-head">
                 <h3>My daily update · {{ $workDate }}</h3>
                 <span class="dm-note">
-                    Auto-filled from real work: {{ $form['completed_count'] }} completed ·
+                    Submit by {{ $cutoffLabel }}. Auto-filled: {{ $form['completed_count'] }} completed ·
                     {{ $form['open_count'] }} open · {{ $form['hours_label'] }} worked
                     @if ($today) · <span class="dm-pill dm-pill-{{ $today['status'] }}">{{ $today['status_label'] }}</span>@endif
                 </span>
             </div>
 
             @if (! $available)
-                <div class="dm-empty">Daily updates are starting. They will appear here once the database update runs.</div>
+                <div class="dm-empty">Coming soon.</div>
             @elseif (($today['status'] ?? null) === 'approved')
                 <div class="dm-empty">Approved by {{ $today['reviewer'] ?? 'the Operation Manager' }}. This update is locked.</div>
                 <div class="dm-update-grid">
+                    <div><h4>Plan</h4><p class="dm-pre">{{ $today['plan'] ?? '—' }}</p></div>
                     <div><h4>Done</h4><p class="dm-pre">{{ $today['done'] ?: '—' }}</p></div>
+                    <div><h4>Blockers</h4><p class="dm-pre">{{ $today['blockers'] ?? '—' }}</p></div>
                     <div><h4>Tomorrow</h4><p class="dm-pre">{{ $today['tomorrow'] ?: '—' }}</p></div>
                 </div>
             @else
                 @if (($today['status'] ?? null) === 'needs_correction')
                     <p class="dm-note dm-note-error">Needs correction: {{ $today['review_note'] }}</p>
                 @endif
-                <form method="POST" action="{{ route('daily-updates.store') }}" class="dm-form">
+                <form method="POST" action="{{ route('daily-updates.store') }}" class="dm-form" id="dm-daily-form" data-work-date="{{ $workDate }}">
                     @csrf
                     <label>Today's plan
-                        <textarea name="plan" rows="3" class="dm-input dm-textarea">{{ $form['plan'] }}</textarea>
+                        <textarea name="plan" rows="3" class="dm-input dm-textarea" maxlength="5000" aria-label="Today's plan">{{ old('plan', $form['plan']) }}</textarea>
                     </label>
                     <label>Done today
-                        <textarea name="done" rows="4" class="dm-input dm-textarea">{{ $form['done'] }}</textarea>
+                        <textarea name="done" rows="4" class="dm-input dm-textarea" maxlength="5000" aria-label="Done today">{{ old('done', $form['done']) }}</textarea>
                     </label>
                     <label>Blockers
-                        <textarea name="blockers" rows="2" class="dm-input dm-textarea" placeholder="Anything stopping work?">{{ $form['blockers'] }}</textarea>
+                        <textarea name="blockers" rows="2" class="dm-input dm-textarea" placeholder="Anything stopping work?" maxlength="5000" aria-label="Blockers">{{ old('blockers', $form['blockers']) }}</textarea>
                     </label>
                     <label>Tomorrow
-                        <textarea name="tomorrow" rows="3" class="dm-input dm-textarea">{{ $form['tomorrow'] }}</textarea>
+                        <textarea name="tomorrow" rows="3" class="dm-input dm-textarea" maxlength="5000" aria-label="Tomorrow">{{ old('tomorrow', $form['tomorrow']) }}</textarea>
                     </label>
+                    <p class="dm-note" id="dm-draft-note" role="status" hidden>Draft restored from this device.</p>
                     <span class="dm-live-actions">
                         <button type="submit" name="status" value="submitted" class="dm-btn dm-btn-primary">Submit update</button>
                         <button type="submit" name="status" value="draft" class="dm-btn">Save draft</button>
@@ -74,9 +79,9 @@
                             @if ($row['update']['status'] === 'submitted')
                                 <form method="POST" action="{{ route('daily-updates.review', $row['update']['id']) }}" class="dm-form dm-form-inline">
                                     @csrf
-                                    <input name="review_note" class="dm-input" placeholder="Review note (required for correction)">
+                                    <input name="review_note" class="dm-input" placeholder="Review note (required for correction)" maxlength="1000" aria-label="Review note (required for correction)">
                                     <button type="submit" name="decision" value="approved" class="dm-btn dm-btn-primary">Approve</button>
-                                    <button type="submit" name="decision" value="needs_correction" class="dm-btn">Needs correction</button>
+                                    <button type="submit" name="decision" value="needs_correction" class="dm-btn" onclick="if(!this.form.review_note.value.trim()){alert('Write correction note first.');this.form.review_note.focus();return false}">Needs correction</button>
                                 </form>
                             @elseif ($row['update']['review_note'])
                                 <p class="dm-note">Review: {{ $row['update']['review_note'] }}</p>
@@ -91,19 +96,22 @@
             </section>
         @endif
 
+        @if (empty($history))
+            <section class="dm-section" aria-label="My update history"><h3>My history</h3><div class="dm-empty">No past update yet.</div></section>
+        @endif
         @if (! empty($history))
             <section class="dm-section" aria-label="My update history">
                 <h3>My history</h3>
                 <div class="dm-table-wrap">
                     <table class="dm-table">
-                        <thead><tr><th>Date</th><th>Status</th><th>Done</th><th>Review</th></tr></thead>
+                        <thead><tr><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Done</th><th scope="col">Review</th></tr></thead>
                         <tbody>
                             @foreach ($history as $row)
                                 <tr>
-                                    <td>{{ $row['date'] }}</td>
-                                    <td><span class="dm-pill dm-pill-{{ $row['status'] }}">{{ $row['status_label'] }}</span></td>
-                                    <td class="dm-pre">{{ $row['done'] ?: '—' }}</td>
-                                    <td>{{ $row['review_note'] ?: '—' }}</td>
+                                    <td data-label="Date">{{ $row['date'] }}</td>
+                                    <td data-label="Status"><span class="dm-pill dm-pill-{{ $row['status'] }}">{{ $row['status_label'] }}</span></td>
+                                    <td class="dm-pre" data-label="Done">{{ $row['done'] ?: '—' }}</td>
+                                    <td data-label="Review">{{ $row['review_note'] ?: '—' }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -112,4 +120,39 @@
             </section>
         @endif
     </div>
+    <script>
+        (function () {
+            var form = document.getElementById('dm-daily-form');
+            if (!form || !window.localStorage) { return; }
+            var key = 'dm-daily-draft-' + (form.dataset.workDate || 'today');
+            var fields = ['plan', 'done', 'blockers', 'tomorrow'];
+            var note = document.getElementById('dm-draft-note');
+            try {
+                var saved = JSON.parse(window.localStorage.getItem(key) || 'null');
+                if (saved) {
+                    var restored = false;
+                    fields.forEach(function (name) {
+                        var field = form.elements[name];
+                        if (field && saved[name] && saved[name] !== field.value) {
+                            field.value = saved[name];
+                            restored = true;
+                        }
+                    });
+                    if (restored && note) { note.hidden = false; }
+                }
+            } catch (e) { /* draft is best-effort */ }
+            form.addEventListener('input', function () {
+                try {
+                    var data = {};
+                    fields.forEach(function (name) {
+                        if (form.elements[name]) { data[name] = form.elements[name].value; }
+                    });
+                    window.localStorage.setItem(key, JSON.stringify(data));
+                } catch (e) { /* storage full/blocked: ignore */ }
+            });
+            form.addEventListener('submit', function () {
+                try { window.localStorage.removeItem(key); } catch (e) { /* ignore */ }
+            });
+        })();
+    </script>
 </x-filament-panels::page>

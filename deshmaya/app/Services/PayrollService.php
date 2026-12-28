@@ -233,6 +233,48 @@ class PayrollService
         return $advance;
     }
 
+    /** OM79: cancel remaining advance. Reason required, audit-logged. */
+    public function cancelAdvance(User $actor, SalaryAdvance $advance, string $reason): SalaryAdvance
+    {
+        $this->guardManager($actor);
+        if (trim($reason) === '') {
+            throw new \DomainException('Cancel needs a reason.');
+        }
+        if (! in_array($advance->status, ['outstanding', 'partially'], true)) {
+            throw new \DomainException('Only an outstanding advance can be cancelled.');
+        }
+        $before = $advance->only(['status', 'amount', 'adjusted_amount']);
+        $advance->update(['status' => 'cancelled']);
+        Audit::log('salary_advance.cancelled', $advance, $before,
+            $advance->only(['status', 'amount', 'adjusted_amount']), $reason, $actor);
+
+        return $advance;
+    }
+
+    /** OM79: manual adjust (money returned / waived). Reason + audit. */
+    public function adjustAdvance(User $actor, SalaryAdvance $advance, mixed $amount, string $reason): SalaryAdvance
+    {
+        $this->guardManager($actor);
+        if (trim($reason) === '') {
+            throw new \DomainException('Adjust needs a reason.');
+        }
+        if (! in_array($advance->status, ['outstanding', 'partially'], true)) {
+            throw new \DomainException('Only an outstanding advance can be adjusted.');
+        }
+        $take = min(Money::minor($amount), Money::minor($advance->outstanding()));
+        if ($take <= 0) {
+            throw new \DomainException('Adjust amount must be more than 0.');
+        }
+        $before = $advance->only(['status', 'amount', 'adjusted_amount']);
+        $adjusted = Money::minor($advance->adjusted_amount) + $take;
+        $advance->update(['adjusted_amount' => Money::str($adjusted),
+            'status' => $adjusted >= Money::minor($advance->amount) ? 'adjusted' : 'partially']);
+        Audit::log('salary_advance.adjusted', $advance, $before,
+            $advance->only(['status', 'amount', 'adjusted_amount']), $reason, $actor);
+
+        return $advance;
+    }
+
     public function ownPayslips(User $user): Collection
     {
         if (! $this->available()) return collect();

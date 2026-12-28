@@ -10,6 +10,7 @@ use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -73,6 +74,13 @@ class ReportExportController extends Controller
         try {
             $rows = $this->parseCsv($request->file('file')->getRealPath(), $service->templateHeaders($type));
             $confirm = (bool) ($v['confirm'] ?? false);
+            // OM84: confirm is blocked unless the same file (sha256)
+            // passed a dry run in this session first.
+            $fileHash = hash_file('sha256', $request->file('file')->getRealPath());
+            $dryKey = 'import_dry_run.'.$type;
+            if ($confirm && $request->session()->get($dryKey) !== $fileHash) {
+                return $this->fail($request, 'Dry run first with the same file, then confirm import.');
+            }
             $result = $confirm
                 ? $service->importConfirm($request->user(), $type, $rows)
                 : $service->importDryRun($request->user(), $type, $rows);
@@ -80,6 +88,11 @@ class ReportExportController extends Controller
             return $this->fail($request, $e->getMessage(), 403);
         }
 
+        if ($confirm) {
+            $request->session()->forget($dryKey);
+        } else {
+            $request->session()->put($dryKey, $fileHash);
+        }
         $message = $confirm
             ? "Import done: {$result['created']} created, {$result['updated']} updated, {$result['skipped']} skipped."
             : "Dry run: {$result['ok']} row(s) ready, ".count($result['errors']).' error(s). Nothing was written.';
@@ -106,11 +119,22 @@ class ReportExportController extends Controller
             'phone' => ['nullable', 'string', 'max:40'],
             'is_active' => ['nullable', 'boolean'],
             'reason' => ['nullable', 'string', 'max:500'],
+            'password' => ['nullable', 'string'],
         ]);
+        // OM78: role change needs OM password + reason (audit below).
+        $roleChange = ! empty($v['role']) && $v['role'] !== $user->role?->value;
+        if ($roleChange) {
+            if (empty($v['reason'])) {
+                return $this->fail($request, 'Role change needs a reason.');
+            }
+            if (empty($v['password']) || ! Hash::check($v['password'], (string) $request->user()->password)) {
+                return $this->fail($request, 'Role change needs your password.');
+            }
+        }
 
         $before = $user->only(['role', 'designation', 'employee_code', 'phone', 'is_active']);
         $before['role'] = $user->role?->value;
-        $data = array_filter($v, fn ($value, $key) => $key !== 'reason' && $value !== null, ARRAY_FILTER_USE_BOTH);
+        $data = array_filter($v, fn ($value, $key) => ! in_array($key, ['reason', 'password'], true) && $value !== null, ARRAY_FILTER_USE_BOTH);
         if (isset($data['role'])) {
             $data['role'] = StaffRole::from($data['role']);
         }
@@ -125,7 +149,7 @@ class ReportExportController extends Controller
         $user->forceFill($data)->save();
         $after = $user->fresh()->only(['designation', 'employee_code', 'phone', 'is_active']);
         $after['role'] = $user->fresh()->role?->value;
-        Audit::log('employee.updated', $user, $before, $after, $v['reason'] ?? null, $request->user());
+        Audit::log($roleChange ? 'employee.role_changed' : 'employee.updated', $user, $before, $after, $v['reason'] ?? null, $request->user());
 
         return $this->ok($request, 'Employee updated.', ['user_id' => $user->id]);
     }
@@ -156,6 +180,11 @@ class ReportExportController extends Controller
                 $submitted = (array) (($v['sidebar'] ?? [])[$group] ?? []);
                 // Empty array = group fully hidden (not role default).
                 $sidebar[$group] = array_values(array_intersect($submitted, $validItems));
+                if ($group === 'command') {
+                    // Overview + Action Centre can never be hidden.
+                    $sidebar[$group] = array_values(array_unique(
+                        array_merge(['overview', 'action_centre'], $sidebar[$group])));
+                }
             }
             $options['sidebar'] = $sidebar;
         }
@@ -255,7 +284,7 @@ class ReportExportController extends Controller
 
     protected function fail(Request $request, string $message, int $status = 422): JsonResponse|RedirectResponse
     {
-        if ($request->expectsJson() || $status !== 422) {
+        if ($request->expectsJson() || $request->isMethod('GET')) {
             return response()->json(['ok' => false, 'message' => $message], $status);
         }
 

@@ -2,10 +2,13 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
 use App\Models\Task;
+use App\Models\TaskTemplate;
 use App\Models\User;
 use App\Services\TaskService;
 use Filament\Pages\Page;
@@ -18,6 +21,13 @@ use Illuminate\Support\Facades\Auth;
  */
 class TaskBoard extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['work', 'assign_board'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSquares2x2;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Work';
@@ -42,6 +52,13 @@ class TaskBoard extends Page
     /** @var array<int, array<string, mixed>> */
     public array $people = [];
 
+    public int $personFilter = 0;
+
+    public string $statusFilter = '';
+
+    /** @var array<int, array<string, mixed>> SOP templates for assign form */
+    public array $templates = [];
+
     public function mount(TaskService $tasks): void
     {
         $user = Auth::user();
@@ -52,8 +69,8 @@ class TaskBoard extends Page
             return;
         }
 
-        $personFilter = (int) request()->query('person', 0);
-        $statusFilter = (string) request()->query('status', '');
+        $personFilter = $this->personFilter = (int) request()->query('person', 0);
+        $statusFilter = $this->statusFilter = (string) request()->query('status', '');
 
         try {
             $query = Task::query()->with(['assignee', 'assets'])
@@ -84,9 +101,11 @@ class TaskBoard extends Page
                     'id' => $task->id,
                     'title' => $task->title,
                     'assignee' => $task->assignee?->name,
+                    'assigned_to' => $task->assigned_to,
                     'priority' => $task->priority,
                     'progress' => (int) $task->progress_percent,
                     'due_label' => $task->due_at?->format('d M, g:i A'),
+                    'due_value' => $task->due_at?->format('Y-m-d\TH:i'),
                     'overdue' => $task->isOverdue(),
                     'assets' => $task->assets->count(),
                     'blocked_reason' => $task->blocked_reason,
@@ -94,9 +113,17 @@ class TaskBoard extends Page
             ])->values()->all();
 
         try {
-            $this->people = User::query()->whereNotNull('role')->orderBy('name')
-                ->limit(50)->get(['id', 'name'])
-                ->map(fn (User $p) => ['id' => $p->id, 'name' => $p->name])->all();
+            $this->templates = TaskTemplate::query()->where('is_active', true)
+                ->orderBy('name')->limit(100)->get(['id', 'name'])
+                ->map(fn ($t) => ['id' => $t->id, 'name' => $t->name])->all();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        try {
+            $this->people = User::query()->whereNotNull('role')->where('is_active', true)->orderBy('name')
+                ->limit(50)->get(['id', 'name', 'designation'])
+                ->map(fn (User $p) => ['id' => $p->id, 'name' => $p->name.($p->designation ? ' · '.$p->designation : '')])->all();
         } catch (\Throwable $e) {
             report($e);
         }

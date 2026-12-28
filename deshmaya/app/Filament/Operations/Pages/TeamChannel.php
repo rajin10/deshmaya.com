@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -12,6 +14,15 @@ use Illuminate\Support\Facades\Auth;
 /** Team Channel shortcut (Step 6): opens the shared team thread. */
 class TeamChannel extends Inbox
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['conversation', 'team_channel'];
+    }
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Conversation';
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;
 
     protected static ?string $navigationLabel = 'Team Channel';

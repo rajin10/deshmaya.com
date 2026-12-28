@@ -1,6 +1,8 @@
 <?php
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -12,6 +14,13 @@ use Illuminate\Support\Facades\Auth;
 /** Advances (Step 8) Money group. OM all; others own only. */
 class Advances extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['money', 'advances'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowTrendingUp;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Money';
@@ -32,12 +41,16 @@ class Advances extends Page
         $user = Auth::user();
         $this->isManager = $payroll->isManager($user);
         $this->available = $payroll->available();
-        $this->outstandingTotal = \App\Support\Money::format($payroll->advanceOutstandingTotal());
+        // Global total is manager-only; others see only their own rows.
+        $this->outstandingTotal = $this->isManager
+            ? \App\Support\Money::format($payroll->advanceOutstandingTotal()) : '';
         if ($this->isManager) {
-            $this->staff = User::whereNotNull('role')->orderBy('name')
+            $this->staff = User::whereNotNull('role')->where('is_active', true)->orderBy('name')
                 ->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all();
         }
         $this->rows = $payroll->advancesFor($user)->map(fn ($a) => [
+            'id' => $a->id,
+            'can_act' => $this->isManager && in_array($a->status, ['outstanding', 'partially'], true),
             'name' => $a->user?->name ?? '—',
             'amount' => \App\Support\Money::format($a->amount),
             'adjusted' => \App\Support\Money::format($a->adjusted_amount),

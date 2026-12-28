@@ -1,6 +1,8 @@
 <x-filament-panels::page>
+    <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
-        @if (session('quality_status'))<p class="dm-note">{{ session('quality_status') }}</p>@endif
+        @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+                @if (session('quality_status'))<p class="dm-note">{{ session('quality_status') }}</p>@endif
         @if (session('quality_error'))<p class="dm-note dm-note-error">{{ session('quality_error') }}</p>@endif
 
         @if (! $available)
@@ -53,7 +55,7 @@
                                     <legend>QA checklist</legend>
                                     @foreach ($task['checklist'] as $item)
                                         <label>
-                                            <input type="checkbox" name="checklist[{{ $item['label'] }}]" value="1"
+                                            <input type="checkbox" name="checklist[]" value="{{ $item['label'] }}"
                                                 @checked($item['is_done'])>
                                             {{ $item['label'] }}
                                         </label>
@@ -62,24 +64,24 @@
                             @endif
                             <span class="dm-form-inline">
                                 <label>Score
-                                    <select name="score" class="dm-input">
+                                    <select name="score" class="dm-input" aria-label="Score">
                                         <option value="">No score</option>
                                         @for ($score = 5; $score >= 1; $score--)
                                             <option value="{{ $score }}">{{ $score }} / 5</option>
                                         @endfor
                                     </select>
                                 </label>
-                                <input name="defect_reason" class="dm-input" placeholder="Defect reason (for rework)">
-                                <input name="note" class="dm-input" placeholder="Review note">
+                                <input name="defect_reason" class="dm-input" placeholder="Defect reason (for rework)" maxlength="500" aria-label="Defect reason (for rework)">
+                                <input name="note" class="dm-input" placeholder="Review note" maxlength="1000" aria-label="Review note">
                             </span>
                             <span class="dm-live-actions">
                                 <button type="submit" name="decision" value="approved" class="dm-btn dm-btn-primary">Approve quality</button>
-                                <button type="submit" name="decision" value="rework" class="dm-btn">Send rework</button>
+                                <button type="submit" name="decision" value="rework" class="dm-btn" onclick="if(!this.form.defect_reason.value.trim()){alert('Write defect reason first.');this.form.defect_reason.focus();return false}">Send rework</button>
                             </span>
                         </form>
                     </article>
                 @empty
-                    <div class="dm-empty">Quality queue clear. Submitted proof will appear here for review.</div>
+                    <div class="dm-empty">All clear.</div>
                 @endforelse
             </section>
 
@@ -87,15 +89,15 @@
                 <h3>Person quality</h3>
                 <div class="dm-table-wrap">
                     <table class="dm-table">
-                        <thead><tr><th>Person</th><th>Reviewed tasks</th><th>First-time-right</th><th>Rework</th><th>Average score</th></tr></thead>
+                        <thead><tr><th scope="col">Person</th><th scope="col">Reviewed tasks</th><th scope="col">First-time-right</th><th scope="col">Rework</th><th scope="col">Average score</th></tr></thead>
                         <tbody>
                             @foreach ($teamStats as $row)
                                 <tr>
-                                    <td><strong>{{ $row['name'] }}</strong><small>{{ $row['designation'] }}</small></td>
-                                    <td>{{ $row['stats']['reviewed_tasks'] }}</td>
-                                    <td>{{ $row['stats']['first_time_right_percent'] !== null ? $row['stats']['first_time_right_percent'].'%' : '—' }}</td>
-                                    <td>{{ $row['stats']['rework_count'] }}</td>
-                                    <td>{{ $row['stats']['average_score'] !== null ? $row['stats']['average_score'].' / 5' : '—' }}</td>
+                                    <td data-label="Person"><strong>{{ $row['name'] }}</strong><small>{{ $row['designation'] }}</small></td>
+                                    <td data-label="Reviewed tasks">{{ $row['stats']['reviewed_tasks'] }}</td>
+                                    <td data-label="First-time-right">{{ $row['stats']['first_time_right_percent'] !== null ? $row['stats']['first_time_right_percent'].'%' : '—' }}</td>
+                                    <td data-label="Rework">{{ $row['stats']['rework_count'] }}</td>
+                                    <td data-label="Average score">{{ $row['stats']['average_score'] !== null ? $row['stats']['average_score'].' / 5' : '—' }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

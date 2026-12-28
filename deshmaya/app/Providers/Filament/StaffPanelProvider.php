@@ -6,6 +6,7 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Enums\ThemeMode;
 use Filament\Navigation\NavigationGroup;
 use Filament\Pages\Dashboard;
 use Filament\View\PanelsRenderHook;
@@ -41,10 +42,14 @@ abstract class StaffPanelProvider extends PanelProvider
      */
     protected function navigationGroups(): array
     {
-        // Locked sidebar groups belong to the Operation Manager panel;
-        // Sales/Business Development keep their plain dashboard sidebar.
+        // Sales/BD sidebar order (Sales75, BD64): Home, Quotes/Market
+        // (ungrouped) first, then Inbox, Daily Updates, Attendance.
         if ($this->panelId() !== 'operation-manager') {
-            return [];
+            return [
+                NavigationGroup::make('Conversation'),
+                NavigationGroup::make('Work'),
+                NavigationGroup::make('People'),
+            ];
         }
 
         return collect(config('dashboard.sidebar', []))
@@ -62,6 +67,10 @@ abstract class StaffPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Green,
             ])
+            // Dark mode is Filament native (user-menu switcher, stored
+            // by Filament as localStorage "theme"); light by default.
+            ->darkMode()
+            ->defaultThemeMode(ThemeMode::Light)
             ->login()
             ->passwordReset()
             ->pages($this->panelPages())
@@ -86,7 +95,7 @@ abstract class StaffPanelProvider extends PanelProvider
                     }
 
                     return new HtmlString(
-                        '<script defer src="'.asset('js/desh-maya-presence.js').'"'
+                        '<script defer src="'.asset('js/desh-maya-presence.js').'?v='.(file_exists(public_path('js/desh-maya-presence.js')) ? filemtime(public_path('js/desh-maya-presence.js')) : '1').'"'
                         .' data-heartbeat-url="'.e(route('presence.heartbeat')).'"'
                         .' data-heartbeat-minutes="'.(int) config('dashboard.heartbeat_minutes', 5).'"></script>'
                     );
@@ -99,38 +108,134 @@ abstract class StaffPanelProvider extends PanelProvider
                     if (! auth()->check()) {
                         return new HtmlString('');
                     }
-                    $logo = asset('images/deshmaya-footer-logo.jpeg');
-                    $home = url('/operations');
+                    $base = '/'.$this->panelPath();
+                    $isOm = $this->panelId() === 'operation-manager';
+                    $home = url($base);
                     $user = auth()->user();
-                    $identity = app(\App\Services\SettingService::class)->group('identity');
-                    $photo = $identity['om_media_path'] ?? $identity['om_fallback_photo'] ?? $user->photo_path ?? null;
+                    $identity = $isOm ? app(\App\Services\SettingService::class)->group('identity') : [];
+                    $photo = (($identity['om_media_type'] ?? 'photo') === 'video'
+                        ? ($identity['om_fallback_photo'] ?? $user->photo_path ?? null)
+                        : ($identity['om_media_path'] ?? $identity['om_fallback_photo'] ?? $user->photo_path ?? null));
+                    $displayName = filled($identity['om_name'] ?? null) ? $identity['om_name'] : $user->name;
+                    $displayRole = filled($identity['om_designation'] ?? null) ? $identity['om_designation'] : $user->designationLabel();
+                    $tasksUrl = $isOm ? url('/operations/my-tasks') : $home.'#dm-tasks';
+                    $inboxUrl = url($base.'/inbox');
+                    $checkinUrl = url($base.'/attendance');
+                    $seeAllUrl = $isOm ? url('/operations/action-centre') : $inboxUrl;
+                    $roleUrl = $this->panelId() === 'sales-manager' ? url('/sales/quotes')
+                        : ($this->panelId() === 'business-development' ? url('/business-development/market') : $home);
+                    $roleLabel = $this->panelId() === 'sales-manager' ? 'Quotes' : 'Market';
                     $photoUrl = $photo ? (str_starts_with($photo, 'http') ? $photo : asset('storage/'.$photo)) : null;
-                    $notifTotal = 0; $notifItems = '';
-                    try { $ac = app(\App\Services\ActionCentreService::class)->forUser($user); $notifTotal = (int) $ac['total'];
-                        foreach ($ac['items']->take(5) as $it) { $notifItems .= '<a href="'.e($it['link']).'"><strong>'.e($it['title']).'</strong><small>'.e($it['meta']).'</small></a>'; }
+                    // V43: identity video/ring/glass actually drive the header.
+                    $mediaType = $isOm ? (string) ($identity['om_media_type'] ?? 'photo') : 'photo';
+                    $mediaPath = $isOm ? ($identity['om_media_path'] ?? null) : null;
+                    $mediaUrl = $mediaPath ? (str_starts_with($mediaPath, 'http') ? $mediaPath : asset('storage/'.$mediaPath)) : null;
+                    $ring = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($identity['om_ring_color'] ?? '')) ? $identity['om_ring_color'] : '#145a32';
+                    $glass = $isOm && is_numeric($identity['om_glass_opacity'] ?? null)
+                        ? max(0.55, min(1.0, (float) $identity['om_glass_opacity'])) : 0.96;
+                    $notifTotal = 0; $notifItems = ''; $notifStates = [];
+                    try { $ac = app(\App\Services\ActionCentreService::class)->forUser($user);
+                        // Server read/working state (all devices); guarded
+                        // so a pre-migration database still renders.
+                        try { $notifStates = \App\Models\NotificationState::query()
+                            ->where('user_id', $user->id)->pluck('state', 'notification_key')->all();
+                        } catch (\Throwable) {}
+                        $readCount = $ac['items']->filter(fn ($it) => ($notifStates[$it['key'] ?? ''] ?? null) === 'read')->count();
+                        $notifTotal = max(0, (int) $ac['total'] - $readCount);
+                        foreach ($ac['items']->take(5) as $it) {
+                            $type = $it['type'] ?? '';
+                            $href = $isOm ? $it['link'] : match ($type) {
+                                'missing_check_in' => $checkinUrl,
+                                'urgent_message' => $inboxUrl,
+                                'missing_daily_update' => url($base.'/daily-updates'),
+                                default => $home.'#dm-tasks',
+                            };
+                            $state = $notifStates[$it['key'] ?? ''] ?? '';
+                            $notifItems .= '<span class="dm-notif-row'.($state ? ' dm-'.$state : '').'" data-key="'.e($it['key'] ?? md5($it['title'])).'"'.($state === 'read' ? ' style="display:none"' : '').'>'
+                                .'<a class="dm-notif-item" href="'.e($href).'"><strong>'.e($it['title']).'</strong><small>'.e($it['meta']).'</small></a>'
+                                .'<span class="dm-notif-actions"><button type="button" data-act="read">Read</button><button type="button" data-act="working">Working</button></span></span>';
+                        }
                     } catch (\Throwable) {}
                     if ($notifItems === '') { $notifItems = '<span class="dm-notif-empty">No new notification</span>'; }
-                    $avatar = $photoUrl ? '<img src="'.e($photoUrl).'" alt="">' : '<span>'.e($user->initials()).'</span>';
+                    $avatar = ($mediaType === 'video' && $mediaUrl)
+                        ? '<video src="'.e($mediaUrl).'"'.($photoUrl ? ' poster="'.e($photoUrl).'"' : '').' muted loop autoplay playsinline aria-hidden="true"></video>'
+                        : ($photoUrl ? '<img src="'.e($photoUrl).'" alt="">' : '<span>'.e($user->initials()).'</span>');
                     return new HtmlString(
-                        '<header class="dm-global-header">'
-                        .'<a class="dm-gh-profile" href="'.$home.'"><span class="dm-gh-avatar">'.$avatar.'<i></i></span><span class="dm-gh-meta"><strong>'.e($identity['om_name'] ?? $user->name).'</strong><small>'.e($identity['om_designation'] ?? $user->designation ?? $user->role?->label() ?? 'Desh Maya').' · Desh Maya</small></span></a>'
-                        .'<span class="dm-notif-wrap"><button type="button" class="dm-gh-btn" aria-label="Notifications" onclick="document.getElementById(\'dm-notif-pop\').classList.toggle(\'dm-open\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7M10 20a2 2 0 0 0 4 0"/></svg>'.($notifTotal > 0 ? '<i class="dm-badge-point">'.$notifTotal.'</i>' : '').'</button><span class="dm-notif-pop" id="dm-notif-pop"><strong>Notifications</strong>'.$notifItems.'<a class="dm-notif-all" href="'.url('/operations/action-centre').'">See all</a></span></span>'
+                        '<header class="dm-global-header" style="--dm-glass:'.$glass.'">'
+                        .'<a class="dm-gh-profile" href="'.$home.'"><span class="dm-gh-avatar" style="border-color:'.e($ring).'">'.$avatar.'<i></i></span><span class="dm-gh-meta"><strong>'.e($displayName).'</strong><small>'.e($displayRole).' · Desh Maya</small></span></a>'
+                        .'<span class="dm-notif-wrap"><button type="button" class="dm-gh-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false" onclick="dmToggle(this,\'dm-notif-pop\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7M10 20a2 2 0 0 0 4 0"/></svg>'.($notifTotal > 0 ? '<i class="dm-badge-point" data-total="'.$notifTotal.'">'.$notifTotal.'</i>' : '').'</button><span class="dm-notif-pop" id="dm-notif-pop"><strong>Notifications</strong><small class="dm-notif-hint">Swipe or tap Read / Working</small>'.($notifTotal > 0 ? '<button type="button" class="dm-notif-markall" data-act-all="read">Mark all read</button>' : '').$notifItems.'<a class="dm-notif-all" href="'.$seeAllUrl.'">See all</a></span></span>'
                         .'</header>'
                         .'<nav class="dm-footer" aria-label="Quick navigation">'
-                        .'<a href="'.$home.'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg></a>'
-                        .'<a href="'.url('/operations/my-tasks').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg></a>'
-                        .'<button type="button" class="dm-menu-toggle" aria-label="Menu" onclick="document.getElementById(\'dm-bottom-sheet\').classList.toggle(\'dm-open\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>'
-                        .'<a href="'.url('/operations/inbox').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg></a>'
-                        .'<a href="'.url('/operations/attendance').'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 7v5l3 2"/></svg></a>'
+                        .'<a href="'.$home.'" aria-label="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><small data-en="Home" data-bn="হোম">Home</small></a>'
+                        .'<a href="'.$tasksUrl.'" aria-label="My tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg><small data-en="Tasks" data-bn="কাজ">Tasks</small></a>'
+                        .'<button type="button" class="dm-menu-toggle" aria-label="Menu" aria-haspopup="true" aria-expanded="false" onclick="dmToggle(this,\'dm-bottom-sheet\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg><small data-en="Menu" data-bn="মেনু">Menu</small></button>'
+                        .'<a href="'.$inboxUrl.'" aria-label="Inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg><small data-en="Inbox" data-bn="ইনবক্স">Inbox</small></a>'
+                        .'<a href="'.$checkinUrl.'" aria-label="Check-in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 7v5l3 2"/></svg><small data-en="Check-in" data-bn="চেক-ইন">Check-in</small></a>'
                         .'</nav>'
-                        .'<script>(function(){var K="dmNotifState";var st=JSON.parse(localStorage.getItem(K)||"{}");function save(){localStorage.setItem(K,JSON.stringify(st));var n=document.querySelectorAll(".dm-notif-item:not(.dm-read)").length;var b=document.querySelector(".dm-badge-point");if(b){b.textContent=n;b.style.display=n?"":"none";}}document.querySelectorAll(".dm-notif-item").forEach(function(el){var k=el.dataset.key;if(st[k]==="read"){el.classList.add("dm-read");el.style.display="none";}if(st[k]==="working"){el.classList.add("dm-working");}var x=0;el.addEventListener("touchstart",function(e){x=e.touches[0].clientX;},{passive:true});el.addEventListener("touchmove",function(e){var d=e.touches[0].clientX-x;el.style.transform="translateX("+d+"px)";el.style.background=d>0?"linear-gradient(90deg,#dbeafe,#fff)":"linear-gradient(90deg,#fff,#dcfce7)";},{passive:true});el.addEventListener("touchend",function(e){var d=e.changedTouches[0].clientX-x;el.style.transform="";if(d<-60){st[k]="read";el.classList.add("dm-read");el.style.display="none";}else if(d>60){st[k]="working";el.classList.add("dm-working");}save();});});save();})();</script>'
-                        .'<div class="dm-bottom-sheet" id="dm-bottom-sheet"><div class="dm-sheet-handle"></div><a href="'.url('/operations/action-centre').'">Action Centre</a><a href="'.url('/operations/work-intake').'">Work Intake</a><a href="'.url('/operations/employees').'">Employees</a><a href="'.url('/operations/attendance').'">Attendance</a><a href="'.url('/operations/payments').'">Payments</a><a href="'.url('/operations/salary-payroll').'">Salary</a><a href="'.url('/operations/reports').'">Reports</a><a href="'.url('/operations/identity-branding').'">Settings</a><button type="button" onclick="document.documentElement.classList.toggle(\'dark\');localStorage.setItem(\'dmDark\',document.documentElement.classList.contains(\'dark\'))">Dark mode</button><form method="POST" action="'.url('/operations/logout').'"><input type="hidden" name="_token" value="'.csrf_token().'"><button type="submit">Sign out</button></form></div>'
+                          .'<script>function dmToggle(btn,id){var el=document.getElementById(id);var open=el.classList.toggle("dm-open");btn.setAttribute("aria-expanded",open?"true":"false");}
+(function(){
+var NOTIF_URL='.json_encode(route('notifications.state')).';var CSRF='.json_encode(csrf_token()).';
+var HOME='.json_encode($home).';var TASKS='.json_encode($tasksUrl).';var INBOX='.json_encode($inboxUrl).';
+var st='.json_encode($notifStates, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT).';
+function postState(payload){try{fetch(NOTIF_URL,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","X-CSRF-TOKEN":CSRF},body:JSON.stringify(payload),keepalive:true}).catch(function(){});}catch(e){}}
+var badge=document.querySelector(".dm-badge-point");
+var badgeN=badge?(parseInt(badge.dataset.total||"0",10)||0):0;
+function updateBadge(){if(badge){badge.textContent=badgeN;badge.style.display=badgeN?"":"none";}}
+function setState(row,state,post){var k=row.dataset.key;var was=st[k];st[k]=state;
+row.classList.toggle("dm-read",state==="read");row.classList.toggle("dm-working",state==="working");
+row.style.display=state==="read"?"none":"";
+if(state==="read"&&was!=="read"&&badgeN>0)badgeN--;
+updateBadge();if(post!==false)postState({key:k,state:state});}
+document.querySelectorAll(".dm-notif-row").forEach(function(row){
+row.querySelectorAll("[data-act]").forEach(function(btn){btn.addEventListener("click",function(){setState(row,btn.dataset.act);});});
+var x=0,swiped=false;
+row.addEventListener("touchstart",function(e){x=e.touches[0].clientX;swiped=false;row.style.transition="none";},{passive:true});
+row.addEventListener("touchmove",function(e){var d=e.touches[0].clientX-x;row.style.transform="translateX("+d+"px)";},{passive:true});
+row.addEventListener("touchend",function(e){var d=e.changedTouches[0].clientX-x;row.style.transition="";row.style.transform="";if(d<-60){swiped=true;setState(row,"read");}else if(d>60){swiped=true;setState(row,"working");}});
+row.addEventListener("click",function(e){if(swiped){e.preventDefault();swiped=false;}});});
+updateBadge();
+var ma=document.querySelector("[data-act-all]");
+if(ma){ma.addEventListener("click",function(){postState({all:true,state:"read"});
+document.querySelectorAll(".dm-notif-row").forEach(function(row){setState(row,"read",false);});
+badgeN=0;updateBadge();});}
+function closeAll(){["dm-notif-pop","dm-bottom-sheet","dm-fab-menu"].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.remove("dm-open");});
+var help=document.getElementById("dm-shortcut-help");if(help)help.hidden=true;
+document.querySelectorAll("[aria-expanded]").forEach(function(b){b.setAttribute("aria-expanded","false");});}
+document.addEventListener("click",function(e){if(!e.target.closest(".dm-notif-wrap,.dm-footer,.dm-fab-wrap,.dm-bottom-sheet,.dm-shortcut-help"))closeAll();});
+document.querySelectorAll(".dm-footer a").forEach(function(a){try{if(new URL(a.href).pathname===location.pathname)a.setAttribute("aria-current","page");}catch(e){}});
+/* Bangla / English footer + menu labels */
+function applyLang(lang){document.querySelectorAll("[data-en][data-bn]").forEach(function(el){el.textContent=lang==="bn"?el.dataset.bn:el.dataset.en;});
+try{localStorage.setItem("dmLang",lang);}catch(e){}}
+var lang="en";try{lang=localStorage.getItem("dmLang")==="bn"?"bn":"en";}catch(e){}
+applyLang(lang);
+var langBtn=document.getElementById("dm-lang-toggle");
+if(langBtn){langBtn.addEventListener("click",function(){lang=lang==="bn"?"en":"bn";applyLang(lang);});}
+/* Keyboard: g then h/t/i, ? help, Esc close. Never while typing. */
+var gAt=0;
+document.addEventListener("keydown",function(e){
+if(e.key==="Escape"){closeAll();return;}
+if(e.metaKey||e.ctrlKey||e.altKey)return;
+var tag=(e.target&&e.target.tagName)||"";
+if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT"||(e.target&&e.target.isContentEditable))return;
+if(e.key==="?"){var help=document.getElementById("dm-shortcut-help");if(help)help.hidden=!help.hidden;return;}
+var now=Date.now();
+if(e.key==="g"||e.key==="G"){gAt=now;return;}
+if(now-gAt<900){var k=e.key.toLowerCase();
+if(k==="h"){location.href=HOME;}else if(k==="t"){location.href=TASKS;}else if(k==="i"){location.href=INBOX;}}
+});
+})();</script>'
+                        .'<div class="dm-bottom-sheet" id="dm-bottom-sheet"><div class="dm-sheet-handle"></div>'
+                        .($isOm
+                            ? '<a href="'.url('/operations/action-centre').'" data-en="Action Centre" data-bn="অ্যাকশন সেন্টার">Action Centre</a><a href="'.url('/operations/work-intake').'" data-en="Work Intake" data-bn="কাজের তালিকা">Work Intake</a><a href="'.url('/operations/employees').'" data-en="Employees" data-bn="কর্মী">Employees</a><a href="'.url('/operations/attendance').'" data-en="Attendance" data-bn="উপস্থিতি">Attendance</a><a href="'.url('/operations/payments').'" data-en="Payments" data-bn="পেমেন্ট">Payments</a><a href="'.url('/operations/salary-payroll').'" data-en="Salary" data-bn="বেতন">Salary</a><a href="'.url('/operations/reports').'" data-en="Reports" data-bn="রিপোর্ট">Reports</a><a href="'.url('/operations/identity-branding').'" data-en="Settings" data-bn="সেটিংস">Settings</a>'
+                            : '<a href="'.$home.'" data-en="Home" data-bn="হোম">Home</a><a href="'.$roleUrl.'">'.$roleLabel.'</a><a href="'.$inboxUrl.'" data-en="Inbox" data-bn="ইনবক্স">Inbox</a><a href="'.url($base.'/daily-updates').'" data-en="Daily update" data-bn="দৈনিক আপডেট">Daily update</a><a href="'.$tasksUrl.'" data-en="My tasks" data-bn="আমার কাজ">My tasks</a><a href="'.$checkinUrl.'" data-en="Attendance" data-bn="উপস্থিতি">Attendance</a>')
+                        .'<button type="button" id="dm-lang-toggle">বাংলা / English</button>'
+                        .'<button type="button" data-en="Dark mode" data-bn="ডার্ক মোড" onclick="var d=document.documentElement.classList.toggle(\'dark\');try{localStorage.setItem(\'theme\',d?\'dark\':\'light\');localStorage.removeItem(\'dmDark\')}catch(e){}">Dark mode</button><form method="POST" action="'.url($base.'/logout').'"><input type="hidden" name="_token" value="'.csrf_token().'"><button type="submit">Sign out</button></form></div>'
                         .'<div class="dm-fab-wrap"><div class="dm-fab-menu" id="dm-fab-menu">'
-                        .'<a href="'.url('/operations/assign-board').'">＋ Create task</a>'
-                        .'<a href="'.url('/operations/work-intake').'">▣ Work needed</a>'
-                        .'<a href="'.url('/operations/inbox').'">✉ Inbox</a>'
-                        .'<a href="'.url('/operations/attendance').'">◷ Check-in</a>'
-                        .'</div><button type="button" class="dm-fab" aria-label="Quick actions" onclick="document.getElementById(\'dm-fab-menu\').classList.toggle(\'dm-open\')">+</button></div>'
+                        .($isOm
+                            ? '<a href="'.url('/operations/assign-board').'">＋ Create task</a><a href="'.url('/operations/attendance').'">◷ Check-in</a>'
+                            : '<a href="'.url($base.'/daily-updates').'">✎ Daily update</a><a href="'.$checkinUrl.'">◷ Check-in</a>')
+                        .'</div><button type="button" class="dm-fab" aria-label="Quick actions" aria-haspopup="true" aria-expanded="false" onclick="dmToggle(this,\'dm-fab-menu\')">+</button></div>'
+                        .'<div class="dm-shortcut-help" id="dm-shortcut-help" hidden role="dialog" aria-label="Keyboard shortcuts"><strong>Keyboard</strong><p>g then h — Home</p><p>g then t — Tasks</p><p>g then i — Inbox</p><p>? — this help</p><p>Esc — close</p></div>'
                     );
                 },
             )

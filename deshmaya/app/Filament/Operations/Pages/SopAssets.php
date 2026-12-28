@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 use App\Enums\StaffRole;
@@ -14,6 +16,13 @@ use Illuminate\Support\Facades\Auth;
 /** SOP & Asset Library (Step 9): templates + task assets. */
 class SopAssets extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['work', 'sop_assets'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFolderOpen;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Work';

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -17,6 +19,13 @@ use Illuminate\Support\Facades\Auth;
  */
 class QualityReview extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['work', 'quality_review'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedStar;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Work';

@@ -1,6 +1,8 @@
 <x-filament-panels::page>
+    <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
-        @if (! $available)
+        @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+                @if (! $available)
             <div class="dm-empty">Announcements are starting. They will appear after the next deploy migration.</div>
         @else
             @forelse ($items as $item)
@@ -12,6 +14,12 @@
                     <p>{{ $item['body'] }}</p>
                     <p class="dm-note">{{ $item['sender'] }} · {{ $item['at'] }} ·
                         <a href="{{ url('/operations/inbox?conversation='.$item['conversation_id']) }}">Open thread</a></p>
+                    @if ($isManager)
+                        <form method="POST" action="{{ route('messages.pin', $item['id']) }}">
+                            @csrf
+                            <button class="dm-btn" type="submit" onclick="return confirm('Unpin this announcement?')">Unpin</button>
+                        </form>
+                    @endif
                 </article>
             @empty
                 <div class="dm-empty">No pinned announcements yet. The Operation Manager pins a broadcast and it stays here.</div>

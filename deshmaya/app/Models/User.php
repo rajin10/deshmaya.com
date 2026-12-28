@@ -53,6 +53,12 @@ class User extends Authenticatable implements FilamentUser
             return (bool) $this->is_admin;
         }
 
+        // OM / admin can open Sales + BD to check their dashboards.
+        if (in_array($panel->getId(), ['sales-manager', 'business-development'], true)
+            && ($this->is_admin || $this->isOperationManager())) {
+            return true;
+        }
+
         return $this->role?->panelId() === $panel->getId();
     }
 

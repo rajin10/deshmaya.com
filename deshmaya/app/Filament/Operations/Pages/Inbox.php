@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -18,6 +20,13 @@ use Illuminate\Support\Facades\Auth;
  */
 class Inbox extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['conversation', 'inbox'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleLeftRight;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Conversation';
@@ -31,6 +40,23 @@ class Inbox extends Page
     protected static ?string $slug = 'inbox';
 
     protected string $view = 'filament.operations.pages.inbox';
+
+    /** OM87: real unread count in the sidebar, own inbox only. */
+    public static function getNavigationBadge(): ?string
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return null;
+        }
+        $count = app(ConversationService::class)->unreadCount($user);
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): string|array|null
+    {
+        return 'danger';
+    }
 
     public bool $available = false;
 
@@ -107,9 +133,12 @@ class Inbox extends Page
             return null;
         }
 
+        // Latest 200, shown oldest-first. (Ascending + limit hid
+        // every message after the first 200.)
         $messages = $conversation->messages()
             ->with(['sender', 'attachments', 'mentions'])
-            ->limit(200)->get();
+            ->reorder('created_at', 'desc')->reorder('id', 'desc')
+            ->limit(200)->get()->reverse()->values();
 
         $conversations->markRead($user, $conversation);
 

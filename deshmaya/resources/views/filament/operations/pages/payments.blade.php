@@ -1,24 +1,26 @@
 <x-filament-panels::page>
+    <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
-        <section class="dm-section" aria-label="Payments">
+        @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+                <section class="dm-section" aria-label="Payments">
             <div class="dm-live-head"><h3>Payments · Money</h3>
-                <span class="dm-pill dm-pill-gold">Due {{ $totals['due_total'] ?? '0.00' }} ({{ $totals['due_count'] ?? 0 }})</span>
+                @if ($canPrepare)<span class="dm-pill dm-pill-gold">Due {{ $totals['due_total'] ?? '0.00' }} ({{ $totals['due_count'] ?? 0 }})</span>@endif
             </div>
             @if (session('money_status'))<p class="dm-note">{{ session('money_status') }}</p>@endif
             @if (session('money_error'))<p class="dm-note dm-note-error">{{ session('money_error') }}</p>@endif
             @if (! $available)
-                <div class="dm-empty">Payments are starting. They will appear once the database update runs.</div>
+                <div class="dm-empty">Coming soon.</div>
             @else
                 @if ($canPrepare)
                     <form method="POST" action="{{ url('/payments') }}" class="dm-form-grid">
                         @csrf
-                        <select name="type" required><option value="supplier">Supplier</option><option value="buyer">Buyer</option><option value="expense">Expense</option><option value="salary">Salary</option><option value="other">Other</option></select>
-                        <select name="direction" required><option value="out">Out (pay)</option><option value="in">In (receive)</option></select>
-                        <input name="party_name" required placeholder="Party name">
-                        <input name="amount" type="number" step="0.01" min="0.01" required placeholder="Amount BDT">
-                        <select name="method"><option value="bank">Bank</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="cash">Cash</option><option value="other">Other</option></select>
-                        <input name="due_at" type="date" aria-label="Due date">
-                        <input name="reference" placeholder="Reference (optional)">
+                        <select name="type" required aria-label="Type"><option value="supplier">Supplier</option><option value="buyer">Buyer</option><option value="expense">Expense</option><option value="salary">Salary</option><option value="other">Other</option></select>
+                        <select name="direction" required aria-label="Direction"><option value="out">Out (pay)</option><option value="in">In (receive)</option></select>
+                        <input name="party_name" required placeholder="Party name" maxlength="255" aria-label="Party name" value="{{ old('party_name') }}">
+                        <input name="amount" type="number" step="0.01" min="0.01" required placeholder="Amount BDT" aria-label="Amount BDT" value="{{ old('amount') }}">
+                        <select name="method" aria-label="Method"><option value="bank">Bank</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="cash">Cash</option><option value="other">Other</option></select>
+                        <input name="due_at" type="date" aria-label="Due date" value="{{ old('due_at') }}">
+                        <input name="reference" placeholder="Reference (optional)" maxlength="255" aria-label="Reference" value="{{ old('reference') }}">
                         <button type="submit" class="dm-btn dm-btn-primary">Prepare payment</button>
                     </form>
                     <p class="dm-note">Accounts prepares. Only Operation Manager approves / releases / refunds (password confirm).</p>
@@ -27,23 +29,29 @@
                     <div class="dm-empty">No payments yet.</div>
                 @else
                     <div class="dm-table-wrap"><table class="dm-table">
-                        <thead><tr><th>Party</th><th>Type</th><th>Amount</th><th>Method</th><th>Due</th><th>Status</th>@if ($isManager)<th>Action</th>@endif</tr></thead>
+                        <thead><tr><th scope="col">Party</th><th scope="col">Type</th><th scope="col">Amount</th><th scope="col">Method</th><th scope="col">Due</th><th scope="col">Status</th>@if ($isManager)<th scope="col">Action</th>@endif</tr></thead>
                         <tbody>
                         @foreach ($rows as $row)
                             <tr>
-                                <td><strong>{{ $row['party'] }}</strong><small>by {{ $row['creator'] }}</small></td>
-                                <td>{{ $row['type'] }} · {{ $row['direction'] }}</td>
-                                <td class="dm-num">{{ $row['amount'] }}</td>
-                                <td>{{ $row['method'] }}</td><td>{{ $row['due'] }}</td>
-                                <td><span class="dm-pill">{{ $row['status'] }}</span></td>
+                                <td data-label="Party"><strong>{{ $row['party'] }}</strong><small>by {{ $row['creator'] }}</small></td>
+                                <td data-label="Type">{{ ucfirst($row['type']) }} · {{ $row['direction'] === 'in' ? 'In' : 'Out' }}</td>
+                                <td class="dm-num" data-label="Amount">{{ $row['amount'] }}</td>
+                                <td data-label="Method">{{ ucfirst($row['method']) }}</td><td data-label="Due">{{ $row['due'] }}</td>
+                                <td data-label="Status"><span class="dm-pill">{{ $row['status'] }}</span></td>
                                 @if ($isManager)
-                                <td>
-                                    <form method="POST" action="{{ url('/payments/'.$row['id'].'/transition') }}">
+                                <td data-label="Action">
+                                    @php $actions = match ($row['status']) { 'pending' => ['approve','release','hold','cancel'], 'approved' => ['release','hold','cancel'], 'held' => ['approve','release','cancel'], 'released' => ['refund'], default => [] }; @endphp
+                                    @if ($actions)
+                                    <form method="POST" action="{{ url('/payments/'.$row['id'].'/transition') }}" onsubmit="return confirm(this.action_name.value + ' payment {{ $row['amount'] }} to {{ $row['party'] }}?')">
                                         @csrf
-                                        <select name="action"><option value="approve">Approve</option><option value="release">Release</option><option value="hold">Hold</option><option value="refund">Refund</option><option value="cancel">Cancel</option></select>
-                                        <input name="password" type="password" placeholder="Password (release/refund)" autocomplete="current-password">
+                                        <select name="action" aria-label="Action" onchange="this.form.password.required = ['release','refund'].includes(this.value); this.form.action_name.value = this.options[this.selectedIndex].text">
+                                            @foreach ($actions as $a)<option value="{{ $a }}">{{ ucfirst($a) }}</option>@endforeach
+                                        </select>
+                                        <input type="hidden" name="action_name" value="{{ ucfirst($actions[0]) }}">
+                                        <input name="password" type="password" placeholder="Password (release/refund)" autocomplete="current-password" aria-label="Password (release/refund)">
                                         <button type="submit" class="dm-btn">Apply</button>
                                     </form>
+                                    @else<span class="dm-note">Done</span>@endif
                                 </td>
                                 @endif
                             </tr>

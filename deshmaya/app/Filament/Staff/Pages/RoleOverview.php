@@ -1,43 +1,120 @@
 <?php
+
 namespace App\Filament\Staff\Pages;
-use BackedEnum;
-use Filament\Support\Icons\Heroicon;
-use Filament\Pages\Dashboard;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Schema;
+
 use App\Models\Task;
-use App\Models\WorkIntakeItem;
+use App\Models\User;
 use App\Services\AttendanceService;
 use App\Services\PresenceService;
+use BackedEnum;
+use Filament\Pages\Dashboard;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 
+/**
+ * Sales / Business Development home. Short text, own tasks with real
+ * actions, correct check-in state. Role pages (quotes, partners)
+ * build on this in later versions.
+ */
 class RoleOverview extends Dashboard
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHome;
+
     protected static ?string $navigationLabel = 'Home';
+
     protected static ?string $title = 'Home';
+
     protected static ?string $slug = '';
+
     protected string $view = 'filament.staff.pages.role-overview';
+
     public array $me = [];
+
     public array $myTasks = [];
+
     public int $openTasks = 0;
-    public int $intakeOpen = 0;
+
+    public int $waitingTasks = 0;
+
+    public int $overdueTasks = 0;
+
+    public ?string $nextDue = null;
+
     public array $attendance = [];
+
     public string $focus = '';
+
+    /** Staff list for the simple task form (point 62). */
+    public array $people = [];
 
     public function mount(): void
     {
         $user = Auth::user();
-        $this->me = ['name' => $user->name, 'role' => $user->role?->label() ?? 'Team', 'initials' => $user->initials()];
+        $photo = $user->photo_path
+            ? (str_starts_with($user->photo_path, 'http') ? $user->photo_path : asset('storage/'.$user->photo_path))
+            : null;
+        $this->me = [
+            'name' => $user->name,
+            'role' => $user->designationLabel(),
+            'initials' => $user->initials(),
+            'photo' => $photo,
+        ];
+
         if (Schema::hasTable('tasks')) {
-            $tasks = Task::where('assigned_to', $user->id)->whereNotIn('status', ['approved','cancelled'])->orderBy('due_at')->limit(8)->get();
-            $this->myTasks = $tasks->map(fn ($t) => ['title' => $t->title, 'status' => $t->status, 'due' => $t->due_at?->format('d M, h:i A')])->all();
-            $this->openTasks = $tasks->count();
+            $open = Task::where('assigned_to', $user->id)
+                ->whereNotIn('status', ['approved', 'cancelled']);
+            $actionable = (clone $open)->whereNotIn('status', ['submitted', 'qa_review']);
+            $this->openTasks = (clone $actionable)->count();
+            $this->waitingTasks = (clone $open)->whereIn('status', ['submitted', 'qa_review'])->count();
+            $this->overdueTasks = (clone $actionable)
+                ->whereNotNull('due_at')->where('due_at', '<', now())->count();
+            $tasks = $open->with('checklist')->orderByRaw('due_at is null')->orderBy('due_at')
+                ->limit(request()->boolean('all') ? 50 : 12)->get();
+            $this->myTasks = $tasks->map(fn ($t) => [
+                'id' => $t->id,
+                'title' => $t->title,
+                'brief' => $t->brief,
+                'status' => $t->status,
+                'status_label' => str_replace('_', ' ', (string) $t->status),
+                'priority' => ucfirst((string) $t->priority),
+                'due' => $t->due_at?->format('d M, h:i A'),
+                'checklist' => $t->checklist->map(fn ($c) => [
+                    'id' => $c->id, 'label' => $c->label, 'is_done' => (bool) $c->is_done,
+                ])->all(),
+                'overdue' => $t->due_at !== null && $t->due_at->isPast()
+                    && ! in_array($t->status, ['submitted', 'qa_review'], true),
+            ])->all();
+            $this->nextDue = $tasks
+                ->firstWhere(fn ($t) => $t->due_at !== null
+                    && ! in_array($t->status, ['submitted', 'qa_review'], true))
+                ?->due_at?->format('d M, h:i A');
         }
-        if (Schema::hasTable('work_intake_items')) {
-            $this->intakeOpen = WorkIntakeItem::where('status', 'open')->count();
-        }
-        $session = app(AttendanceService::class)->todayFor($user); $this->attendance = ['checked_in' => (bool) ($session?->check_in_at)];
-        $this->focus = $this->openTasks > 0 ? 'Prothome sobcheye kacher deadline er kajta sesh koro.' : 'Notun kaj ashle ekhane dekhabe. Intake check koro.';
+
+        $session = app(AttendanceService::class)->todayFor($user);
+        $this->attendance = [
+            'checked_in' => (bool) ($session?->isCheckedIn()),
+            'checked_out' => (bool) ($session?->check_out_at),
+            'in_at' => $session?->check_in_at?->format('h:i A'),
+            'out_at' => $session?->check_out_at?->format('h:i A'),
+        ];
+
+        $this->focus = $this->overdueTasks > 0
+            ? $this->overdueTasks.' late task'.($this->overdueTasks > 1 ? 's' : '').'. Do those first.'
+            : ($this->openTasks > 0
+                ? 'Start with the nearest deadline.'
+                : ($this->waitingTasks > 0
+                    ? 'All sent for review. Nothing pending.'
+                    : 'No task now. New work will show here.'));
+
+        $this->people = User::query()->whereNotNull('role')
+            ->where(fn ($w) => $w->where('is_active', true)->orWhereNull('is_active'))
+            ->orderBy('name')->get()
+            ->map(fn (User $person) => [
+                'id' => $person->id,
+                'name' => $person->id === $user->id ? $person->name.' (me)' : $person->name,
+            ])->all();
+
         app(PresenceService::class)->touch($user, request()->path());
     }
 }

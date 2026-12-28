@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 use App\Enums\StaffRole;
@@ -13,6 +15,13 @@ use Illuminate\Support\Facades\Auth;
 /** Dashboard Options (Step 9, OM): per-role defaults + per-user toggles. */
 class DashboardOptions extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['people', 'dashboard_options'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAdjustmentsHorizontal;
 
     protected static string|\UnitEnum|null $navigationGroup = 'People';

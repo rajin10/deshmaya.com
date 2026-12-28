@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Task;
+use App\Models\TaskChecklist;
+use App\Models\TaskTemplate;
 use App\Models\WorkIntakeItem;
 use App\Services\TaskService;
 use Illuminate\Http\JsonResponse;
@@ -34,6 +36,7 @@ class TaskController extends Controller
             'asset_note' => ['nullable', 'string', 'max:2000'],
             'proof_requirement' => ['nullable', 'string', 'max:500'],
             'checklist' => ['nullable', 'string', 'max:5000'],
+            'template_id' => ['nullable', 'integer', 'exists:task_templates,id'],
             'override_reason' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -41,7 +44,7 @@ class TaskController extends Controller
         if (filled($validated['asset_title'] ?? null) || filled($validated['asset_url'] ?? null)) {
             $assets[] = [
                 'type' => $validated['asset_type'] ?? 'source_link',
-                'title' => $validated['asset_title'] ?: 'Source asset',
+                'title' => ($validated['asset_title'] ?? null) ?: 'Source asset',
                 'url' => $validated['asset_url'] ?? null,
                 'note' => $validated['asset_note'] ?? null,
                 'is_required' => true,
@@ -51,27 +54,28 @@ class TaskController extends Controller
             $assets[] = [
                 'type' => 'proof_requirement',
                 'title' => 'Proof required',
-                'note' => $validated['proof_requirement'],
+                'note' => $validated['proof_requirement'] ?? null,
                 'is_required' => true,
             ];
         }
 
-        if ($assets === []) { $assets[] = ['type'=>'brief','title'=>$item->title,'note'=>$item->description,'is_required'=>true]; }
+        [$templateBrief, $assets, $templateChecklist] = $this->applyTemplate($validated['template_id'] ?? null, $assets);
+        if ($assets === []) { $assets[] = ['type'=>'brief','title'=>$item->title,'note'=>$item->description ?: $item->title,'is_required'=>true]; }
         try {
             $task = $tasks->assign($request->user(), [
-                'title' => $validated['title'] ?: $item->title,
-                'brief' => $validated['brief'] ?? $item->description,
+                'title' => ($validated['title'] ?? null) ?: $item->title,
+                'brief' => ($validated['brief'] ?? null) ?: $templateBrief ?: $item->description,
                 'assigned_to' => $validated['assigned_to'],
                 'intake_item_id' => $item->id,
                 'priority' => $validated['priority'] ?? $item->priority,
                 'due_at' => $validated['due_at'] ?? $item->due_at,
-            ], $assets, $this->checklistLines($validated['checklist'] ?? null),
+            ], $assets, array_merge($templateChecklist, $this->checklistLines($validated['checklist'] ?? null)),
                 $validated['override_reason'] ?? null);
         } catch (\DomainException $e) {
             return $this->fail($request, $e->getMessage(), 422);
         }
 
-        return $this->ok($request, 'Task assigned with source assets.', ['task_id' => $task->id]);
+        return $this->ok($request, 'Task assigned.', ['task_id' => $task->id]);
     }
 
     /** OM creates a direct task (no intake item). */
@@ -93,6 +97,7 @@ class TaskController extends Controller
             'asset_note' => ['nullable', 'string', 'max:2000'],
             'proof_requirement' => ['nullable', 'string', 'max:500'],
             'checklist' => ['nullable', 'string', 'max:5000'],
+            'template_id' => ['nullable', 'integer', 'exists:task_templates,id'],
             'override_reason' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -100,7 +105,7 @@ class TaskController extends Controller
         if (filled($validated['asset_title'] ?? null) || filled($validated['asset_url'] ?? null)) {
             $assets[] = [
                 'type' => $validated['asset_type'] ?? 'source_link',
-                'title' => $validated['asset_title'] ?: 'Source asset',
+                'title' => ($validated['asset_title'] ?? null) ?: 'Source asset',
                 'url' => $validated['asset_url'] ?? null,
                 'note' => $validated['asset_note'] ?? null,
                 'is_required' => true,
@@ -109,20 +114,22 @@ class TaskController extends Controller
         if (filled($validated['proof_requirement'] ?? null)) {
             $assets[] = [
                 'type' => 'proof_requirement', 'title' => 'Proof required',
-                'note' => $validated['proof_requirement'], 'is_required' => true,
+                'note' => $validated['proof_requirement'] ?? null, 'is_required' => true,
             ];
         }
 
-        if ($assets === []) { $assets[] = ['type'=>'brief','title'=>$validated['title'],'note'=>$validated['brief'] ?? null,'is_required'=>true]; }
+        [$templateBrief, $assets, $templateChecklist] = $this->applyTemplate($validated['template_id'] ?? null, $assets);
+        if (empty($validated['brief']) && $templateBrief) { $validated['brief'] = $templateBrief; }
+        if ($assets === []) { $assets[] = ['type'=>'brief','title'=>$validated['title'],'note'=>($validated['brief'] ?? null) ?: $validated['title'],'is_required'=>true]; }
         try {
             $task = $tasks->assign($request->user(), $validated, $assets,
-                $this->checklistLines($validated['checklist'] ?? null),
+                array_merge($templateChecklist, $this->checklistLines($validated['checklist'] ?? null)),
                 $validated['override_reason'] ?? null);
         } catch (\DomainException $e) {
             return $this->fail($request, $e->getMessage(), 422);
         }
 
-        return $this->ok($request, 'Task assigned with source assets.', ['task_id' => $task->id]);
+        return $this->ok($request, 'Task assigned.', ['task_id' => $task->id]);
     }
 
     public function transition(Request $request, Task $task, TaskService $tasks): JsonResponse|RedirectResponse
@@ -144,6 +151,18 @@ class TaskController extends Controller
 
         return $this->ok($request, 'Task moved to '.$task->statusLabel().'.',
             ['task_id' => $task->id, 'status' => $task->status]);
+    }
+
+    public function toggleChecklist(Request $request, TaskChecklist $item, TaskService $tasks): JsonResponse|RedirectResponse
+    {
+        try {
+            $item = $tasks->toggleChecklist($request->user(), $item);
+        } catch (\DomainException $e) {
+            return $this->fail($request, $e->getMessage(), 403);
+        }
+
+        return $this->ok($request, $item->is_done ? 'Done: '.$item->label : 'Reopened: '.$item->label,
+            ['item_id' => $item->id, 'is_done' => (bool) $item->is_done]);
     }
 
     public function reassign(Request $request, Task $task, TaskService $tasks): JsonResponse|RedirectResponse
@@ -182,7 +201,7 @@ class TaskController extends Controller
         $item = WorkIntakeItem::create([
             'title' => $validated['title'],
             'source' => in_array($validated['source'] ?? null, WorkIntakeItem::SOURCES, true)
-                ? $validated['source'] : 'manual',
+                ? ($validated['source'] ?? 'manual') : 'manual',
             'description' => $validated['description'] ?? null,
             'priority' => $validated['priority'] ?? 'normal',
             'status' => 'new',
@@ -190,7 +209,35 @@ class TaskController extends Controller
             'created_by' => $request->user()->id,
         ]);
 
-        return $this->ok($request, 'Added to work intake.', ['intake_id' => $item->id]);
+        return $this->ok($request, 'Added to intake.', ['intake_id' => $item->id]);
+    }
+
+    /**
+     * OM80: SOP template fills brief (if empty), checklist and SOP
+     * asset lines in the assign form. Submitted text always wins.
+     *
+     * @return array{0: ?string, 1: array, 2: array}
+     */
+    protected function applyTemplate(?int $templateId, array $assets): array
+    {
+        if (! $templateId) {
+            return [null, $assets, []];
+        }
+        $template = TaskTemplate::query()->where('is_active', true)->find($templateId);
+        if (! $template) {
+            return [null, $assets, []];
+        }
+        foreach ((array) ($template->assets ?? []) as $line) {
+            $line = trim((string) $line);
+            if ($line !== '') {
+                $assets[] = ['type' => 'sop', 'title' => mb_substr($line, 0, 255),
+                    'note' => $line, 'is_required' => false];
+            }
+        }
+        $checklist = array_values(array_filter(array_map(
+            fn ($line) => trim((string) $line), (array) ($template->checklist ?? []))));
+
+        return [$template->brief, $assets, $checklist];
     }
 
     protected function checklistLines(?string $text): array
@@ -213,7 +260,7 @@ class TaskController extends Controller
 
     protected function fail(Request $request, string $message, int $code): JsonResponse|RedirectResponse
     {
-        if ($request->expectsJson() || $code !== 422) {
+        if ($request->expectsJson() || $request->isMethod('GET')) {
             return response()->json(['ok' => false, 'message' => $message], $code);
         }
 

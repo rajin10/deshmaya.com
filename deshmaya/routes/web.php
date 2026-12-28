@@ -6,6 +6,7 @@ use App\Http\Controllers\BlogSubmissionCoverController;
 use App\Http\Controllers\ContactMessageController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\AttendanceController;
+use App\Http\Controllers\NotificationStateController;
 use App\Http\Controllers\PresenceController;
 use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\ApprovalController;
@@ -14,6 +15,9 @@ use App\Http\Controllers\ReportExportController;
 use App\Http\Controllers\DailyUpdateController;
 use App\Http\Controllers\QualityReviewController;
 use App\Http\Controllers\TaskController;
+use App\Http\Controllers\SalesToolsController;
+use App\Http\Controllers\BdMarketController;
+use App\Http\Controllers\StaffQuoteController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\QuoteRequestController;
 use App\Http\Controllers\SeoController;
@@ -65,6 +69,10 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:10,1')
         ->name('presence.status');
 
+    // Notification read/working state on server (all devices).
+    Route::post('/notifications/state', [NotificationStateController::class, 'store'])
+        ->middleware('throttle:60,1')->name('notifications.state');
+
     // Dashboard attendance (Step 4): check-in/out + breaks, instant
     // presence touch in the service layer. Attendance != presence.
     Route::post('/attendance/check-in', [AttendanceController::class, 'checkIn'])
@@ -75,6 +83,8 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:20,1')->name('attendance.break.start');
     Route::post('/attendance/break/end', [AttendanceController::class, 'endBreak'])
         ->middleware('throttle:20,1')->name('attendance.break.end');
+    Route::post('/attendance/correct', [AttendanceController::class, 'correct'])
+        ->middleware('throttle:20,1')->name('attendance.correct');
 
     // Dashboard tasks (Step 5): intake assign with source assets,
     // status transitions with proof/blocked rules in TaskService.
@@ -86,6 +96,8 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:20,1')->name('tasks.store');
     Route::post('/tasks/{task}/transition', [TaskController::class, 'transition'])
         ->middleware('throttle:30,1')->name('tasks.transition');
+    Route::post('/checklist/{item}/toggle', [TaskController::class, 'toggleChecklist'])
+        ->middleware('throttle:60,1')->name('checklist.toggle');
     Route::post('/tasks/{task}/reassign', [TaskController::class, 'reassign'])
         ->middleware('throttle:20,1')->name('tasks.reassign');
 
@@ -138,6 +150,8 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:20,1')->name('payslips.hold');
     Route::post('/salary/advances', [MoneyController::class, 'storeAdvance'])
         ->middleware('throttle:20,1')->name('salary.advances.store');
+    Route::post('/salary/advances/{advance}/transition', [MoneyController::class, 'transitionAdvance'])
+        ->middleware('throttle:20,1')->name('salary.advances.transition');
     Route::post('/payments', [MoneyController::class, 'storePayment'])
         ->middleware('throttle:20,1')->name('payments.store');
     Route::post('/payments/{payment}/transition', [MoneyController::class, 'transitionPayment'])
@@ -157,4 +171,57 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:20,1')->name('dashboard-options.update');
     Route::post('/sop/templates', [ReportExportController::class, 'storeTemplate'])
         ->middleware('throttle:20,1')->name('sop.templates.store');
+
+    // Sales dashboard: buyer quote status (Sales/OM only in controller).
+    Route::post('/quotes/{quote}/status', [StaffQuoteController::class, 'updateStatus'])
+        ->middleware('throttle:30,1')->name('quotes.status');
+    Route::post('/contacts/{contact}/status', [StaffQuoteController::class, 'updateContactStatus'])
+        ->middleware('throttle:30,1')->name('contacts.status');
+
+    // Sales tools: quote owner/note/follow-up, quick task, photo proof,
+    // own-message edit/delete, target, shipments, greetings, price
+    // notes, stock status. Role rules live in SalesToolsController.
+    Route::post('/quotes/{quote}/assign', [SalesToolsController::class, 'assignQuote'])
+        ->middleware('throttle:30,1')->name('quotes.assign');
+    Route::post('/quotes/{quote}/details', [SalesToolsController::class, 'quoteDetails'])
+        ->middleware('throttle:30,1')->name('quotes.details');
+    Route::post('/tasks/quick', [SalesToolsController::class, 'quickTask'])
+        ->middleware('throttle:20,1')->name('tasks.quick');
+    Route::post('/tasks/{task}/submit-proof', [SalesToolsController::class, 'submitProof'])
+        ->middleware('throttle:20,1')->name('tasks.submit-proof');
+    Route::post('/messages/{message}/update', [SalesToolsController::class, 'updateMessage'])
+        ->middleware('throttle:30,1')->name('messages.update');
+    Route::post('/messages/{message}/delete', [SalesToolsController::class, 'deleteMessage'])
+        ->middleware('throttle:30,1')->name('messages.delete');
+    Route::post('/sales-target', [SalesToolsController::class, 'saveTarget'])
+        ->middleware('throttle:20,1')->name('sales-target.store');
+    Route::post('/shipments', [SalesToolsController::class, 'storeShipment'])
+        ->middleware('throttle:20,1')->name('shipments.store');
+    Route::post('/greeting-reminders', [SalesToolsController::class, 'storeGreeting'])
+        ->middleware('throttle:20,1')->name('greeting-reminders.store');
+    Route::post('/greeting-reminders/{reminder}/delete', [SalesToolsController::class, 'deleteGreeting'])
+        ->middleware('throttle:20,1')->name('greeting-reminders.delete');
+    Route::post('/price-notes', [SalesToolsController::class, 'storePriceNote'])
+        ->middleware('throttle:20,1')->name('price-notes.store');
+    Route::post('/products/{product}/stock-status', [SalesToolsController::class, 'updateStock'])
+        ->middleware('throttle:30,1')->name('products.stock-status');
+    // Business Development market workspace (BD/OM/admin in controller).
+    Route::post('/bd/notes', [BdMarketController::class, 'storeNote'])
+        ->middleware('throttle:30,1')->name('bd.notes.store');
+    Route::post('/bd/notes/{note}/delete', [BdMarketController::class, 'deleteNote'])
+        ->middleware('throttle:30,1')->name('bd.notes.delete');
+    Route::post('/bd/partners', [BdMarketController::class, 'storePartner'])
+        ->middleware('throttle:30,1')->name('bd.partners.store');
+    Route::post('/bd/partners/{partner}/status', [BdMarketController::class, 'updatePartnerStatus'])
+        ->middleware('throttle:30,1')->name('bd.partners.status');
+    Route::post('/bd/partners/{partner}/delete', [BdMarketController::class, 'deletePartner'])
+        ->middleware('throttle:30,1')->name('bd.partners.delete');
+    Route::post('/bd/targets', [BdMarketController::class, 'storeTarget'])
+        ->middleware('throttle:30,1')->name('bd.targets.store');
+    Route::post('/bd/targets/{target}/delete', [BdMarketController::class, 'deleteTarget'])
+        ->middleware('throttle:30,1')->name('bd.targets.delete');
+    Route::post('/bd/quotes/{quote}/assign', [BdMarketController::class, 'assignQuote'])
+        ->middleware('throttle:30,1')->name('bd.quotes.assign');
+    Route::post('/bd/tasks', [BdMarketController::class, 'storeTask'])
+        ->middleware('throttle:30,1')->name('bd.tasks.store');
 });

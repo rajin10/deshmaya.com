@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -12,6 +14,13 @@ use Illuminate\Support\Facades\Auth;
 /** Announcements (Step 6): pinned broadcast messages, read-only list. */
 class Announcements extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['conversation', 'announcements'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSpeakerWave;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Conversation';
@@ -28,6 +37,8 @@ class Announcements extends Page
 
     public bool $available = false;
 
+    public bool $isManager = false;
+
     /** @var array<int, array<string, mixed>> */
     public array $items = [];
 
@@ -35,6 +46,7 @@ class Announcements extends Page
     {
         $user = Auth::user();
         $this->available = $conversations->available();
+        $this->isManager = $conversations->isManager($user);
 
         if (! $this->available || ! $user) {
             return;

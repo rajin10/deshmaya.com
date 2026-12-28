@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 use App\Enums\StaffRole;
@@ -13,6 +15,13 @@ use Illuminate\Support\Facades\Auth;
 /** Roles & Control (Step 9): role catalogue cards with member counts. */
 class RolesControl extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['people', 'roles_control'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
 
     protected static string|\UnitEnum|null $navigationGroup = 'People';
@@ -24,6 +33,13 @@ class RolesControl extends Page
 
     public array $roles = [];
     public bool $isManager = false;
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return (bool) $user && ($user->isOperationManager() || $user->is_admin);
+    }
 
     public function mount(): void
     {

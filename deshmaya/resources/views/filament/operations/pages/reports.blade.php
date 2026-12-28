@@ -1,16 +1,18 @@
-<x-filament-panels::page><div class="dm-home">
-<section class="dm-section"><div class="dm-live-head"><h3>Reports · {{ $summary['label'] ?? '' }}</h3>
+<x-filament-panels::page>
+    <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1><div class="dm-home">
+        @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+        <section class="dm-section"><div class="dm-live-head"><h3>Reports · {{ $summary['label'] ?? '' }}</h3>
 <form method="GET" action="{{ url()->current() }}" class="dm-form-inline">
-<select name="period" class="dm-input">@foreach ($periods as $value => $label)
+<select name="period" class="dm-input" aria-label="Period">@foreach ($periods as $value => $label)
 <option value="{{ $value }}" @selected($period === $value)>{{ $label }}</option>@endforeach</select>
-<input type="date" name="date" value="{{ $date }}" class="dm-input">
+<input type="date" name="date" value="{{ $date }}" class="dm-input" aria-label="Date">
 <button type="submit" class="dm-btn dm-btn-primary">View</button></form></div>
 <div class="dm-grid">
 <article class="dm-card dm-kpi"><span>Worked</span><strong class="dm-num">{{ $summary['attendance']['worked_label'] ?? '0h 00m' }}</strong>
 <p class="dm-note">{{ $summary['attendance']['present_days'] ?? 0 }} present · {{ $summary['attendance']['late_days'] ?? 0 }} late · {{ $summary['attendance']['absent_days'] ?? 0 }} absent · overtime {{ $summary['attendance']['overtime_label'] ?? '0h 00m' }}</p></article>
 <article class="dm-card dm-kpi"><span>Tasks done</span><strong class="dm-num">{{ $summary['tasks']['done'] ?? 0 }}</strong>
-<p class="dm-note">{{ $summary['tasks']['open'] ?? 0 }} open · {{ $summary['tasks']['overdue'] ?? 0 }} overdue · on-time {{ $summary['tasks']['on_time_percent'] ?? '—' }}%</p></article>
-<article class="dm-card dm-kpi"><span>Quality first-time-right</span><strong class="dm-num">{{ $summary['quality']['first_time_right_percent'] ?? '—' }}%</strong>
+<p class="dm-note">{{ $summary['tasks']['open'] ?? 0 }} open · {{ $summary['tasks']['overdue'] ?? 0 }} overdue · on-time {{ isset($summary['tasks']['on_time_percent']) ? $summary['tasks']['on_time_percent'].'%' : '—' }}</p></article>
+<article class="dm-card dm-kpi"><span>Quality first-time-right</span><strong class="dm-num">{{ isset($summary['quality']['first_time_right_percent']) ? $summary['quality']['first_time_right_percent'].'%' : '—' }}</strong>
 <p class="dm-note">{{ $summary['quality']['reviews'] ?? 0 }} reviews · average score {{ $summary['quality']['average_score'] ?? '—' }}</p></article>
 <article class="dm-card dm-kpi"><span>Daily updates</span><strong class="dm-num">{{ $summary['daily_updates']['submitted'] ?? 0 }}</strong>
 <p class="dm-note">{{ $summary['daily_updates']['approved'] ?? 0 }} approved · {{ $summary['daily_updates']['needs_correction'] ?? 0 }} needs correction</p></article>
@@ -27,11 +29,11 @@
 <h4>Person scorecard</h4>
 @if (empty($summary['scorecard']))<div class="dm-empty">No scorecard data yet.</div>
 @else<div class="dm-table-wrap"><table class="dm-table">
-<thead><tr><th>Person</th><th>Worked</th><th>Present/Late/Absent</th><th>Tasks done</th><th>Overdue</th><th>On-time</th><th>Quality FTR</th><th>Score</th><th>Updates</th></tr></thead><tbody>
-@foreach ($summary['scorecard'] as $row)<tr><td><strong>{{ $row['name'] }}</strong><small>{{ $row['designation'] }}</small></td>
-<td>{{ $row['worked'] }}</td><td>{{ $row['present_days'] }}/{{ $row['late_days'] }}/{{ $row['absent_days'] }}</td>
-<td>{{ $row['tasks_done'] }}</td><td>{{ $row['tasks_overdue'] }}</td>
-<td>{{ $row['on_time_percent'] ?? '—' }}%</td><td>{{ $row['quality_ftr_percent'] ?? '—' }}%</td>
-<td>{{ $row['quality_score'] ?? '—' }}</td><td>{{ $row['updates_submitted'] }}</td></tr>@endforeach
+<thead><tr><th scope="col">Person</th><th scope="col">Worked</th><th scope="col">Present/Late/Absent</th><th scope="col">Tasks done</th><th scope="col">Overdue</th><th scope="col">On-time</th><th scope="col">Quality FTR</th><th scope="col">Score</th><th scope="col">Updates</th></tr></thead><tbody>
+@foreach ($summary['scorecard'] as $row)<tr><td data-label="Person"><strong>{{ $row['name'] }}</strong><small>{{ $row['designation'] }}</small></td>
+<td data-label="Worked">{{ $row['worked'] }}</td><td data-label="Present/Late/Absent">{{ $row['present_days'] }}/{{ $row['late_days'] }}/{{ $row['absent_days'] }}</td>
+<td data-label="Tasks done">{{ $row['tasks_done'] }}</td><td data-label="Overdue">{{ $row['tasks_overdue'] }}</td>
+<td data-label="On-time">{{ isset($row['on_time_percent']) ? $row['on_time_percent'].'%' : '—' }}</td><td data-label="Quality FTR">{{ isset($row['quality_ftr_percent']) ? $row['quality_ftr_percent'].'%' : '—' }}</td>
+<td data-label="Score">{{ $row['quality_score'] ?? '—' }}</td><td data-label="Updates">{{ $row['updates_submitted'] }}</td></tr>@endforeach
 </tbody></table></div>@endif
 </section></div></x-filament-panels::page>

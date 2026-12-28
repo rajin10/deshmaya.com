@@ -1,11 +1,22 @@
 <x-filament-panels::page>
+    <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
-        <section class="dm-section" aria-label="Action centre">
+        @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+                <section class="dm-section" aria-label="Action centre">
             <div class="dm-live-head">
                 <h3>{{ $isManager ? 'Action Centre' : 'My actions' }}</h3>
                 <span class="dm-note">{{ $total }} waiting · sorted by severity, then oldest first</span>
                 <a class="dm-btn" href="{{ url()->current() }}">Refresh</a>
             </div>
+
+            <nav class="dm-chip-row" aria-label="Filter actions">
+                <a class="dm-chip {{ $typeFilter === '' ? 'dm-chip-on' : '' }}" href="{{ url()->current() }}">All {{ $total }}</a>
+                @foreach (['approval' => 'Approvals', 'quality' => 'Quality', 'overdue' => 'Overdue', 'blocked' => 'Blocked', 'not_started' => 'Not started', 'missing_check_in' => 'Check-in', 'missing_daily_update' => 'Update', 'urgent_message' => 'Urgent', 'intake' => 'Intake'] as $key => $label)
+                    @if (($counts[$key] ?? 0) > 0)
+                        <a class="dm-chip {{ $typeFilter === $key ? 'dm-chip-on' : '' }}" href="{{ url()->current() }}?type={{ $key }}">{{ $label }} {{ $counts[$key] }}</a>
+                    @endif
+                @endforeach
+            </nav>
 
             <div class="dm-pulse dm-action-counts" role="list" aria-label="Action counts">
                 @foreach (['approval' => 'approvals', 'quality' => 'quality', 'overdue' => 'overdue', 'blocked' => 'blocked', 'not_started' => 'not started', 'missing_check_in' => 'missing check-in', 'missing_daily_update' => 'missing update', 'urgent_message' => 'urgent messages', 'intake' => 'new intake'] as $key => $label)

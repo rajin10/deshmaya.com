@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -17,6 +19,13 @@ use Illuminate\Support\Facades\Auth;
  */
 class DailyUpdates extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['work', 'daily_updates'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Work';
@@ -38,6 +47,8 @@ class DailyUpdates extends Page
     public string $workDate = '';
 
     public bool $cutoffPassed = false;
+
+    public string $cutoffLabel = '';
 
     /** @var array<string, mixed> */
     public array $form = [];
@@ -61,6 +72,8 @@ class DailyUpdates extends Page
         $this->isManager = $updates->isManager($user);
         $this->workDate = $updates->workDate();
         $this->cutoffPassed = $updates->cutoffPassed();
+        $this->cutoffLabel = \Carbon\Carbon::parse(
+            config('dashboard.attendance.daily_update_cutoff', '21:00'))->format('g:i A');
 
         if (! $user) {
             return;

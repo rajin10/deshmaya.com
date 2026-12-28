@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Payment;
+use App\Models\SalaryAdvance;
 use App\Models\PayrollRun;
 use App\Models\Payslip;
 use App\Models\User;
@@ -86,6 +87,27 @@ class MoneyController extends Controller
         try { $a = $payroll->createAdvance($request->user(), User::findOrFail($v['user_id']), $v['amount'], $v['reason']); }
         catch (\DomainException $e) { return $this->fail($request, $e->getMessage()); }
         return $this->ok($request, 'Advance recorded.', ['advance_id' => $a->id]);
+    }
+
+    /** OM79: advance cancel / manual adjust, reason required. */
+    public function transitionAdvance(Request $request, SalaryAdvance $advance, PayrollService $payroll): JsonResponse|RedirectResponse
+    {
+        $v = $request->validate([
+            'action' => ['required', 'in:cancel,adjust'],
+            'amount' => ['nullable', 'numeric', 'min:0.01'],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+        try {
+            if ($v['action'] === 'cancel') {
+                $payroll->cancelAdvance($request->user(), $advance, $v['reason']);
+            } else {
+                if (empty($v['amount'])) {
+                    return $this->fail($request, 'Adjust needs an amount.');
+                }
+                $payroll->adjustAdvance($request->user(), $advance, $v['amount'], $v['reason']);
+            }
+        } catch (\DomainException $e) { return $this->fail($request, $e->getMessage()); }
+        return $this->ok($request, 'Advance '.$v['action'].' done.', ['advance_id' => $advance->id, 'status' => $advance->fresh()->status]);
     }
 
     public function storePayment(Request $request, PaymentService $payments): JsonResponse|RedirectResponse

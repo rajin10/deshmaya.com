@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -20,6 +22,13 @@ use Illuminate\Support\Facades\Auth;
  */
 class Attendance extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['people', 'attendance'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClock;
 
     protected static string|\UnitEnum|null $navigationGroup = 'People';
@@ -51,6 +60,8 @@ class Attendance extends Page
     /** @var array<int, array<string, mixed>> */
     public array $ownHistory = [];
 
+    public array $ownToday = [];
+
     public function mount(AttendanceService $attendance): void
     {
         $user = Auth::user();
@@ -58,13 +69,24 @@ class Attendance extends Page
         $this->available = $attendance->available();
 
         $requested = (string) request()->query('date', '');
-        $this->selectedDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', $requested)
-            ? $requested
-            : $attendance->workDate();
+        $valid = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $requested, $m)
+            && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+        $this->selectedDate = $valid ? $requested : $attendance->workDate();
 
         $monthStart = Carbon::parse($this->selectedDate)->startOfMonth();
         $monthEnd = Carbon::parse($this->selectedDate)->endOfMonth();
         $this->monthLabel = $monthStart->format('F Y');
+
+        if ($user && $this->available) {
+            $session = $attendance->todayFor($user);
+            $this->ownToday = [
+                'checked_in' => (bool) ($session?->isCheckedIn()),
+                'checked_out' => (bool) ($session?->check_out_at),
+                'in_at' => $session?->check_in_at?->format('h:i A'),
+                'out_at' => $session?->check_out_at?->format('h:i A'),
+                'on_break' => (bool) $session?->openBreak(),
+            ];
+        }
 
         if (! $this->available || ! $user) {
             return;
@@ -105,6 +127,10 @@ class Attendance extends Page
                 : (int) ($session?->worked_minutes ?? 0);
 
             return [
+                'user_id' => $member->id,
+                'session_id' => $session?->id,
+                'check_in_value' => $session?->check_in_at?->copy()->setTimezone($attendance->timezone())->format('Y-m-d\TH:i'),
+                'check_out_value' => $session?->check_out_at?->copy()->setTimezone($attendance->timezone())->format('Y-m-d\TH:i'),
                 'name' => $member->name,
                 'designation' => $member->designationLabel(),
                 'status' => $session?->status ?? 'not_checked_in',

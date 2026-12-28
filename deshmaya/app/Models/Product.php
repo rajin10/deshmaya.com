@@ -16,9 +16,12 @@ use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
-#[Fillable(['category_id', 'name', 'slug', 'sku', 'short_description', 'description', 'specs', 'packaging_options', 'season_months', 'supplier_guide_title', 'supplier_guide_url', 'is_featured', 'is_active', 'sort_order', 'seo_title', 'seo_description'])]
+#[Fillable(['category_id', 'name', 'slug', 'sku', 'short_description', 'description', 'specs', 'packaging_options', 'season_months', 'supplier_guide_title', 'supplier_guide_url', 'is_featured', 'is_active', 'sort_order', 'seo_title', 'seo_description', 'stock_status'])]
 class Product extends Model implements HasMedia
 {
+    /** Sales point 100: unknown until a person sets a real status. */
+    public const STOCK_STATUSES = ['unknown', 'available', 'low', 'out_of_stock'];
+
     /** @use HasFactory<ProductFactory> */
     use GeneratesUniqueSlug;
 

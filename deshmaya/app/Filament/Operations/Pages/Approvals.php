@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -19,6 +21,13 @@ use Illuminate\Support\Facades\Auth;
  */
 class Approvals extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['command', 'approvals'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCheckBadge;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Command';
@@ -32,6 +41,23 @@ class Approvals extends Page
     protected static ?string $slug = 'approvals';
 
     protected string $view = 'filament.operations.pages.approvals';
+
+    /** OM87: real pending count in the sidebar (manager only). */
+    public static function getNavigationBadge(): ?string
+    {
+        $user = Auth::user();
+        if (! $user || ! ($user->isOperationManager() || $user->is_admin)) {
+            return null;
+        }
+        $count = app(ApprovalService::class)->pendingCount();
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): string|array|null
+    {
+        return 'warning';
+    }
 
     public bool $available = false;
 

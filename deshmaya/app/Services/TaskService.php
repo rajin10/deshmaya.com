@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ContactMessage;
 use App\Models\QuoteRequest;
 use App\Models\Task;
+use App\Models\TaskChecklist;
 use App\Models\User;
 use App\Models\WorkIntakeItem;
 use App\Support\Audit;
@@ -225,6 +226,32 @@ class TaskService
         return $task->fresh();
     }
 
+    /** Tick / untick one checklist item. Assignee or OM only. */
+    public function toggleChecklist(User $actor, TaskChecklist $item): TaskChecklist
+    {
+        $task = $item->task;
+        if (! $task || ($task->assigned_to !== $actor->id && ! $this->isManager($actor))) {
+            throw new \DomainException('You can only update your own checklist.');
+        }
+        if (in_array($task->status, ['approved', 'cancelled'], true)) {
+            throw new \DomainException('This task is closed.');
+        }
+        $done = ! $item->is_done;
+        $item->update([
+            'is_done' => $done,
+            'done_by' => $done ? $actor->id : null,
+            'done_at' => $done ? now() : null,
+        ]);
+        $total = $task->checklist()->count();
+        if ($total > 0 && ! in_array($task->status, ['submitted', 'qa_review'], true)) {
+            $task->update(['progress_percent' => (int) round(
+                $task->checklist()->where('is_done', true)->count() * 100 / $total)]);
+        }
+        Audit::log('task.checklist', $task, after: ['item' => $item->label, 'done' => $done], actor: $actor);
+
+        return $item->fresh();
+    }
+
     /** OM reassign / deadline / priority change, always audited. */
     public function reassign(User $actor, Task $task, array $data, ?string $reason = null): Task
     {
@@ -382,7 +409,7 @@ class TaskService
                     'label' => ucwords(str_replace('_', ' ', $source)),
                     'count' => $items->count(),
                     'oldest' => $items->first()?->created_at,
-                    'items' => $items->take(5),
+                    'items' => $items->take(50),
                 ])->values();
         } catch (\Throwable $e) {
             report($e);
@@ -405,8 +432,17 @@ class TaskService
         $created = 0;
 
         try {
-            foreach (QuoteRequest::where('status', QuoteRequest::STATUS_NEW)
-                ->orderBy('created_at')->limit(100)->get() as $quote) {
+            // Batch the already-in-intake check: one query per source
+            // instead of one exists() per submission on every load.
+            $quotes = QuoteRequest::where('status', QuoteRequest::STATUS_NEW)
+                ->orderBy('created_at')->limit(100)
+                ->get(['id', 'product_name', 'company', 'name', 'country', 'quantity', 'unit', 'message']);
+            $knownQuotes = WorkIntakeItem::where('linked_type', QuoteRequest::class)
+                ->whereIn('linked_id', $quotes->pluck('id'))->pluck('linked_id')->flip();
+            foreach ($quotes as $quote) {
+                if ($knownQuotes->has($quote->id)) {
+                    continue;
+                }
                 $created += $this->intakeOnce('quote', QuoteRequest::class, $quote->id, [
                     'title' => 'Quote request: '.($quote->product_name ?: 'Product')
                         .' — '.($quote->company ?: $quote->name),
@@ -417,8 +453,15 @@ class TaskService
                 ]);
             }
 
-            foreach (ContactMessage::where('status', ContactMessage::STATUS_NEW)
-                ->orderBy('created_at')->limit(100)->get() as $message) {
+            $messages = ContactMessage::where('status', ContactMessage::STATUS_NEW)
+                ->orderBy('created_at')->limit(100)
+                ->get(['id', 'subject', 'name', 'message']);
+            $knownMessages = WorkIntakeItem::where('linked_type', ContactMessage::class)
+                ->whereIn('linked_id', $messages->pluck('id'))->pluck('linked_id')->flip();
+            foreach ($messages as $message) {
+                if ($knownMessages->has($message->id)) {
+                    continue;
+                }
                 $created += $this->intakeOnce('contact', ContactMessage::class, $message->id, [
                     'title' => 'Contact: '.($message->subject ?: $message->name),
                     'description' => $message->message,

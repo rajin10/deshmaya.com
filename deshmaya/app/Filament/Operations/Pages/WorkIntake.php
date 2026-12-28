@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -18,6 +20,13 @@ use Illuminate\Support\Facades\Auth;
  */
 class WorkIntake extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['command', 'work_intake'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedInboxArrowDown;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Command';
@@ -55,7 +64,7 @@ class WorkIntake extends Page
         $tasks->syncWebsiteIntake();
         $load = $tasks->openLoadByUser();
 
-        $this->groups = $tasks->intakeBySource()->map(fn (array $group) => [
+        $this->groups = ! $this->isManager ? [] : $tasks->intakeBySource()->map(fn (array $group) => [
             'label' => $group['label'],
             'count' => $group['count'],
             'oldest_label' => $group['oldest']?->diffForHumans() ?? '',
@@ -66,6 +75,7 @@ class WorkIntake extends Page
                 'priority' => $item->priority,
                 'age' => $item->created_at?->diffForHumans(),
                 'due_label' => $item->due_at?->format('d M, g:i A'),
+                'due_value' => $item->due_at?->format('Y-m-d\TH:i'),
             ])->all(),
         ])->all();
 

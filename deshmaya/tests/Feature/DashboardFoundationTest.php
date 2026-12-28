@@ -36,7 +36,7 @@ class DashboardFoundationTest extends TestCase
 
         // Role default from config/dashboard.php
         $this->assertSame(['overview'], $sales->dashboardOption('sidebar.command'));
-        $this->assertTrue($sales->sidebarItemVisible('business', 'buyers_leads'));
+        $this->assertTrue($sales->sidebarItemVisible('business', 'business_overview'));
         $this->assertFalse($sales->sidebarItemVisible('money', 'payments'));
         $this->assertFalse($sales->sidebarItemVisible('system', 'audit_log'));
 

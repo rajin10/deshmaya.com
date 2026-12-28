@@ -1,12 +1,14 @@
-<x-filament-panels::page><div class="dm-home">
-<section class="dm-section"><div class="dm-live-head"><h3>Export / Import</h3></div>
+<x-filament-panels::page>
+    <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1><div class="dm-home">
+        @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+        <section class="dm-section"><div class="dm-live-head"><h3>Export / Import</h3></div>
 @if (session('control_status'))<p class="dm-note">{{ session('control_status') }}</p>@endif
 @if (session('control_error'))<p class="dm-note dm-note-error">{{ session('control_error') }}</p>@endif
 
 @if (session('import_status'))<p class="dm-note">{{ session('import_status') }}</p>@endif
 @foreach ((array) session('import_errors', []) as $error)<p class="dm-note dm-note-error">{{ $error }}</p>@endforeach
 @foreach ((array) session('import_notes', []) as $note)<p class="dm-note">{{ $note }}</p>@endforeach
-<h4>Export CSV</h4><p class="dm-note">CSV now. XLSX/PDF later — no fake buttons. Exports are audit-logged and formula-safe.</p>
+<h4>Export CSV</h4><p class="dm-note">CSV download. Every export is logged.</p>
 @foreach ($exportTypes as $type)
 <form method="GET" action="{{ route('exports.download', $type['value']) }}" class="dm-form-inline">
 <strong>{{ $type['label'] }}</strong>
@@ -14,12 +16,12 @@
 <input type="date" name="to" value="{{ $to }}" class="dm-input" aria-label="To">
 <button type="submit" class="dm-btn">Download CSV</button></form>@endforeach
 @if ($isManager)<h4>Import CSV (Operation Manager)</h4>
-<p class="dm-note">Dry run first — nothing is written. Then upload the same file with Confirm. Passwords are never imported; new employees must reset password.</p>
+<p class="dm-note">1) Dry run check. 2) Same file, Confirm import. Confirm is blocked without dry run. Password never imported.</p>
 @foreach ($importTypes as $type)<article class="dm-card"><strong>{{ $type['label'] }}</strong>
 <a class="dm-btn" href="{{ route('imports.template', $type['value']) }}">Template CSV</a>
 <form method="POST" action="{{ route('imports.store', $type['value']) }}" enctype="multipart/form-data" class="dm-form-inline">@csrf
-<input type="file" name="file" accept=".csv,text/csv" required class="dm-input">
+<input type="file" name="file" accept=".csv,text/csv" required class="dm-input" aria-label="CSV file">
 <button type="submit" class="dm-btn">Dry run</button>
-<button type="submit" name="confirm" value="1" class="dm-btn dm-btn-primary">Confirm import</button></form></article>@endforeach
+<button type="submit" name="confirm" value="1" class="dm-btn dm-btn-primary" onclick="return confirm('Import now? Same file dry run must be done first.')">Confirm import</button></form></article>@endforeach
 @else<p class="dm-note">Import is Operation Manager only. You can export your own attendance, tasks, updates and payslips.</p>@endif
 </section></div></x-filament-panels::page>

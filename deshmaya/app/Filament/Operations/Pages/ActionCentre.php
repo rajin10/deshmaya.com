@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -17,6 +19,13 @@ use Illuminate\Support\Facades\Auth;
  */
 class ActionCentre extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['command', 'action_centre'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBolt;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Command';
@@ -35,6 +44,8 @@ class ActionCentre extends Page
 
     public int $total = 0;
 
+    public string $typeFilter = '';
+
     /** @var array<string, int> */
     public array $counts = [];
 
@@ -51,7 +62,11 @@ class ActionCentre extends Page
         }
 
         $result = $actions->forUser($user);
-        $this->items = $result['items']->all();
+        $type = (string) request()->query('type', '');
+        $this->typeFilter = in_array($type, ['approval', 'quality', 'overdue', 'blocked', 'not_started', 'missing_check_in', 'missing_daily_update', 'urgent_message', 'intake'], true) ? $type : '';
+        $this->items = $this->typeFilter === ''
+            ? $result['items']->all()
+            : $result['items']->where('type', $this->typeFilter)->values()->all();
         $this->counts = $result['counts'];
         $this->total = $result['total'];
     }

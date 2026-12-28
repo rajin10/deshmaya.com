@@ -1,9 +1,11 @@
 <x-filament-panels::page>
+    <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
-        @if (session('task_status'))<p class="dm-note">{{ session('task_status') }}</p>@endif
+        @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+                @if (session('task_status'))<p class="dm-note">{{ session('task_status') }}</p>@endif
         @if (session('task_error'))<p class="dm-note dm-note-error">{{ session('task_error') }}</p>@endif
         @if (! $available)
-            <div class="dm-empty">My tasks is starting. It will appear after the next deploy migration.</div>
+            <div class="dm-empty">Tasks will show after the next update.</div>
         @else
             @forelse ($tasks as $task)
                 <article class="dm-section dm-my-task">
@@ -14,10 +16,24 @@
                     <p class="dm-note">{{ ucfirst($task['priority']) }} @if ($task['due_label']) · Due {{ $task['due_label'] }} @endif
                         @if ($task['overdue']) · <span class="dm-pill dm-pill-late">Overdue</span>@endif</p>
                     @if ($task['brief'])<p>{{ $task['brief'] }}</p>@endif
+                    @if (! empty($task['blocked_reason']))<p class="dm-note dm-note-error">Blocked: {{ $task['blocked_reason'] }}</p>@endif
+                    @if (in_array($task['status'], ['submitted', 'qa_review'], true))<p class="dm-note">Sent. Waiting for review.</p>@endif
                     <span class="dm-progress"><i style="width: {{ $task['progress'] }}%"></i></span>
+                    <p class="dm-note">Progress {{ $task['progress'] }}%</p>
+                    @if (in_array($task['status'], ['accepted', 'in_progress'], true))
+                        <form method="POST" action="{{ route('tasks.transition', $task['id']) }}" class="dm-form dm-form-inline">@csrf
+                            <input type="hidden" name="status" value="in_progress">
+                            <label>Update progress
+                                <input name="progress" type="range" min="0" max="100" step="10" value="{{ $task['progress'] }}" aria-label="Progress percent"
+                                       oninput="this.nextElementSibling.textContent = this.value + '%'">
+                                <output>{{ $task['progress'] }}%</output>
+                            </label>
+                            <button class="dm-btn" type="submit">Save progress</button>
+                        </form>
+                    @endif
 
                     @if (! empty($task['assets']))
-                        <h4>Source assets</h4>
+                        <h4>Files &amp; links</h4>
                         <ul class="dm-assets">
                             @foreach ($task['assets'] as $asset)
                                 <li>
@@ -33,9 +49,15 @@
 
                     @if (! empty($task['checklist']))
                         <h4>Checklist</h4>
-                        <ul class="dm-assets">
+                        <ul class="dm-checklist">
                             @foreach ($task['checklist'] as $item)
-                                <li>{{ $item['is_done'] ? 'Done' : 'Pending' }} — {{ $item['label'] }}</li>
+                                <li>
+                                    <form method="POST" action="{{ route('checklist.toggle', $item['id']) }}">@csrf
+                                        <button type="submit" class="dm-check {{ $item['is_done'] ? 'dm-check-done' : '' }}"
+                                                aria-label="{{ $item['is_done'] ? 'Reopen' : 'Mark done' }}: {{ $item['label'] }}">{{ $item['is_done'] ? '✓' : '' }}</button>
+                                    </form>
+                                    <span @class(['dm-check-label-done' => $item['is_done']])>{{ $item['label'] }}</span>
+                                </li>
                             @endforeach
                         </ul>
                     @endif
@@ -57,18 +79,18 @@
                         @if (in_array($task['status'], ['accepted', 'in_progress'], true))
                             <form method="POST" action="{{ route('tasks.transition', $task['id']) }}" class="dm-form dm-form-inline">@csrf
                                 <input type="hidden" name="status" value="blocked">
-                                <input name="reason" required placeholder="Blocked reason" class="dm-input">
+                                <input name="reason" required placeholder="Blocked reason" class="dm-input" maxlength="500" aria-label="Blocked reason">
                                 <button class="dm-btn" type="submit">Blocked</button></form>
                             <form method="POST" action="{{ route('tasks.transition', $task['id']) }}" class="dm-form dm-form-inline">@csrf
                                 <input type="hidden" name="status" value="submitted">
-                                <input name="proof_url" placeholder="Proof link" class="dm-input">
-                                <input name="proof_note" placeholder="Proof note" class="dm-input">
-                                <button class="dm-btn dm-btn-primary" type="submit">Submit proof</button></form>
+                                <input name="proof_url" type="url" maxlength="1000" placeholder="Proof link" class="dm-input" aria-label="Proof link">
+                                <input name="proof_note" maxlength="2000" placeholder="Proof note" class="dm-input" aria-label="Proof note">
+                                <button class="dm-btn dm-btn-primary" type="submit" onclick="if(!this.form.proof_url.value.trim() && !this.form.proof_note.value.trim()){alert('Give proof link or note.');return false}">Submit proof</button></form>
                         @endif
                     </div>
                 </article>
             @empty
-                <div class="dm-empty">No open tasks assigned to you right now.</div>
+                <div class="dm-empty">No task now.</div>
             @endforelse
         @endif
     </div>

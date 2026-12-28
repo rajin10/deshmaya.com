@@ -27,7 +27,12 @@ class StaffDashboardsTest extends TestCase
             $this->actingAs($user)->get($ownPath)->assertOk();
 
             foreach (array_diff($panels, [$roleValue => $ownPath]) as $otherPath) {
-                $this->get($otherPath)->assertForbidden();
+                // OM can open Sales + BD to check; Sales/BD stay in own panel.
+                if ($roleValue === StaffRole::OperationManager->value) {
+                    $this->get($otherPath)->assertOk();
+                } else {
+                    $this->get($otherPath)->assertForbidden();
+                }
             }
 
             $this->get('/admin')->assertForbidden();
@@ -41,8 +46,9 @@ class StaffDashboardsTest extends TestCase
 
         $this->actingAs($admin)->get('/admin')->assertOk();
         $this->get('/operations')->assertForbidden();
-        $this->get('/sales')->assertForbidden();
-        $this->get('/business-development')->assertForbidden();
+        // Admin can preview Sales + BD dashboards.
+        $this->get('/sales')->assertOk();
+        $this->get('/business-development')->assertOk();
     }
 
     public function test_staff_panels_provide_login_and_password_reset_pages(): void
@@ -89,5 +95,336 @@ class StaffDashboardsTest extends TestCase
             $user = User::query()->where('email', $email)->firstOrFail();
             $this->assertTrue(password_verify($password, $user->password));
         }
+    }
+
+    public function test_sales_and_business_development_chrome_stays_inside_own_panel(): void
+    {
+        foreach ([StaffRole::SalesManager->value => '/sales', StaffRole::BusinessDevelopment->value => '/business-development'] as $roleValue => $path) {
+            $user = User::factory()->create(['name' => 'Own Panel User']);
+            $user->forceFill(['role' => StaffRole::from($roleValue)])->save();
+
+            $this->actingAs($user)->get($path)
+                ->assertOk()
+                ->assertSee('Own Panel User')
+                ->assertSee($path.'/logout', false)
+                ->assertDontSee('/operations/my-tasks', false)
+                ->assertDontSee('/operations/inbox', false)
+                ->assertDontSee('/operations/attendance', false)
+                ->assertDontSee('/operations/logout', false);
+        }
+    }
+
+    public function test_sales_home_shows_task_actions_and_checkout_state(): void
+    {
+        $user = User::factory()->create();
+        $user->forceFill([
+            'role' => StaffRole::SalesManager,
+            'designation' => 'Sales Lead',
+        ])->save();
+        \App\Models\Task::create([
+            'title' => 'Reply to buyer', 'assigned_to' => $user->id,
+            'assigned_by' => $user->id, 'status' => 'new', 'priority' => 'high',
+        ]);
+        \App\Models\AttendanceSession::create([
+            'user_id' => $user->id, 'work_date' => now('Asia/Dhaka')->toDateString(),
+            'check_in_at' => now()->subHours(8), 'check_out_at' => now(),
+            'status' => 'present',
+        ]);
+
+        $this->actingAs($user)->get('/sales')
+            ->assertOk()
+            ->assertSee('SALES LEAD')
+            ->assertSee('Reply to buyer')
+            ->assertSee('Accept')
+            ->assertSee('Checked out')
+            ->assertDontSee('>Check-in</button>', false);
+    }
+
+    public function test_notification_items_carry_swipe_key_and_badge_total(): void
+    {
+        $user = User::factory()->create();
+        $user->forceFill(['role' => StaffRole::BusinessDevelopment])->save();
+        \App\Models\Task::create([
+            'title' => 'Late partner follow-up', 'assigned_to' => $user->id,
+            'assigned_by' => $user->id, 'status' => 'in_progress',
+            'priority' => 'high', 'due_at' => now()->subDay(),
+        ]);
+
+        $this->actingAs($user)->get('/business-development')
+            ->assertOk()
+            ->assertSee('dm-notif-item', false)
+            ->assertSee('data-key="overdue-', false)
+            ->assertSee('data-total=', false)
+            ->assertSee('Swipe or tap Read / Working');
+    }
+
+    public function test_sales_quotes_and_bd_market_pages(): void
+    {
+        $quote = \App\Models\QuoteRequest::create([
+            'name' => 'Buyer One', 'company' => 'Fresh Imports',
+            'email' => 'buyer@example.com', 'country' => 'United Kingdom',
+            'product_name' => 'Green chilli', 'quantity' => 500, 'unit' => 'kg',
+            'status' => 'new',
+        ]);
+        $sales = User::factory()->create();
+        $sales->forceFill(['role' => StaffRole::SalesManager])->save();
+        $bd = User::factory()->create();
+        $bd->forceFill(['role' => StaffRole::BusinessDevelopment])->save();
+
+        $this->actingAs($sales)->get('/sales/quotes')
+            ->assertOk()->assertSee('Fresh Imports')->assertSee('Green chilli');
+        $this->actingAs($bd)->get('/sales/quotes')->assertForbidden();
+        $this->actingAs($bd)->get('/business-development/market')
+            ->assertOk()->assertSee('United Kingdom')->assertSee('Top products');
+        $this->actingAs($sales)->get('/business-development/market')->assertForbidden();
+
+        $this->actingAs($bd)->post(route('quotes.status', $quote->id), ['status' => 'quoted'])
+            ->assertSessionHas('quote_error');
+        $this->assertSame('new', $quote->fresh()->status);
+
+        $this->actingAs($sales)->post(route('quotes.status', $quote->id), ['status' => 'reviewing'])
+            ->assertRedirect()->assertSessionHas('quote_status');
+        $this->assertSame('reviewing', $quote->fresh()->status);
+    }
+
+    public function test_sales_and_bd_have_own_inbox_daily_update_and_attendance(): void
+    {
+        foreach ([StaffRole::SalesManager->value => '/sales', StaffRole::BusinessDevelopment->value => '/business-development'] as $roleValue => $path) {
+            $user = User::factory()->create(['name' => 'Own Page User']);
+            $user->forceFill(['role' => StaffRole::from($roleValue)])->save();
+
+            $this->actingAs($user)->get($path)
+                ->assertOk()
+                ->assertSee($path.'/inbox', false)
+                ->assertSee($path.'/daily-updates', false)
+                ->assertSee($path.'/attendance', false)
+                ->assertDontSee('/operations/inbox', false);
+            $this->get($path.'/inbox')->assertOk()->assertSee('Inbox');
+            $this->get($path.'/daily-updates')->assertOk();
+            // Own attendance only: no team table for staff.
+            $this->get($path.'/attendance')->assertOk()->assertSee('My attendance');
+        }
+
+        $sales = User::factory()->create();
+        $sales->forceFill(['role' => StaffRole::SalesManager])->save();
+        $this->actingAs($sales)->get('/business-development/inbox')->assertForbidden();
+        $this->get('/operations/inbox')->assertForbidden();
+    }
+
+    public function test_checklist_tick_updates_progress_and_blocks_others(): void
+    {
+        $sales = User::factory()->create();
+        $sales->forceFill(['role' => StaffRole::SalesManager])->save();
+        $other = User::factory()->create();
+        $other->forceFill(['role' => StaffRole::BusinessDevelopment])->save();
+        $task = \App\Models\Task::create([
+            'title' => 'Call buyer', 'assigned_to' => $sales->id,
+            'assigned_by' => $sales->id, 'status' => 'in_progress', 'priority' => 'normal',
+        ]);
+        $a = $task->checklist()->create(['label' => 'Prepare price', 'sort' => 0]);
+        $task->checklist()->create(['label' => 'Send quote', 'sort' => 1]);
+
+        $this->actingAs($sales)->get('/sales')->assertOk()->assertSee('Prepare price');
+        $this->post(route('checklist.toggle', $a->id))->assertRedirect()->assertSessionHas('task_status');
+        $this->assertTrue($a->fresh()->is_done);
+        $this->assertSame(50, $task->fresh()->progress_percent);
+
+        $this->actingAs($other)->post(route('checklist.toggle', $a->id))
+            ->assertRedirect()->assertSessionHas('task_error');
+        $this->assertTrue($a->fresh()->is_done);
+    }
+
+    public function test_invalid_attendance_date_falls_back_instead_of_error(): void
+    {
+        $sales = User::factory()->create();
+        $sales->forceFill(['role' => StaffRole::SalesManager])->save();
+
+        $this->actingAs($sales)->get('/sales/attendance?date=2026-99-99')->assertOk();
+        $this->get('/sales/attendance?date=2026-02-31')->assertOk();
+    }
+
+    public function test_sales_quote_search_and_bd_market_range(): void
+    {
+        \App\Models\QuoteRequest::create([
+            'name' => 'Buyer One', 'company' => 'Fresh Imports',
+            'email' => 'buyer@example.com', 'country' => 'United Kingdom',
+            'product_name' => 'Green chilli', 'status' => 'new',
+            'phone' => '01712345678',
+        ]);
+        \App\Models\QuoteRequest::create([
+            'name' => 'Buyer Two', 'company' => 'Desert Foods',
+            'email' => 'two@example.com', 'country' => 'Saudi Arabia',
+            'product_name' => 'Potato', 'status' => 'closed',
+        ]);
+        $sales = User::factory()->create();
+        $sales->forceFill(['role' => StaffRole::SalesManager])->save();
+        $bd = User::factory()->create();
+        $bd->forceFill(['role' => StaffRole::BusinessDevelopment])->save();
+
+        $this->actingAs($sales)->get('/sales/quotes?q=chilli')
+            ->assertOk()->assertSee('Fresh Imports')->assertDontSee('Desert Foods')
+            ->assertSee('https://wa.me/8801712345678', false);
+        $this->get('/sales/quotes?status=closed')
+            ->assertOk()->assertSee('Desert Foods')->assertDontSee('Fresh Imports');
+        $this->actingAs($bd)->get('/business-development/market?days=7')
+            ->assertOk()->assertSee('Quotes 7d');
+        $this->get('/business-development/market?days=999')
+            ->assertOk()->assertSee('Quotes 90d');
+    }
+
+    public function test_sales_contact_status_and_bd_conversion_cards(): void
+    {
+        $contact = \App\Models\ContactMessage::create([
+            'name' => 'Buyer One', 'company' => 'Fresh Imports',
+            'email' => 'buyer@example.com', 'country' => 'United Kingdom',
+            'message' => 'Need green chilli.', 'status' => 'new',
+        ]);
+        \App\Models\QuoteRequest::create([
+            'name' => 'Buyer One', 'company' => 'Fresh Imports',
+            'email' => 'buyer@example.com', 'country' => 'United Kingdom',
+            'product_name' => 'Green chilli', 'status' => 'quoted',
+        ]);
+        $sales = User::factory()->create();
+        $sales->forceFill(['role' => StaffRole::SalesManager])->save();
+        $bd = User::factory()->create();
+        $bd->forceFill(['role' => StaffRole::BusinessDevelopment])->save();
+
+        $this->actingAs($bd)->post(route('contacts.status', $contact->id), ['status' => 'read'])
+            ->assertSessionHas('quote_error');
+        $this->assertSame('new', $contact->fresh()->status);
+
+        $this->actingAs($sales)->post(route('contacts.status', $contact->id), ['status' => 'replied'])
+            ->assertRedirect()->assertSessionHas('quote_status');
+        $this->assertSame('replied', $contact->fresh()->status);
+        $this->assertNotNull($contact->fresh()->read_at);
+
+        $this->actingAs($sales)->get('/sales/quotes?page=999')
+            ->assertOk()->assertSee('1 quotes');
+        $this->actingAs($bd)->get('/business-development/market')
+            ->assertOk()->assertSee('Quoted/closed')->assertSee('100%')
+            ->assertSee('vs before');
+    }
+
+    public function test_v38_business_overview_counts_and_page_titles(): void
+    {
+        \App\Models\QuoteRequest::create([
+            'name' => 'Buyer One', 'company' => 'Fresh Imports',
+            'email' => 'buyer@example.com', 'country' => 'United Kingdom',
+            'product_name' => 'Green chilli', 'status' => 'new',
+        ]);
+        $om = User::factory()->create();
+        $om->forceFill(['role' => StaffRole::OperationManager])->save();
+
+        // Aggregate cards show real counts; sr-only h1 names the page.
+        $this->actingAs($om)->get('/operations/business')
+            ->assertOk()
+            ->assertSee('<h1 class="dm-sr-only">Business Overview</h1>', false)
+            ->assertSee('Quote requests')
+            ->assertSee('1 new — organise in Work Intake');
+        $this->get('/operations')
+            ->assertOk()
+            ->assertSee('<h1 class="dm-sr-only">Overview</h1>', false)
+            ->assertSee('Dhaka');
+        $this->get('/sales/quotes')
+            ->assertOk()
+            ->assertSee('<h1 class="dm-sr-only">Quotes</h1>', false);
+        $this->get('/business-development/market')
+            ->assertOk()
+            ->assertSee('<h1 class="dm-sr-only">Market</h1>', false)
+            ->assertSee('Quotes 90d');
+    }
+
+    public function test_v39_v41_employee_search_broadcast_checks_sales_30d_bd_country_csv(): void
+    {
+        $old = \App\Models\QuoteRequest::create([
+            'name' => 'Old Buyer', 'company' => 'Old Imports',
+            'email' => 'old@example.com', 'country' => 'Saudi Arabia',
+            'product_name' => 'Potato', 'status' => 'new',
+        ]);
+        $old->forceFill(['created_at' => now()->subDays(40)])->save();
+        \App\Models\QuoteRequest::create([
+            'name' => 'Buyer One', 'company' => 'Fresh Imports',
+            'email' => 'buyer@example.com', 'country' => 'United Kingdom',
+            'product_name' => 'Green chilli', 'status' => 'quoted',
+        ]);
+        $om = User::factory()->create();
+        $om->forceFill(['role' => StaffRole::OperationManager])->save();
+        $sales = User::factory()->create();
+        $sales->forceFill(['role' => StaffRole::SalesManager])->save();
+        $bd = User::factory()->create();
+        $bd->forceFill(['role' => StaffRole::BusinessDevelopment])->save();
+
+        // OM: employee search + add link, broadcast people are checkboxes.
+        $this->actingAs($om)->get('/operations/employees')
+            ->assertOk()->assertSee('dm-employee-search', false)
+            ->assertSee('Add via Import');
+        $this->get('/operations/broadcast')
+            ->assertOk()->assertSee('name="user_ids[]"', false)
+            ->assertSee('dm-people-check', false);
+
+        // Sales pulse counts last 30 days only: old "new" quote excluded.
+        $this->actingAs($sales)->get('/sales/quotes')
+            ->assertOk()->assertSee('Last 30 days')
+            ->assertSee('<strong>0</strong> New', false)
+            ->assertSee('<strong>1</strong> Quoted', false);
+
+        // BD: country filter narrows latest list, CSV button present.
+        $this->actingAs($bd)->get('/business-development/market?country='.urlencode('United Kingdom'))
+            ->assertOk()->assertSee('Green chilli')->assertDontSee('Fresh Imports')->assertDontSee('Old Imports')
+            ->assertSee('Download CSV')->assertSee('Show all countries');
+    }
+
+    public function test_v43_footer_labels_mark_all_read_and_system_health(): void
+    {
+        $om = User::factory()->create();
+        $om->forceFill(['role' => StaffRole::OperationManager, 'name' => 'OM Person'])->save();
+        $sales = User::factory()->create();
+        $sales->forceFill(['role' => StaffRole::SalesManager, 'name' => 'Sales Person'])->save();
+
+        // Footer small labels + mark-all-read on every dashboard chrome.
+        $this->actingAs($sales)->get('/sales')
+            ->assertOk()->assertSee('<small>Home</small>', false)
+            ->assertSee('<small>Check-in</small>', false)
+            ->assertSee('Sales Person')
+            ->assertSee('Your tasks, check-in and updates');
+        $this->actingAs($om)->get('/operations/system-health')
+            ->assertOk()->assertSee('Cache store')->assertSee('write/read ok')
+            ->assertSee('Queue connection');
+    }
+
+    public function test_v44_v47_table_labels_input_limits_break_leave_overtime(): void
+    {
+        $om = User::factory()->create();
+        $om->forceFill(['role' => StaffRole::OperationManager, 'name' => 'OM Person'])->save();
+        $sales = User::factory()->create();
+        $sales->forceFill(['role' => StaffRole::SalesManager, 'name' => 'Sales Person'])->save();
+
+        // V44/V45/V46: mobile table labels, input limits, old input kept.
+        $this->actingAs($om)->get('/operations/employees')
+            ->assertOk()->assertSee('data-label="Person"', false)
+            ->assertSee('<th scope="col">Role</th>', false);
+        $this->get('/operations/payments')
+            ->assertOk()->assertSee('name="party_name"', false)
+            ->assertSee('maxlength="255" aria-label="Party name"', false);
+
+        // V47: checked-in staff get break button + leave/overtime forms.
+        \App\Models\AttendanceSession::create([
+            'user_id' => $sales->id,
+            'work_date' => app(\App\Services\AttendanceService::class)->workDate(),
+            'check_in_at' => now(), 'status' => 'present',
+        ]);
+        $this->actingAs($sales)->get('/sales/attendance')
+            ->assertOk()->assertSee('Start break')
+            ->assertSee('Leave request')->assertSee('Request leave')
+            ->assertSee('Overtime request')->assertSee('Request overtime')
+            ->assertSee('data-label="Date"', false);
+
+        // Sales can actually send a leave request to the OM queue.
+        $this->post(route('leave-requests.store'), [
+            'type' => 'casual',
+            'from_date' => now()->addDay()->toDateString(),
+            'reason' => 'Family work',
+        ])->assertSessionHas('approval_status');
+        $this->assertDatabaseHas('leave_requests', ['user_id' => $sales->id, 'status' => 'pending']);
     }
 }

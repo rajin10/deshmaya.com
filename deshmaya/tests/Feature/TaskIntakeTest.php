@@ -144,4 +144,47 @@ class TaskIntakeTest extends TestCase
         $this->expectException(\DomainException::class);
         $tasks->transition($one, $othersTask, 'accepted');
     }
+
+    public function test_simple_assign_only_person_works(): void
+    {
+        // Regression: assign form sends no title/extra fields, and the
+        // intake item may have no description. Assign must still work.
+        $om = $this->staffUser(StaffRole::OperationManager);
+        $worker = $this->staffUser(StaffRole::SalesManager);
+        $item = WorkIntakeItem::create([
+            'title' => 'Call buyer', 'source' => 'manual',
+            'description' => null, 'priority' => 'normal',
+            'status' => 'new', 'created_by' => $om->id,
+        ]);
+
+        $this->actingAs($om)
+            ->post(route('intake.assign', $item->id), ['assigned_to' => $worker->id])
+            ->assertRedirect()
+            ->assertSessionHas('task_status', 'Task assigned.');
+
+        $this->assertDatabaseHas('tasks', [
+            'title' => 'Call buyer', 'assigned_to' => $worker->id,
+            'intake_item_id' => $item->id,
+        ]);
+        $this->assertSame('assigned', $item->fresh()->status);
+    }
+
+    public function test_direct_create_and_reassign_simple(): void
+    {
+        $om = $this->staffUser(StaffRole::OperationManager);
+        $one = $this->staffUser(StaffRole::SalesManager);
+        $two = $this->staffUser(StaffRole::BusinessDevelopment);
+
+        $this->actingAs($om)->post(route('tasks.store'), [
+            'title' => 'Call buyer', 'assigned_to' => $one->id,
+        ])->assertRedirect()->assertSessionHas('task_status', 'Task assigned.');
+
+        $task = Task::where('title', 'Call buyer')->firstOrFail();
+        $this->actingAs($om)->post(route('tasks.reassign', $task->id), [
+            'assigned_to' => $two->id, 'priority' => 'urgent',
+        ])->assertRedirect()->assertSessionHas('task_status', 'Task updated.');
+
+        $this->assertSame($two->id, $task->fresh()->assigned_to);
+        $this->assertSame('urgent', $task->fresh()->priority);
+    }
 }

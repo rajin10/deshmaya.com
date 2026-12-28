@@ -1,16 +1,57 @@
 <x-filament-panels::page>
+    <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
-        @if (session('task_status'))<p class="dm-note">{{ session('task_status') }}</p>@endif
+        @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+                @if (session('task_status'))<p class="dm-note">{{ session('task_status') }}</p>@endif
         @if (session('task_error'))<p class="dm-note dm-note-error">{{ session('task_error') }}</p>@endif
         @if (! $available)
-            <div class="dm-empty">Assign board is starting. It will appear after the next deploy migration.</div>
+            <div class="dm-empty">Coming soon.</div>
         @else
             @if ($isManager)
+                <section class="dm-section" aria-label="Create task">
+                    <h3>Create task</h3>
+                    <form method="POST" action="{{ route('tasks.store') }}" class="dm-form">
+                        @csrf
+                        <input name="title" required maxlength="255" value="{{ old('title') }}" placeholder="Task title" class="dm-input" aria-label="Task title">
+                        <select name="assigned_to" required class="dm-input" aria-label="Assign to">
+                            <option value="">Assign to…</option>
+                            @foreach ($people as $person)
+                                <option value="{{ $person['id'] }}">{{ $person['name'] }}</option>
+                            @endforeach
+                        </select>
+                        <select name="template_id" class="dm-input" aria-label="SOP template (optional)">
+                            <option value="">SOP template (optional)…</option>
+                            @foreach ($templates as $template)
+                                <option value="{{ $template['id'] }}" @selected((string) old('template_id') === (string) $template['id'])>{{ $template['name'] }}</option>
+                            @endforeach
+                        </select>
+                        <input name="due_at" type="datetime-local" class="dm-input" aria-label="Due date (optional)">
+                        <select name="priority" class="dm-input" aria-label="Priority">
+                            <option value="normal">Normal</option><option value="high">High</option>
+                            <option value="urgent">Urgent</option><option value="low">Low</option>
+                        </select>
+                        <details class="dm-extra"><summary>+ Extra options (optional)</summary>
+                            <textarea name="brief" placeholder="Short brief (optional)" class="dm-input" rows="2" maxlength="5000" aria-label="Short brief">{{ old('brief') }}</textarea>
+                            <input name="asset_url" type="url" maxlength="1000" placeholder="Link (optional)" class="dm-input" aria-label="Link" value="{{ old('asset_url') }}">
+                            <input name="proof_requirement" placeholder="Proof needed (optional)" class="dm-input" maxlength="1000" aria-label="Proof needed" value="{{ old('proof_requirement') }}">
+                            <textarea name="checklist" placeholder="Checklist — one per line (optional)" class="dm-input" rows="3" maxlength="5000" aria-label="Checklist — one per line">{{ old('checklist') }}</textarea>
+                        </details>
+                        <button type="submit" class="dm-btn dm-btn-primary">Assign task</button>
+                    </form>
+                </section>
+            @endif
+            @if ($isManager)
                 <form method="GET" class="dm-form dm-form-inline">
-                    <select name="person" class="dm-input">
+                    <select name="person" class="dm-input" aria-label="Person">
                         <option value="0">Everyone</option>
                         @foreach ($people as $person)
-                            <option value="{{ $person['id'] }}">{{ $person['name'] }}</option>
+                            <option value="{{ $person['id'] }}" @selected($person['id'] === $personFilter)>{{ $person['name'] }}</option>
+                        @endforeach
+                    </select>
+                    <select name="status" class="dm-input" aria-label="Status">
+                        <option value="">All status</option>
+                        @foreach (['new','accepted','in_progress','blocked','submitted','qa_review','rework','approved'] as $st)
+                            <option value="{{ $st }}" @selected($st === $statusFilter)>{{ ucwords(str_replace('_', ' ', $st)) }}</option>
                         @endforeach
                     </select>
                     <button type="submit" class="dm-btn">Filter</button>
@@ -26,6 +67,26 @@
                                 <small>{{ $task['assignee'] }} · {{ ucfirst($task['priority']) }} · {{ $task['assets'] }} asset(s)</small>
                                 @if ($task['due_label'])<small>Due {{ $task['due_label'] }} @if ($task['overdue']) · Overdue @endif</small>@endif
                                 @if ($task['blocked_reason'])<small>Blocked: {{ $task['blocked_reason'] }}</small>@endif
+                                @if ($isManager)
+                                    <details class="dm-extra"><summary>Edit</summary>
+                                        <form method="POST" action="{{ route('tasks.reassign', $task['id']) }}" class="dm-form">
+                                            @csrf
+                                            <select name="assigned_to" class="dm-input" aria-label="Assign to">
+                                                @foreach ($people as $person)
+                                                    <option value="{{ $person['id'] }}" @selected($person['id'] === $task['assigned_to'])>{{ $person['name'] }}</option>
+                                                @endforeach
+                                            </select>
+                                            <input name="due_at" type="datetime-local" value="{{ $task['due_value'] }}" class="dm-input" aria-label="Due date">
+                                            <select name="priority" class="dm-input" aria-label="Priority">
+                                                @foreach (['low','normal','high','urgent'] as $priority)
+                                                    <option value="{{ $priority }}" @selected($priority === $task['priority'])>{{ ucfirst($priority) }}</option>
+                                                @endforeach
+                                            </select>
+                                            <input name="reason" placeholder="Reason (optional)" class="dm-input" maxlength="500" aria-label="Reason">
+                                            <button type="submit" class="dm-btn dm-btn-primary">Save</button>
+                                        </form>
+                                    </details>
+                                @endif
                                 <span class="dm-progress"><i style="width: {{ $task['progress'] }}%"></i></span>
                             </article>
                         @empty

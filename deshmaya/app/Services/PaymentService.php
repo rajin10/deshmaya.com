@@ -76,6 +76,9 @@ class PaymentService
         $before = $payment->toArray();
         switch ($action) {
             case 'approve':
+                if (! in_array($payment->status, ['pending', 'held'], true)) {
+                    throw new \DomainException('Payment cannot be approved from '.$payment->status.'.');
+                }
                 $payment->update(['status' => 'approved', 'approved_by' => $actor->id]);
                 break;
             case 'release':
@@ -86,7 +89,7 @@ class PaymentService
                 $payment->update(['status' => 'released', 'released_by' => $actor->id, 'paid_at' => now()]);
                 break;
             case 'hold':
-                if ($payment->status === 'released') throw new \DomainException('Released payment cannot be held; refund instead.');
+                if (! in_array($payment->status, ['pending', 'approved'], true)) throw new \DomainException('Payment cannot be held from '.$payment->status.'.');
                 $payment->update(['status' => 'held']);
                 break;
             case 'refund':
@@ -95,7 +98,7 @@ class PaymentService
                 $payment->update(['status' => 'refunded']);
                 break;
             case 'cancel':
-                if ($payment->status === 'released') throw new \DomainException('Released payment cannot be cancelled; refund instead.');
+                if (! in_array($payment->status, ['pending', 'approved', 'held'], true)) throw new \DomainException('Payment cannot be cancelled from '.$payment->status.'.');
                 $payment->update(['status' => 'cancelled']);
                 break;
             default:

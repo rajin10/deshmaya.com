@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -32,6 +34,13 @@ use Illuminate\Support\Facades\Auth;
  */
 class Overview extends Dashboard
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['command', 'overview'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHome;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Command';
@@ -96,6 +105,17 @@ class Overview extends Dashboard
 
     public function mount(SettingService $settings, PresenceService $presence, AttendanceService $attendance, TaskService $tasks, ConversationService $conversations, ActionCentreService $actions, \App\Services\PaymentService $payments, \App\Services\PayrollService $payroll): void
     {
+        $this->loadData($settings, $presence, $attendance, $tasks, $conversations, $actions, $payments, $payroll, syncIntake: true);
+    }
+
+    /** OM99: live refresh every 30s (wire:poll in the blade). */
+    public function refreshOverview(SettingService $settings, PresenceService $presence, AttendanceService $attendance, TaskService $tasks, ConversationService $conversations, ActionCentreService $actions, \App\Services\PaymentService $payments, \App\Services\PayrollService $payroll): void
+    {
+        $this->loadData($settings, $presence, $attendance, $tasks, $conversations, $actions, $payments, $payroll, syncIntake: false);
+    }
+
+    protected function loadData(SettingService $settings, PresenceService $presence, AttendanceService $attendance, TaskService $tasks, ConversationService $conversations, ActionCentreService $actions, \App\Services\PaymentService $payments, \App\Services\PayrollService $payroll, bool $syncIntake): void
+    {
         $defaults = config('site-settings.groups.identity.values', []);
         $stored = $settings->group('identity');
         $identity = array_replace($defaults, array_filter($stored, fn ($value) => $value !== null && $value !== ''));
@@ -118,8 +138,7 @@ class Overview extends Dashboard
         $hour = (int) $nowDhaka->format('G');
         $this->greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening');
 
-        $this->missingCheckInCount = $attendance->missingCheckInCount();
-        $tasks->syncWebsiteIntake();
+        if ($syncIntake) { $tasks->syncWebsiteIntake(); }
         $this->taskCounts = $tasks->counts();
         $this->intakeRiver = $this->loadIntakeRiver($tasks);
         $monitor = $tasks->todayMonitor();

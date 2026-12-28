@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 use App\Models\ContactMessage;
@@ -15,6 +17,13 @@ use Illuminate\Support\Facades\Auth;
 /** Business overview (Step 9): quotes/contact/products/website at a glance. */
 class BusinessOverview extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['business', 'business_overview'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBriefcase;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Business';
@@ -27,31 +36,75 @@ class BusinessOverview extends Page
     public array $cards = [];
     public array $gaps = [];
 
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return (bool) $user && ($user->isOperationManager() || $user->is_admin);
+    }
+
     public function mount(): void
     {
-        $count = function (string $model, ?callable $scope = null): int {
+        // One aggregate query per table (was 11 count queries).
+        // A failed check shows "—", never a fake 0.
+        $stats = function (string $model, array $cases): ?array {
             try {
-                $q = $model::query();
-                if ($scope) $scope($q);
-                return (int) $q->count();
-            } catch (\Throwable $e) { report($e); return 0; }
+                $selects = ['COUNT(*) as total'];
+                $bindings = [];
+                foreach ($cases as $alias => [$column, $operator, $value]) {
+                    if ($operator === 'in') {
+                        $marks = implode(',', array_fill(0, count($value), '?'));
+                        $selects[] = "SUM(CASE WHEN {$column} IN ({$marks}) THEN 1 ELSE 0 END) as {$alias}";
+                        $bindings = array_merge($bindings, $value);
+                    } elseif ($operator === 'null') {
+                        $selects[] = "SUM(CASE WHEN {$column} IS NULL THEN 1 ELSE 0 END) as {$alias}";
+                    } else {
+                        $selects[] = "SUM(CASE WHEN {$column} {$operator} ? THEN 1 ELSE 0 END) as {$alias}";
+                        $bindings[] = $value;
+                    }
+                }
+                $row = $model::query()->selectRaw(implode(', ', $selects), $bindings)->first();
+
+                return collect($row?->getAttributes() ?? [])
+                    ->map(fn ($value) => (int) $value)->all();
+            } catch (\Throwable $e) {
+                report($e);
+
+                return null;
+            }
         };
+
+        $quotes = $stats(QuoteRequest::class, ['fresh' => ['status', '=', QuoteRequest::STATUS_NEW]]);
+        $contacts = $stats(ContactMessage::class, ['fresh' => ['status', '=', ContactMessage::STATUS_NEW]]);
+        $intake = $stats(WorkIntakeItem::class, ['open' => ['status', 'in', ['new', 'organised']]]);
+        $products = $stats(Product::class, [
+            'active' => ['is_active', '=', true],
+            'no_sku' => ['sku', 'null', null],
+            'no_packaging' => ['packaging_options', 'null', null],
+            'no_season' => ['season_months', 'null', null],
+            'no_guide' => ['supplier_guide_title', 'null', null],
+        ]);
+
+        $note = fn (?array $row, string $key, string $suffix): string => $row === null
+            ? 'Check failed — try again'
+            : $row[$key].' '.$suffix;
+
         $this->cards = [
-            ['label' => 'Quote requests', 'value' => $count(QuoteRequest::class),
-             'note' => $count(QuoteRequest::class, fn ($q) => $q->where('status', QuoteRequest::STATUS_NEW)).' new — organise in Work Intake'],
-            ['label' => 'Contact messages', 'value' => $count(ContactMessage::class),
-             'note' => $count(ContactMessage::class, fn ($q) => $q->where('status', ContactMessage::STATUS_NEW)).' new'],
-            ['label' => 'Open intake items', 'value' => $count(WorkIntakeItem::class,
-                fn ($q) => $q->whereIn('status', ['new', 'organised'])), 'note' => 'Waiting to be assigned with assets'],
-            ['label' => 'Products', 'value' => $count(Product::class),
-             'note' => $count(Product::class, fn ($q) => $q->where('is_active', true)).' active on website'],
+            ['label' => 'Quote requests', 'value' => $quotes['total'] ?? null,
+             'note' => $note($quotes, 'fresh', 'new — organise in Work Intake')],
+            ['label' => 'Contact messages', 'value' => $contacts['total'] ?? null,
+             'note' => $note($contacts, 'fresh', 'new')],
+            ['label' => 'Open intake items', 'value' => $intake['open'] ?? null,
+             'note' => $intake === null ? 'Check failed — try again' : 'Waiting to be assigned with assets'],
+            ['label' => 'Products', 'value' => $products['total'] ?? null,
+             'note' => $note($products, 'active', 'active on website')],
         ];
         // Completeness gaps: buyer-facing fields still empty.
         $this->gaps = [
-            ['label' => 'Missing SKU', 'value' => $count(Product::class, fn ($q) => $q->whereNull('sku'))],
-            ['label' => 'Missing packaging options', 'value' => $count(Product::class, fn ($q) => $q->whereNull('packaging_options'))],
-            ['label' => 'Missing season months', 'value' => $count(Product::class, fn ($q) => $q->whereNull('season_months'))],
-            ['label' => 'Missing supplier guide', 'value' => $count(Product::class, fn ($q) => $q->whereNull('supplier_guide_title'))],
+            ['label' => 'Missing SKU', 'value' => $products['no_sku'] ?? null],
+            ['label' => 'Missing packaging options', 'value' => $products['no_packaging'] ?? null],
+            ['label' => 'Missing season months', 'value' => $products['no_season'] ?? null],
+            ['label' => 'Missing supplier guide', 'value' => $products['no_guide'] ?? null],
         ];
     }
 }

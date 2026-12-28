@@ -1,6 +1,8 @@
 <?php
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -15,6 +17,13 @@ use Illuminate\Support\Facades\Auth;
  */
 class SalaryPayroll extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['money', 'salary_payroll'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedWallet;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Money';
@@ -39,7 +48,7 @@ class SalaryPayroll extends Page
         $this->available = $payroll->available();
         $this->currentMonth = now()->format('Y-m');
         if ($this->isManager) {
-            $this->staff = User::whereNotNull('role')->orderBy('name')
+            $this->staff = User::whereNotNull('role')->where('is_active', true)->orderBy('name')
                 ->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all();
             $this->structures = $payroll->structures()->map(fn ($s) => [
                 'user_id' => $s->user_id, 'name' => $s->user?->name ?? '—',

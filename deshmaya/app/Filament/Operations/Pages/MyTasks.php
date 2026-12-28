@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -18,6 +20,13 @@ use Illuminate\Support\Facades\Auth;
  */
 class MyTasks extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['work', 'my_tasks'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Work';
@@ -65,7 +74,7 @@ class MyTasks extends Page
             'thread_url' => ($thread = $conversations->ensureTaskThread($task))
                 ? url('/operations/inbox?conversation='.$thread->id) : null,
             'checklist' => $task->checklist->map(fn ($c) => [
-                'label' => $c->label, 'is_done' => (bool) $c->is_done,
+                'id' => $c->id, 'label' => $c->label, 'is_done' => (bool) $c->is_done,
             ])->all(),
         ])->all();
     }

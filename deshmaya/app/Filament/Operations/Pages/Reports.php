@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 use App\Models\AttendanceSession;
@@ -13,6 +15,13 @@ use Illuminate\Support\Facades\Auth;
 /** Reports (Step 9): period summary + person scorecard. */
 class Reports extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['reports', 'reports'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBar;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Reports';
@@ -32,8 +41,10 @@ class Reports extends Page
         $user = Auth::user();
         $period = (string) request()->query('period', 'monthly');
         $this->period = in_array($period, ReportService::PERIODS, true) ? $period : 'monthly';
-        $this->date = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) request()->query('date', ''))
-            ? (string) request()->query('date') : now($reports->timezone())->toDateString();
+        $requested = (string) request()->query('date', '');
+        $valid = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $requested, $m)
+            && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+        $this->date = $valid ? $requested : now($reports->timezone())->toDateString();
         $this->summary = $user ? $reports->summary($user, $this->period, $this->date) : [];
         if (isset($this->summary['attendance'])) {
             $this->summary['attendance']['worked_label'] =

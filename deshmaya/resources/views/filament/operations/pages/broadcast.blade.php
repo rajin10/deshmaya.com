@@ -1,16 +1,18 @@
 <x-filament-panels::page>
+    <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
-        @if (session('conversation_status'))<p class="dm-note">{{ session('conversation_status') }}</p>@endif
+        @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+                @if (session('conversation_status'))<p class="dm-note">{{ session('conversation_status') }}</p>@endif
         @if (session('conversation_error'))<p class="dm-note dm-note-error">{{ session('conversation_error') }}</p>@endif
         @if (! $available)
             <div class="dm-empty">Broadcast is starting. It will appear after the next deploy migration.</div>
         @else
             <section class="dm-section">
                 <h3>Send broadcast</h3>
-                <form method="POST" action="{{ route('conversations.broadcast') }}" class="dm-form">
+                <form method="POST" action="{{ route('conversations.broadcast') }}" class="dm-form" onsubmit="return confirm('Send broadcast to selected people?')">
                     @csrf
                     <label>Audience
-                        <select name="audience" class="dm-input" required>
+                        <select name="audience" class="dm-input" required aria-label="Audience">
                             <option value="all">All staff</option>
                             @foreach ($roleOptions as $value => $label)
                                 <option value="{{ $value }}">Role: {{ $label }}</option>
@@ -18,17 +20,19 @@
                             <option value="users">Selected people below</option>
                         </select>
                     </label>
-                    <label>Selected people (only for “Selected people”)
-                        <select name="user_ids[]" multiple class="dm-input">
-                            @foreach ($staff as $member)
-                                <option value="{{ $member['id'] }}">{{ $member['name'] }} · {{ $member['designation'] }}</option>
-                            @endforeach
-                        </select>
-                    </label>
-                    <input name="title" placeholder="Title (e.g. Announcement)" class="dm-input">
-                    <textarea name="body" rows="4" required class="dm-input" placeholder="Broadcast message…"></textarea>
-                    <label class="dm-note"><input type="checkbox" name="is_urgent" value="1"> Urgent</label>
-                    <label class="dm-note"><input type="checkbox" name="pin" value="1"> Pin as announcement</label>
+                    <fieldset class="dm-people-check">
+                        <legend>Selected people (only for “Selected people”)</legend>
+                        @forelse ($staff as $member)
+                            <label><input type="checkbox" name="user_ids[]" value="{{ $member['id'] }}">
+                                <span>{{ $member['name'] }}<small>{{ $member['designation'] }}</small></span></label>
+                        @empty
+                            <p class="dm-note">No staff yet.</p>
+                        @endforelse
+                    </fieldset>
+                    <label>Title <input name="title" maxlength="255" placeholder="Title (e.g. Announcement)" class="dm-input" aria-label="Title (e.g. Announcement)" value="{{ old('title') }}"></label>
+                    <label>Message <textarea name="body" rows="4" maxlength="5000" required class="dm-input" placeholder="Broadcast message…" aria-label="Broadcast message">{{ old('body') }}</textarea></label>
+                    <label class="dm-check-row"><input type="checkbox" name="is_urgent" value="1"> Urgent</label>
+                    <label class="dm-check-row"><input type="checkbox" name="pin" value="1"> Pin as announcement</label>
                     <button class="dm-btn dm-btn-primary" type="submit">Send broadcast</button>
                 </form>
             </section>

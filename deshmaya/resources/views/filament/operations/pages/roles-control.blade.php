@@ -1,5 +1,7 @@
-<x-filament-panels::page><div class="dm-home">
-<section class="dm-section"><div class="dm-live-head"><h3>Roles &amp; Control</h3></div>
+<x-filament-panels::page>
+    <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1><div class="dm-home">
+        @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+        <section class="dm-section"><div class="dm-live-head"><h3>Roles &amp; Control</h3></div>
 <div class="dm-grid">@foreach ($roles as $role)
 <article class="dm-card"><span class="dm-avatar" style="background:{{ $role['color'] }}">{{ $role['badge'] }}</span>
 <h4>{{ $role['label'] }}</h4><p class="dm-note">Scope: {{ str_replace('_', ' ', $role['scope']) }} · {{ $role['members'] }} member(s)</p>

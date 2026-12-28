@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 use App\Models\AuditLog;
@@ -13,6 +15,13 @@ use Illuminate\Support\Facades\Auth;
 /** Audit Log (Step 9, OM): append-only history, filterable. */
 class AuditLogs extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['system', 'audit_log'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedListBullet;
 
     protected static string|\UnitEnum|null $navigationGroup = 'System';
@@ -33,13 +42,19 @@ class AuditLogs extends Page
     public string $actionFilter = '';
     public string $actorFilter = '';
     public string $dateFilter = '';
+    public int $page = 1;
+    public int $total = 0;
+    public int $lastPage = 1;
 
     public function mount(): void
     {
         $this->actionFilter = trim((string) request()->query('action', ''));
         $this->actorFilter = trim((string) request()->query('actor', ''));
-        $this->dateFilter = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) request()->query('date', ''))
-            ? (string) request()->query('date') : '';
+        $requested = (string) request()->query('date', '');
+        $valid = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $requested, $m)
+            && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+        $this->dateFilter = $valid ? $requested : '';
+        $this->page = max(1, (int) request()->query('page', 1));
         try {
             $this->actors = User::query()->whereNotNull('role')->orderBy('name')->limit(100)
                 ->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all();
@@ -48,7 +63,10 @@ class AuditLogs extends Page
             if ($this->actorFilter !== '') $q->where('actor_id', (int) $this->actorFilter);
             if ($this->dateFilter !== '') $q->whereDate('created_at', $this->dateFilter);
             $tz = config('dashboard.attendance.timezone', 'Asia/Dhaka');
-            $this->rows = $q->limit(200)->get()->map(fn (AuditLog $a) => [
+            $this->total = (clone $q)->count();
+            $this->lastPage = max(1, (int) ceil($this->total / 50));
+            $this->page = min($this->page, $this->lastPage);
+            $this->rows = $q->offset(($this->page - 1) * 50)->limit(50)->get()->map(fn (AuditLog $a) => [
                 'id' => $a->id,
                 'at' => $a->created_at?->setTimezone($tz)->format('d M Y, g:i A'),
                 'actor' => $a->actor?->name ?? 'System', 'action' => $a->action,

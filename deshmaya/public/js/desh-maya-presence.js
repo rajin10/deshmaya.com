@@ -33,6 +33,7 @@
     }
 
     function send() {
+        if (document.hidden) return; // no beat from hidden tab
         var now = Date.now();
         if (now - lastSentAt < 30000) return; // avoid bursts
         lastSentAt = now;
@@ -54,6 +55,11 @@
                 'X-Requested-With': 'XMLHttpRequest'
             },
             body: JSON.stringify(payload)
+        }).then(function (response) {
+            if (!response.ok) {
+                // Session expired / server error: keep activity for retry.
+                activitySinceLastSend = true;
+            }
         }).catch(function () {
             // Offline or session expired: stay quiet, next beat retries.
             activitySinceLastSend = true;

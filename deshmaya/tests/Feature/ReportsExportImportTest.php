@@ -150,16 +150,20 @@ class ReportsExportImportTest extends TestCase
         $om = $this->om();
         $worker = $this->staff(StaffRole::Social);
 
+        // Browser form: back with a clear error, not a raw JSON page.
         $this->actingAs($worker)
             ->post(route('employees.update', $worker), ['designation' => 'Hacked'])
-            ->assertForbidden();
+            ->assertRedirect()
+            ->assertSessionHas('control_error');
 
         $this->actingAs($om)
             ->post(route('employees.update', $worker), [
                 'role' => 'content_lead', 'designation' => 'Content Lead', 'is_active' => 1,
+                'reason' => 'Team change', 'password' => 'secret-password',
             ])->assertRedirect();
         $this->assertSame('Content Lead', $worker->fresh()->designation);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'employee.updated', 'actor_id' => $om->id]);
+        $this->assertSame(StaffRole::ContentLead, $worker->fresh()->role);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'employee.role_changed', 'actor_id' => $om->id, 'reason' => 'Team change']);
 
         Auth::login($worker);
         $this->assertFalse(AuditLogs::canAccess());
@@ -173,11 +177,11 @@ class ReportsExportImportTest extends TestCase
         $worker = $this->staff(StaffRole::Creative);
 
         $this->actingAs($om)->post(route('dashboard-options.update', $worker), [
-            'sidebar' => ['command' => ['overview'], 'work' => ['all_tasks']],
+            'sidebar' => ['command' => ['overview'], 'work' => ['my_tasks']],
         ])->assertRedirect();
 
         $worker->refresh();
-        $this->assertTrue($worker->sidebarItemVisible('work', 'all_tasks'));
+        $this->assertTrue($worker->sidebarItemVisible('work', 'my_tasks'));
         $this->assertFalse($worker->sidebarItemVisible('money', 'payments'));
         $this->assertDatabaseHas('audit_logs', ['action' => 'dashboard_options.updated']);
     }

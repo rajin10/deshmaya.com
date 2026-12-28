@@ -27,7 +27,7 @@ class ConversationController extends Controller
             'is_urgent' => ['nullable', 'boolean'],
             'attachments' => ['nullable', 'array', 'max:5'],
             'attachments.*' => ['file', 'max:10240',
-                'mimes:jpg,jpeg,png,gif,webp,pdf,mp3,wav,ogg,m4a,doc,docx,xls,xlsx,txt,zip'],
+                'mimes:jpg,jpeg,png,gif,webp,pdf,mp3,wav,ogg,m4a,webm,mp4,aac,doc,docx,xls,xlsx,txt,zip'],
         ]);
 
         $stored = [];
@@ -153,7 +153,7 @@ class ConversationController extends Controller
 
     protected function fail(Request $request, string $message, int $code): JsonResponse|RedirectResponse
     {
-        if ($request->expectsJson() || $code !== 422) {
+        if ($request->expectsJson() || $request->isMethod('GET')) {
             return response()->json(['ok' => false, 'message' => $message], $code);
         }
 

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\AttendanceSession;
+use App\Models\User;
+use Carbon\Carbon;
 use App\Services\AttendanceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -45,6 +47,53 @@ class AttendanceController extends Controller
         return $this->respond($request, $attendance,
             $attendance->endBreak($request->user()),
             'Break ended');
+    }
+
+    /** OM86: manager correction with reason (audit in service). */
+    public function correct(Request $request, AttendanceService $attendance): JsonResponse|RedirectResponse
+    {
+        $actor = $request->user();
+        if (! $actor || ! ($actor->isOperationManager() || $actor->is_admin)) {
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => false, 'message' => 'Correction is Operation Manager only.'], 403);
+            }
+
+            return back()->with('attendance_error', 'Correction is Operation Manager only.');
+        }
+        $v = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'work_date' => ['required', 'date_format:Y-m-d'],
+            'check_in_at' => ['nullable', 'date'],
+            'check_out_at' => ['nullable', 'date'],
+            'status' => ['nullable', 'in:present,late,absent,leave,half_day'],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+        $tz = $attendance->timezone();
+        $changes = [];
+        foreach (['check_in_at', 'check_out_at'] as $field) {
+            if (! empty($v[$field])) {
+                $changes[$field] = Carbon::parse($v[$field], $tz);
+            }
+        }
+        if (isset($changes['check_in_at'], $changes['check_out_at'])
+            && $changes['check_out_at']->lte($changes['check_in_at'])) {
+            return back()->withInput()->with('attendance_error', 'Check-out must be after check-in.');
+        }
+        if (! empty($v['status'])) {
+            $changes['status'] = $v['status'];
+        }
+        $session = AttendanceSession::query()->firstOrCreate(
+            ['user_id' => $v['user_id'], 'work_date' => $v['work_date']],
+            ['status' => 'absent']);
+        $corrected = $attendance->correct($session, $actor, $changes, $v['reason']);
+        if (! $corrected) {
+            return back()->withInput()->with('attendance_error', 'Correction failed. Check times and reason.');
+        }
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => 'Attendance corrected.', 'session_id' => $corrected->id]);
+        }
+
+        return back()->with('attendance_status', 'Attendance corrected for '.User::find($v['user_id'])?->name.'.');
     }
 
     protected function respond(

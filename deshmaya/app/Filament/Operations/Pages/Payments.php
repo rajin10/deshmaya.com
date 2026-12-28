@@ -1,6 +1,8 @@
 <?php
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
@@ -11,6 +13,13 @@ use Illuminate\Support\Facades\Auth;
 /** Payments (Step 8) Money group. Accounts prepares; OM releases. */
 class Payments extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['money', 'payments'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Money';
@@ -32,7 +41,8 @@ class Payments extends Page
         $this->isManager = $payments->isManager($user);
         $this->canPrepare = $this->isManager || ($user && $user->role?->value === 'accounts');
         $this->available = $payments->available();
-        $this->totals = $payments->totals();
+        // Totals only for manager/accounts; others see own rows only.
+        $this->totals = $this->canPrepare ? $payments->totals() : [];
         $this->rows = $payments->listFor($user)->map(fn ($p) => [
             'id' => $p->id, 'type' => $p->type, 'direction' => $p->direction,
             'party' => $p->party_name, 'amount' => \App\Support\Money::format($p->amount, $p->currency),

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Operations\Pages;
 
+use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
+
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 use App\Services\ExportImportService;
@@ -12,6 +14,13 @@ use Illuminate\Support\Facades\Auth;
 /** Export / Import (Step 9): CSV now; XLSX/PDF later, no fake buttons. */
 class ExportImport extends Page
 {
+    use ControlsSidebarVisibility;
+
+    protected static function sidebarKey(): array
+    {
+        return ['reports', 'export_import'];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowsUpDown;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Reports';

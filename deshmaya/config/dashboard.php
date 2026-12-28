@@ -91,7 +91,8 @@ return [
     ],
 
     // Sidebar order: daily work at the top, system at the bottom.
-    // Badges show actionable counts only (wired in later steps).
+    // OM76: items are the real Operation Manager pages only (26).
+    // Badges show actionable counts only.
     'sidebar' => [
         'command' => [
             'label' => 'Command',
@@ -105,10 +106,8 @@ return [
         'people' => [
             'label' => 'People',
             'items' => [
-                'live_team' => ['label' => 'Live Team', 'icon' => 'heroicon-o-signal'],
                 'employees' => ['label' => 'Employees', 'icon' => 'heroicon-o-users'],
                 'attendance' => ['label' => 'Attendance', 'icon' => 'heroicon-o-clock'],
-                'leave_overtime' => ['label' => 'Leave & Overtime', 'icon' => 'heroicon-o-calendar-days'],
                 'roles_control' => ['label' => 'Roles & Control', 'icon' => 'heroicon-o-identification'],
                 'dashboard_options' => ['label' => 'Dashboard Options', 'icon' => 'heroicon-o-adjustments-horizontal'],
             ],
@@ -116,9 +115,8 @@ return [
         'work' => [
             'label' => 'Work',
             'items' => [
-                'all_tasks' => ['label' => 'All Tasks', 'icon' => 'heroicon-o-clipboard-document-list'],
+                'my_tasks' => ['label' => 'My Tasks', 'icon' => 'heroicon-o-clipboard-document-list'],
                 'assign_board' => ['label' => 'Assign Board', 'icon' => 'heroicon-o-view-columns'],
-                'calendar' => ['label' => 'Calendar', 'icon' => 'heroicon-o-calendar'],
                 'daily_updates' => ['label' => 'Daily Updates', 'icon' => 'heroicon-o-pencil-square'],
                 'quality_review' => ['label' => 'Quality Review', 'icon' => 'heroicon-o-shield-check', 'badge' => 'quality_review'],
                 'sop_assets' => ['label' => 'SOP & Asset Library', 'icon' => 'heroicon-o-folder-open'],
@@ -136,13 +134,7 @@ return [
         'business' => [
             'label' => 'Business',
             'items' => [
-                'buyers_leads' => ['label' => 'Buyers & Leads', 'icon' => 'heroicon-o-globe-alt'],
-                'quotes_contact' => ['label' => 'Quotes & Contact', 'icon' => 'heroicon-o-document-text'],
-                'products' => ['label' => 'Products', 'icon' => 'heroicon-o-cube'],
-                'website' => ['label' => 'Website', 'icon' => 'heroicon-o-computer-desktop'],
-                'content_calendar' => ['label' => 'Content Calendar', 'icon' => 'heroicon-o-newspaper'],
-                'social' => ['label' => 'Social', 'icon' => 'heroicon-o-share'],
-                'quality_shipment' => ['label' => 'Quality & Shipment', 'icon' => 'heroicon-o-truck'],
+                'business_overview' => ['label' => 'Business Overview', 'icon' => 'heroicon-o-globe-alt'],
             ],
         ],
         'money' => [
@@ -151,24 +143,20 @@ return [
                 'payments' => ['label' => 'Payments', 'icon' => 'heroicon-o-banknotes', 'badge' => 'payments_due'],
                 'salary_payroll' => ['label' => 'Salary & Payroll', 'icon' => 'heroicon-o-wallet'],
                 'advances' => ['label' => 'Advances', 'icon' => 'heroicon-o-arrow-uturn-left'],
-                'money_reports' => ['label' => 'Money Reports', 'icon' => 'heroicon-o-chart-bar'],
             ],
         ],
         'reports' => [
             'label' => 'Reports',
             'items' => [
-                'period_reports' => ['label' => 'Daily / Monthly / Yearly', 'icon' => 'heroicon-o-presentation-chart-line'],
-                'person_scorecard' => ['label' => 'Person Scorecard', 'icon' => 'heroicon-o-trophy'],
+                'reports' => ['label' => 'Reports', 'icon' => 'heroicon-o-presentation-chart-line'],
                 'export_import' => ['label' => 'Export / Import', 'icon' => 'heroicon-o-arrow-down-tray'],
             ],
         ],
         'system' => [
             'label' => 'System',
             'items' => [
-                'users_access' => ['label' => 'Users & Access', 'icon' => 'heroicon-o-key'],
-                'settings' => ['label' => 'Settings', 'icon' => 'heroicon-o-cog-6-tooth'],
+                'identity_branding' => ['label' => 'Identity Branding', 'icon' => 'heroicon-o-identification'],
                 'audit_log' => ['label' => 'Audit Log', 'icon' => 'heroicon-o-list-bullet'],
-                'trash_restore' => ['label' => 'Trash & Restore', 'icon' => 'heroicon-o-trash'],
                 'system_health' => ['label' => 'System Health', 'icon' => 'heroicon-o-heart'],
             ],
         ],
@@ -179,6 +167,7 @@ return [
      * Operation Manager sees everything. Other roles see their own work,
      * conversation, attendance, own payslip entry (salary_payroll shows
      * own payslip only) and their role module. OM can override per user.
+     * Overview + Action Centre always show (ControlsSidebarVisibility).
      */
     'defaults' => [
         'operation_manager' => [
@@ -191,85 +180,85 @@ return [
         'sales_manager' => [
             'sidebar' => [
                 'command' => ['overview'],
-                'people' => ['live_team', 'attendance'],
-                'work' => ['all_tasks', 'calendar', 'daily_updates', 'sop_assets'],
+                'people' => ['attendance'],
+                'work' => ['my_tasks', 'daily_updates', 'sop_assets'],
                 'conversation' => ['inbox', 'team_channel', 'announcements'],
-                'business' => ['buyers_leads', 'quotes_contact', 'products'],
+                'business' => ['business_overview'],
                 'money' => ['salary_payroll'],
-                'reports' => ['person_scorecard'],
+                'reports' => ['reports'],
             ],
         ],
         'business_development' => [
             'sidebar' => [
                 'command' => ['overview'],
-                'people' => ['live_team', 'attendance'],
-                'work' => ['all_tasks', 'calendar', 'daily_updates', 'sop_assets'],
+                'people' => ['attendance'],
+                'work' => ['my_tasks', 'daily_updates', 'sop_assets'],
                 'conversation' => ['inbox', 'team_channel', 'announcements'],
-                'business' => ['buyers_leads', 'products', 'website'],
+                'business' => ['business_overview'],
                 'money' => ['salary_payroll'],
-                'reports' => ['person_scorecard'],
+                'reports' => ['reports'],
             ],
         ],
         'content_lead' => [
             'sidebar' => [
                 'command' => ['overview'],
-                'people' => ['live_team', 'attendance'],
-                'work' => ['all_tasks', 'calendar', 'daily_updates', 'sop_assets'],
+                'people' => ['attendance'],
+                'work' => ['my_tasks', 'daily_updates', 'sop_assets'],
                 'conversation' => ['inbox', 'team_channel', 'announcements'],
-                'business' => ['content_calendar', 'social', 'products', 'website'],
+                'business' => ['business_overview'],
                 'money' => ['salary_payroll'],
-                'reports' => ['person_scorecard'],
+                'reports' => ['reports'],
             ],
         ],
         'creative' => [
             'sidebar' => [
                 'command' => ['overview'],
-                'people' => ['live_team', 'attendance'],
-                'work' => ['all_tasks', 'calendar', 'daily_updates', 'sop_assets'],
+                'people' => ['attendance'],
+                'work' => ['my_tasks', 'daily_updates', 'sop_assets'],
                 'conversation' => ['inbox', 'team_channel', 'announcements'],
-                'business' => ['content_calendar', 'products'],
+                'business' => ['business_overview'],
                 'money' => ['salary_payroll'],
-                'reports' => ['person_scorecard'],
+                'reports' => ['reports'],
             ],
         ],
         'social' => [
             'sidebar' => [
                 'command' => ['overview'],
-                'people' => ['live_team', 'attendance'],
-                'work' => ['all_tasks', 'calendar', 'daily_updates', 'sop_assets'],
+                'people' => ['attendance'],
+                'work' => ['my_tasks', 'daily_updates', 'sop_assets'],
                 'conversation' => ['inbox', 'team_channel', 'announcements'],
-                'business' => ['social', 'content_calendar'],
+                'business' => ['business_overview'],
                 'money' => ['salary_payroll'],
-                'reports' => ['person_scorecard'],
+                'reports' => ['reports'],
             ],
         ],
         'accounts' => [
             'sidebar' => [
                 'command' => ['overview', 'approvals'],
-                'people' => ['live_team', 'attendance', 'leave_overtime'],
-                'work' => ['all_tasks', 'calendar', 'daily_updates', 'sop_assets'],
+                'people' => ['attendance'],
+                'work' => ['my_tasks', 'daily_updates', 'sop_assets'],
                 'conversation' => ['inbox', 'team_channel', 'announcements'],
-                'business' => ['quotes_contact'],
-                'money' => ['payments', 'salary_payroll', 'advances', 'money_reports'],
-                'reports' => ['period_reports', 'person_scorecard', 'export_import'],
+                'business' => ['business_overview'],
+                'money' => ['payments', 'salary_payroll', 'advances'],
+                'reports' => ['reports', 'export_import'],
             ],
         ],
         'quality_export' => [
             'sidebar' => [
                 'command' => ['overview'],
-                'people' => ['live_team', 'attendance'],
-                'work' => ['all_tasks', 'calendar', 'daily_updates', 'quality_review', 'sop_assets'],
+                'people' => ['attendance'],
+                'work' => ['my_tasks', 'daily_updates', 'quality_review', 'sop_assets'],
                 'conversation' => ['inbox', 'team_channel', 'announcements'],
-                'business' => ['products', 'quality_shipment'],
+                'business' => ['business_overview'],
                 'money' => ['salary_payroll'],
-                'reports' => ['person_scorecard'],
+                'reports' => ['reports'],
             ],
         ],
         'viewer' => [
             'sidebar' => [
                 'command' => ['overview'],
-                'people' => ['live_team', 'attendance'],
-                'reports' => ['period_reports'],
+                'people' => ['attendance'],
+                'reports' => ['reports'],
             ],
         ],
     ],

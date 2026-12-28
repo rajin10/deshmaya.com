@@ -180,6 +180,11 @@ class DailyUpdateService
             'submitted_at' => $status === 'submitted' ? now() : $existing?->submitted_at,
         ];
 
+        if ($status === 'submitted'
+            && blank($attributes['plan']) && blank($attributes['done']) && blank($attributes['tomorrow'])) {
+            throw new \DomainException('Write what you did today first.');
+        }
+
         if ($existing) {
             $existing->update($attributes);
             $update = $existing;
