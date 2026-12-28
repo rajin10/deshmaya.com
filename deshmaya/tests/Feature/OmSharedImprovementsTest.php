@@ -28,7 +28,11 @@ class OmSharedImprovementsTest extends TestCase
 
     protected function staff(StaffRole $role): User
     {
-        $user = User::factory()->create(['password' => Hash::make('secret-password')]);
+        // One shared hash: a fresh Hash::make per user makes the session
+        // password-hash check log the next actingAs user out (302 to login).
+        static $passwordHash = null;
+        $passwordHash ??= Hash::make('secret-password');
+        $user = User::factory()->create(['password' => $passwordHash]);
         $user->forceFill(['role' => $role, 'is_active' => true])->save();
 
         return $user;

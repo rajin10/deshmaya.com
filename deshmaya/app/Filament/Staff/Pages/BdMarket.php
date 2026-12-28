@@ -194,8 +194,11 @@ class BdMarket extends Page
             ['label' => 'vs before', 'value' => ($delta > 0 ? '+' : '').$delta],
         ];
 
-        $group = fn (string $column) => ! $hasQuotes ? [] : QuoteRequest::query()
+        // Country/product graphs follow the same filters as latest (90/91).
+        $group = fn (string $column) => ! $hasQuotes || $this->source === 'contact' ? [] : QuoteRequest::query()
             ->whereBetween('created_at', [$since, $until])
+            ->when($this->country !== '', fn ($q) => $q->where('country', $this->country))
+            ->when($this->buyerType !== '' && $hasAssign, fn ($q) => $q->where('buyer_type', $this->buyerType))
             ->select($column)->selectRaw('COUNT(*) as total')
             ->groupBy($column)->orderByDesc('total')->limit(10)->get()
             ->map(fn ($row) => ['label' => $row->{$column} ?: 'Unknown', 'value' => (int) $row->total])
@@ -412,20 +415,26 @@ class BdMarket extends Page
                 'before' => $countBetween(BdNote::class, $prevWeek, $week)],
         ];
         $monthStart = now()->startOfMonth();
+        $filterActive = $this->from !== '' || $this->source !== 'all'
+            || $this->buyerType !== '' || $this->country !== '';
+        $topOf = fn (string $column) => ! $hasQuotes || $this->source === 'contact' ? null
+            : QuoteRequest::query()
+                ->when($filterActive,
+                    fn ($q) => $q->whereBetween('created_at', [$since, $until])
+                        ->when($this->country !== '', fn ($q2) => $q2->where('country', $this->country))
+                        ->when($this->buyerType !== '' && $hasAssign, fn ($q2) => $q2->where('buyer_type', $this->buyerType)),
+                    fn ($q) => $q->where('created_at', '>=', $monthStart))
+                ->select($column)->selectRaw('COUNT(*) as total')
+                ->groupBy($column)->orderByDesc('total')->first()?->{$column};
         $this->monthly = [
             'month' => now()->format('F Y'),
             'quotes' => $countBetween(QuoteRequest::class, $monthStart, now()),
             'messages' => $countBetween(ContactMessage::class, $monthStart, now()),
             'partners' => $countBetween(BdPartner::class, $monthStart, now()),
             'notes' => $countBetween(BdNote::class, $monthStart, now()),
-            'top_country' => $hasQuotes ? QuoteRequest::query()
-                ->where('created_at', '>=', $monthStart)
-                ->select('country')->selectRaw('COUNT(*) as total')
-                ->groupBy('country')->orderByDesc('total')->first()?->country : null,
-            'top_product' => $hasQuotes ? QuoteRequest::query()
-                ->where('created_at', '>=', $monthStart)
-                ->select('product_name')->selectRaw('COUNT(*) as total')
-                ->groupBy('product_name')->orderByDesc('total')->first()?->product_name : null,
+            // Top country/product follow active filters/range, else this month.
+            'top_country' => $topOf('country'),
+            'top_product' => $topOf('product_name'),
         ];
 
         // Website visits 7/30 days (84).
