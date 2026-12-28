@@ -629,3 +629,10 @@ body.dm-sidebar-open .fi-sidebar{transform:translateX(0)!important;visibility:vi
 .dm-gh-meta strong{font-size:18px;font-weight:800;color:#10240f}
 .dm-gh-meta small{font-size:11px;letter-spacing:.08em;text-transform:none;color:#3f6212}
 @keyframes dmInfinitySpin{to{filter:hue-rotate(18deg)}}
+/* Crisp deep wave border, no blur */
+.dm-global-header{border:4px solid #3f6212;background:#fff;backdrop-filter:none;box-shadow:0 14px 34px rgba(54,83,20,.22)}
+.dm-footer svg{width:23px;height:23px}
+.dm-footer button svg{width:23px;height:23px}
+.dm-live-strip,.dm-decision,.dm-graph-card,.dm-section{border:1px solid #d9f99d;border-radius:24px;box-shadow:0 16px 36px rgba(54,83,20,.10)}
+.dm-pulse span{background:linear-gradient(160deg,#f7fee7,#ecfccb);border:1px solid #bef264}
+.dm-decision strong{font-size:42px}
