@@ -715,3 +715,11 @@ body.dm-sidebar-open .fi-sidebar{transform:translateX(0)!important;visibility:vi
 .dm-badge-point{background:#dc2626;color:#fff}
 .dm-notif-actions{display:flex;gap:6px;margin-top:8px}
 .dm-notif-actions button{flex:1;border:0;border-radius:10px;padding:7px;background:#2563eb;color:#fff;font-weight:700}
+
+.dm-notif-item{transition:transform .25s,background .25s;backdrop-filter:blur(10px)}
+.dm-notif-item.dm-working{background:linear-gradient(90deg,#dbeafe,#eff6ff)!important;border-left:5px solid #2563eb}
+.dm-decision{display:none!important}
+.dm-graphs{display:grid;gap:16px}
+.dm-graph-card{background:linear-gradient(135deg,#052e16,#14532d);color:#fff;border:0;border-radius:26px;box-shadow:0 20px 40px rgba(20,83,45,.25)}
+.dm-graph-card h2{color:#fff}
+.dm-bar{height:14px;border-radius:99px;background:linear-gradient(90deg,#22c55e,#a3e635,#facc15)}
