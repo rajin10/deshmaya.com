@@ -509,7 +509,7 @@ class PayrollService
     public function currentRun(): ?PayrollRun
     {
         if (! $this->available()) return null;
-        try { return PayrollRun::where('month', now()->format('Y-m'))->first(); }
+        try { return PayrollRun::where('month', now('Asia/Dhaka')->format('Y-m'))->first(); }
         catch (\Throwable $e) { return null; }
     }
 }

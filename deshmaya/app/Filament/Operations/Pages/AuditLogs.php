@@ -65,7 +65,11 @@ class AuditLogs extends Page
             $q = AuditLog::query()->with('actor:id,name')->orderByDesc('id');
             if ($this->actionFilter !== '') LikeSearch::apply($q, 'action', $this->actionFilter);
             if ($this->actorFilter !== '') $q->where('actor_id', (int) $this->actorFilter);
-            if ($this->dateFilter !== '') $q->whereDate('created_at', $this->dateFilter);
+            // V103: filter Dhaka din, display o Dhaka — UTC range e convert.
+            if ($this->dateFilter !== '') {
+                $day = \Illuminate\Support\Carbon::parse($this->dateFilter, 'Asia/Dhaka');
+                $q->whereBetween('created_at', [$day->copy()->startOfDay()->utc(), $day->copy()->endOfDay()->utc()]);
+            }
             $tz = config('dashboard.attendance.timezone', 'Asia/Dhaka');
             $this->total = (clone $q)->count();
             $this->lastPage = max(1, (int) ceil($this->total / 50));

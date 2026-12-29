@@ -33,11 +33,14 @@
                     · {{ $shipment['status_label'] }} · ETA {{ $shipment['eta'] }}
                     @if ($shipment['note'])<br>{{ $shipment['note'] }}@endif
                 </p>
+                @if (in_array($shipment['status'], ['planned', 'packing', 'held'], true))
                 <button type="button" wire:click="toggleHold({{ $shipment['id'] }})"
-                    wire:confirm="{{ $shipment['status'] === 'held' ? 'Release this quality hold?' : 'Put this shipment on quality hold?' }}"
+                    wire:confirm="{{ $shipment['status'] === 'held' ? 'Release quality hold for '.$shipment['product'].'?' : 'Put '.$shipment['product'].' on quality hold?' }}"
+                    aria-label="{{ $shipment['status'] === 'held' ? 'Release hold' : 'Quality hold' }}: {{ $shipment['product'] }}"
                     class="dm-btn {{ $shipment['status'] === 'held' ? 'dm-btn-primary' : '' }}">
                     {{ $shipment['status'] === 'held' ? 'Release hold' : 'Quality hold' }}
                 </button>
+                @endif
             @empty
                 <p class="dm-note">No shipment yet. Operation Manager creates shipments; they will show here for quality check.</p>
             @endforelse

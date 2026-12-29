@@ -430,4 +430,41 @@ class StaffDashboardsTest extends TestCase
         ])->assertSessionHas('approval_status');
         $this->assertDatabaseHas('leave_requests', ['user_id' => $sales->id, 'status' => 'pending']);
     }
+
+    public function test_v103_quality_hold_guard_note_cap_and_sales_shipment_fallback(): void
+    {
+        $quality = User::factory()->create();
+        $quality->forceFill(['role' => StaffRole::QualityExport])->save();
+        $delivered = \App\Models\Shipment::create([
+            'product' => 'Done Ship', 'country' => 'United Kingdom',
+            'status' => 'delivered',
+        ]);
+        $packing = \App\Models\Shipment::create([
+            'product_name' => 'BD Field Ship', 'destination' => 'Malaysia',
+            'status' => 'packing', 'note' => str_repeat('x', 490),
+            'arrival_date' => now('Asia/Dhaka')->addDays(9)->toDateString(),
+        ]);
+
+        $this->actingAs($quality);
+        $page = new \App\Filament\Staff\Pages\QualityExportOps;
+        $page->mount();
+        // Delivered shipment hold hobe na, status noshto hobe na.
+        $page->toggleHold($delivered->id);
+        $this->assertSame('delivered', $delivered->fresh()->status);
+        // Packing hold hobe, note 500 char cap er vitore thakbe.
+        $page->toggleHold($packing->id);
+        $this->assertSame('held', $packing->fresh()->status);
+        $this->assertLessThanOrEqual(500, mb_strlen((string) $packing->fresh()->note));
+
+        // BD-field shipment Sales list e faka dekhabe na.
+        $sales = User::factory()->create();
+        $sales->forceFill(['role' => StaffRole::SalesManager])->save();
+        $this->actingAs($sales);
+        $salesPage = new \App\Filament\Staff\Pages\SalesTools;
+        $salesPage->mount();
+        $row = collect($salesPage->shipments)->firstWhere('id', $packing->id);
+        $this->assertSame('BD Field Ship', $row['product']);
+        $this->assertSame('Malaysia', $row['country']);
+        $this->assertNotNull($row['eta']);
+    }
 }

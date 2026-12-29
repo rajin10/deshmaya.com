@@ -63,7 +63,7 @@ class MyTasks extends Page
             'status_label' => $task->statusLabel(),
             'priority' => $task->priority,
             'progress' => (int) $task->progress_percent,
-            'due_label' => $task->due_at?->format('d M, g:i A'),
+            'due_label' => $task->due_at?->copy()->setTimezone('Asia/Dhaka')->format('d M, g:i A'),
             'overdue' => $task->isOverdue(),
             'blocked_reason' => $task->blocked_reason,
             'assets' => $task->assets->map(fn ($a) => [

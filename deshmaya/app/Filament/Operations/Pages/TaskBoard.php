@@ -76,6 +76,9 @@ class TaskBoard extends Page
         try {
             $query = Task::query()->with(['assignee'])->withCount('assets')
                 ->whereNotIn('status', ['cancelled'])
+                // V103: approved purono task 300 cap kheye notun open
+                // task lukiye dito — open age, approved pore.
+                ->orderByRaw("CASE WHEN status = 'approved' THEN 1 ELSE 0 END")
                 ->orderByRaw('due_at IS NULL, due_at ASC')->limit(300);
 
             if (! $this->isManager) {
@@ -105,13 +108,18 @@ class TaskBoard extends Page
                     'assigned_to' => $task->assigned_to,
                     'priority' => $task->priority,
                     'progress' => (int) $task->progress_percent,
-                    'due_label' => $task->due_at?->format('d M, g:i A'),
-                    'due_value' => $task->due_at?->format('Y-m-d\TH:i'),
+                    'due_label' => $task->due_at?->copy()->setTimezone('Asia/Dhaka')->format('d M, g:i A'),
+                    'due_value' => $task->due_at?->copy()->setTimezone('Asia/Dhaka')->format('Y-m-d\TH:i'),
                     'overdue' => $task->isOverdue(),
                     'assets' => (int) $task->assets_count,
                     'blocked_reason' => $task->blocked_reason,
                 ])->values()->all(),
             ])->values()->all();
+
+        // V103: assign form manager-only; staff snapshot e pathano hobe na.
+        if (! $this->isManager) {
+            return;
+        }
 
         try {
             $this->templates = TaskTemplate::query()->where('is_active', true)

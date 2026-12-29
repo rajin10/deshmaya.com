@@ -87,7 +87,8 @@ class Approvals extends Page
             return;
         }
 
-        $this->pendingCount = $approvals->pendingCount();
+        // V103: global pending count staff snapshot e jabe na.
+        $this->pendingCount = $this->isManager ? $approvals->pendingCount() : 0;
         $this->own = $approvals->ownRequests($user)
             ->map(fn (ApprovalRequest $approval) => $this->row($approval))->all();
         $this->ownLeave = $approvals->ownLeave($user)

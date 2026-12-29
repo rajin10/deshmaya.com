@@ -334,8 +334,11 @@ class BdMarketController extends Controller
         // V102: past follow-up mane sathe sathe overdue — typo
         // te purono date boshto. Aj (Dhaka) ba pore hote hobe;
         // clear (empty) cholbe.
+        // V103: overdue follow-up unchanged rekhe owner assign kora
+        // jeto na — ager date-i hole cholbe, notun past date na.
         if (! empty($validated['follow_up_at'])
-            && $validated['follow_up_at'] < now('Asia/Dhaka')->toDateString()) {
+            && $validated['follow_up_at'] < now('Asia/Dhaka')->toDateString()
+            && $validated['follow_up_at'] !== $quote->follow_up_at?->toDateString()) {
             return back()->withInput()
                 ->with('bd_error', 'Follow-up date must be today or later.');
         }
@@ -427,7 +430,7 @@ class BdMarketController extends Controller
             ->get()
             ->contains(fn ($t) => mb_strtolower(
                 preg_replace('/\s+/', ' ', trim($t->title))) === $titleKey
-                && ($t->due_at?->toDateString() ?? '') === ($validated['due_at'] ?? ''));
+                && ($t->due_at?->copy()->setTimezone('Asia/Dhaka')->toDateString() ?? '') === ($validated['due_at'] ?? ''));
         if ($duplicate) {
             return back()->withInput()
                 ->with('bd_error', 'This open task is already saved for this person.');
@@ -441,8 +444,11 @@ class BdMarketController extends Controller
                 'title' => $validated['title'],
                 'assigned_to' => $assigneeId,
                 'priority' => 'normal',
+                // V103: Dhaka diner sesh UTC te — age 23:59 UTC
+                // (porer din sokal Dhaka) save hoto, Late deri hoto.
                 'due_at' => ! empty($validated['due_at'])
-                    ? $validated['due_at'].' 23:59:59' : null,
+                    ? \Illuminate\Support\Carbon::parse($validated['due_at'].' 23:59:59', 'Asia/Dhaka')->utc()->toDateTimeString()
+                    : null,
             ], [[
                 'type' => 'brief',
                 'title' => $validated['title'],

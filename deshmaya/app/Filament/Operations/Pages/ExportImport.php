@@ -40,7 +40,7 @@ class ExportImport extends Page
     {
         $user = Auth::user();
         $this->isManager = (bool) $user && $service->isManager($user);
-        $this->from = now()->startOfMonth()->toDateString();
+        $this->from = now('Asia/Dhaka')->startOfMonth()->toDateString();
         $this->to = now()->endOfMonth()->toDateString();
         $labels = ['attendance' => 'Attendance', 'tasks' => 'Tasks',
             'daily_updates' => 'Daily updates', 'payments' => 'Payments (OM/Accounts)',

@@ -25,7 +25,7 @@ class CountPageView
                 && $response->getStatusCode() === 200
                 && str_contains((string) $response->headers->get('Content-Type'), 'text/html')
                 && ! $request->is(
-                    'operations*', 'sales*', 'business-development*', 'admin*',
+                    'operations*', 'sales*', 'business-development*', 'quality-export*', 'admin*',
                     'login*', 'livewire*', 'up', 'robots.txt', 'sitemap.xml'
                 )
                 && ! preg_match('/bot|crawl|spider|slurp|preview/i', (string) $request->userAgent())

@@ -112,7 +112,11 @@ abstract class StaffPanelProvider extends PanelProvider
                     $isOm = $this->panelId() === 'operation-manager';
                     $home = url($base);
                     $user = auth()->user();
-                    $identity = $isOm ? app(\App\Services\SettingService::class)->group('identity') : [];
+                    // V103: OM panel share kora onno role OM er name/photo
+                    // nijer header e dekhto + dead Employees/Settings link.
+                    // Identity + OM sheet shudhu OM/admin user er jonno.
+                    $isOmUser = $isOm && ($user->isOperationManager() || $user->is_admin);
+                    $identity = $isOmUser ? app(\App\Services\SettingService::class)->group('identity') : [];
                     $photo = (($identity['om_media_type'] ?? 'photo') === 'video'
                         ? ($identity['om_fallback_photo'] ?? $user->photo_path ?? null)
                         : ($identity['om_media_path'] ?? $identity['om_fallback_photo'] ?? $user->photo_path ?? null));
@@ -121,17 +125,20 @@ abstract class StaffPanelProvider extends PanelProvider
                     $tasksUrl = $isOm ? url('/operations/my-tasks') : $home.'#dm-tasks';
                     $inboxUrl = url($base.'/inbox');
                     $checkinUrl = url($base.'/attendance');
-                    $seeAllUrl = $isOm ? url('/operations/action-centre') : $inboxUrl;
+                    $seeAllUrl = $isOmUser ? url('/operations/action-centre') : $inboxUrl;
+                    // V103: Quality panel e 'Market' link Home e jeto.
                     $roleUrl = $this->panelId() === 'sales-manager' ? url('/sales/quotes')
-                        : ($this->panelId() === 'business-development' ? url('/business-development/market') : $home);
-                    $roleLabel = $this->panelId() === 'sales-manager' ? 'Quotes' : 'Market';
+                        : ($this->panelId() === 'business-development' ? url('/business-development/market')
+                        : ($this->panelId() === 'quality-export' ? url('/quality-export/quality-export-ops') : $home));
+                    $roleLabel = $this->panelId() === 'sales-manager' ? 'Quotes'
+                        : ($this->panelId() === 'quality-export' ? 'Quality' : 'Market');
                     $photoUrl = $photo ? (str_starts_with($photo, 'http') ? $photo : asset('storage/'.$photo)) : null;
                     // V43: identity video/ring/glass actually drive the header.
-                    $mediaType = $isOm ? (string) ($identity['om_media_type'] ?? 'photo') : 'photo';
-                    $mediaPath = $isOm ? ($identity['om_media_path'] ?? null) : null;
+                    $mediaType = $isOmUser ? (string) ($identity['om_media_type'] ?? 'photo') : 'photo';
+                    $mediaPath = $isOmUser ? ($identity['om_media_path'] ?? null) : null;
                     $mediaUrl = $mediaPath ? (str_starts_with($mediaPath, 'http') ? $mediaPath : asset('storage/'.$mediaPath)) : null;
                     $ring = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($identity['om_ring_color'] ?? '')) ? $identity['om_ring_color'] : '#145a32';
-                    $glass = $isOm && is_numeric($identity['om_glass_opacity'] ?? null)
+                    $glass = $isOmUser && is_numeric($identity['om_glass_opacity'] ?? null)
                         ? max(0.55, min(1.0, (float) $identity['om_glass_opacity'])) : 0.96;
                     $notifTotal = 0; $notifItems = ''; $notifStates = [];
                     try { $ac = app(\App\Services\ActionCentreService::class)->forUser($user);
@@ -144,7 +151,7 @@ abstract class StaffPanelProvider extends PanelProvider
                         $notifTotal = max(0, (int) $ac['total'] - $readCount);
                         foreach ($ac['items']->take(5) as $it) {
                             $type = $it['type'] ?? '';
-                            $href = $isOm ? $it['link'] : match ($type) {
+                            $href = $isOmUser ? $it['link'] : match ($type) {
                                 'missing_check_in' => $checkinUrl,
                                 'urgent_message' => $inboxUrl,
                                 'missing_daily_update' => url($base.'/daily-updates'),
@@ -238,13 +245,13 @@ if(k==="h"){location.href=HOME;}else if(k==="t"){location.href=TASKS;}else if(k=
 });
 })();</script>'
                         .'<div class="dm-bottom-sheet" id="dm-bottom-sheet" role="region" aria-label="Menu"><div class="dm-sheet-handle" aria-hidden="true"></div>'
-                        .($isOm
+                        .($isOmUser
                             ? '<a href="'.url('/operations/assign-board').'" data-en="Create task" data-bn="কাজ তৈরি">Create task</a><a href="'.url('/operations/action-centre').'" data-en="Action Centre" data-bn="অ্যাকশন সেন্টার">Action Centre</a><a href="'.url('/operations/work-intake').'" data-en="Work Intake" data-bn="কাজের তালিকা">Work Intake</a><a href="'.url('/operations/employees').'" data-en="Employees" data-bn="কর্মী">Employees</a><a href="'.url('/operations/attendance').'" data-en="Attendance" data-bn="উপস্থিতি">Attendance</a><a href="'.url('/operations/payments').'" data-en="Payments" data-bn="পেমেন্ট">Payments</a><a href="'.url('/operations/salary-payroll').'" data-en="Salary" data-bn="বেতন">Salary</a><a href="'.url('/operations/reports').'" data-en="Reports" data-bn="রিপোর্ট">Reports</a><a href="'.url('/operations/identity-branding').'" data-en="Settings" data-bn="সেটিংস">Settings</a>'
-                            : '<a href="'.$home.'" data-en="Home" data-bn="হোম">Home</a><a href="'.$roleUrl.'">'.$roleLabel.'</a><a href="'.$inboxUrl.'" data-en="Inbox" data-bn="ইনবক্স">Inbox</a><a href="'.url($base.'/daily-updates').'" data-en="Daily update" data-bn="দৈনিক আপডেট">Daily update</a><a href="'.$tasksUrl.'" data-en="My tasks" data-bn="আমার কাজ">My tasks</a><a href="'.$checkinUrl.'" data-en="Attendance" data-bn="উপস্থিতি">Attendance</a>')
+                            : '<a href="'.$home.'" data-en="Home" data-bn="হোম">Home</a>'.($isOm ? '<a href="'.url('/operations/my-tasks').'">My tasks</a>' : '<a href="'.$roleUrl.'">'.$roleLabel.'</a>').'<a href="'.$inboxUrl.'" data-en="Inbox" data-bn="ইনবক্স">Inbox</a><a href="'.url($base.'/daily-updates').'" data-en="Daily update" data-bn="দৈনিক আপডেট">Daily update</a><a href="'.$tasksUrl.'" data-en="My tasks" data-bn="আমার কাজ">My tasks</a><a href="'.$checkinUrl.'" data-en="Attendance" data-bn="উপস্থিতি">Attendance</a>')
                         .'<button type="button" id="dm-lang-toggle">বাংলা / English</button>'
                         .'<button type="button" id="dm-dark-toggle" aria-pressed="false" data-en="Dark mode" data-bn="ডার্ক মোড" onclick="var d=document.documentElement.classList.toggle(\'dark\');this.setAttribute(\'aria-pressed\',d?\'true\':\'false\');try{localStorage.setItem(\'theme\',d?\'dark\':\'light\');localStorage.removeItem(\'dmDark\')}catch(e){}">Dark mode</button><form method="POST" action="'.url($base.'/logout').'"><input type="hidden" name="_token" value="'.csrf_token().'"><button type="submit">Sign out</button></form></div>'
                         .'<div class="dm-fab-wrap"><div class="dm-fab-menu" id="dm-fab-menu" role="region" aria-label="Quick actions">'
-                        .($isOm
+                        .($isOmUser
                             ? '<a href="'.url('/operations/assign-board').'">+ Create task</a><a href="'.url('/operations/attendance').'">◷ Check-in</a>'
                             : '<a href="'.url($base.'/daily-updates').'">✎ Daily update</a><a href="'.$checkinUrl.'">◷ Check-in</a>')
                         .'</div><button type="button" class="dm-fab" aria-label="Quick actions" aria-haspopup="true" aria-expanded="false" aria-controls="dm-fab-menu" onclick="dmToggle(this,\'dm-fab-menu\')">+</button></div>'

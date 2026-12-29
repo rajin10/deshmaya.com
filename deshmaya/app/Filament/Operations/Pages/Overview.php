@@ -138,11 +138,16 @@ class Overview extends Dashboard
         $hour = (int) $nowDhaka->format('G');
         $this->greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening');
 
-        if ($syncIntake) { $tasks->syncWebsiteIntake(); }
-        $this->taskCounts = $tasks->counts();
-        $this->intakeRiver = $this->loadIntakeRiver($tasks);
+        // V103: OM-panel er onno role (Content/Creative/Social/
+        // Accounts/Viewer) global count/intake/timeline dekhbe na —
+        // TaskBoard/MyTasks isolation er sathe miliye manager-only.
+        $isManagerUser = (bool) $user && ($user->isOperationManager() || $user->is_admin);
+        if ($syncIntake && $isManagerUser) { $tasks->syncWebsiteIntake(); }
+        $this->taskCounts = $isManagerUser ? $tasks->counts()
+            : ['intake_open' => 0, 'overdue' => 0, 'blocked' => 0, 'qa' => 0, 'submitted' => 0, 'moving' => 0];
+        $this->intakeRiver = $isManagerUser ? $this->loadIntakeRiver($tasks) : [];
         $monitor = $tasks->todayMonitor();
-        $this->timeline = $this->loadTimeline($monitor);
+        $this->timeline = $isManagerUser ? $this->loadTimeline($monitor) : [];
 
         $this->team = $this->loadTeam($presence, $attendance, $tasks);
         $this->ownAttendance = $this->loadOwnAttendance($user, $attendance);
@@ -182,13 +187,15 @@ class Overview extends Dashboard
         $isManager = $payroll->isManager($user);
         $totals = $isManager ? $payments->totals() : null;
         $run = $isManager ? $payroll->currentRun() : null;
-        $ownPayslip = $user ? $payroll->ownPayslips($user)->first() : null;
+        // V103: draft payslip net staff ke final mone hoto — MyPayslip er moto hide.
+        $ownPayslip = $user ? $payroll->ownPayslips($user)
+            ->first(fn ($p) => in_array($p->status, ['approved', 'released', 'held'], true)) : null;
         $this->moneyStrip = [
             'is_manager' => $isManager,
             'due_total' => $isManager ? \App\Support\Money::format($totals['due_total']) : null,
             'due_count' => $isManager ? $totals['due_count'] : null,
             'payroll_status' => $isManager
-                ? ($run ? ucfirst($run->status).' · '.$run->month : 'Not generated · '.now()->format('Y-m'))
+                ? ($run ? ucfirst($run->status).' · '.$run->month : 'Not generated · '.now('Asia/Dhaka')->format('Y-m'))
                 : null,
             'advance_outstanding' => $isManager ? \App\Support\Money::format($payroll->advanceOutstandingTotal()) : null,
             'own_payslip' => $ownPayslip ? ucfirst($ownPayslip->status).' · '.\App\Support\Money::format($ownPayslip->net) : 'No payslip yet',
@@ -206,6 +213,10 @@ class Overview extends Dashboard
     {
         $attendanceByUser = $attendance->teamToday()->keyBy('id');
         $currentTask = $tasks->currentTaskByUser();
+        // V103: onner current task title manager chara dekhano hobe na.
+        $viewer = Auth::user();
+        $canSeeTasks = (bool) $viewer && ($viewer->isOperationManager() || $viewer->is_admin);
+        $showTask = fn (User $m) => $canSeeTasks || $m->id === $viewer?->id;
 
         return $presence->team()->map(fn (User $member): array => [
             'name' => $member->name,
@@ -220,10 +231,10 @@ class Overview extends Dashboard
             'hours_today_label' => $attendanceByUser->get($member->id)?->hours_today_label ?? '0h 00m',
             'late_minutes' => (int) ($attendanceByUser->get($member->id)?->late_minutes ?? 0),
             'on_break' => (bool) ($attendanceByUser->get($member->id)?->on_break ?? false),
-            'current_task' => $currentTask->get($member->id)?->title,
-            'task_status' => $currentTask->get($member->id)?->status,
-            'task_progress' => (int) ($currentTask->get($member->id)?->progress_percent ?? 0),
-            'task_due_label' => $currentTask->get($member->id)?->due_at?->format('g:i A'),
+            'current_task' => $showTask($member) ? $currentTask->get($member->id)?->title : null,
+            'task_status' => $showTask($member) ? $currentTask->get($member->id)?->status : null,
+            'task_progress' => $showTask($member) ? (int) ($currentTask->get($member->id)?->progress_percent ?? 0) : 0,
+            'task_due_label' => $showTask($member) ? $currentTask->get($member->id)?->due_at?->copy()->setTimezone('Asia/Dhaka')->format('g:i A') : null,
             'orbit_angle' => 0,
         ])->all();
     }

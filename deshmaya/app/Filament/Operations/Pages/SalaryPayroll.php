@@ -46,7 +46,7 @@ class SalaryPayroll extends Page
         $user = Auth::user();
         $this->isManager = $payroll->isManager($user);
         $this->available = $payroll->available();
-        $this->currentMonth = now()->format('Y-m');
+        $this->currentMonth = now('Asia/Dhaka')->format('Y-m');
         if ($this->isManager) {
             $this->staff = User::whereNotNull('role')->where('is_active', true)->orderBy('name')
                 ->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all();
@@ -69,7 +69,10 @@ class SalaryPayroll extends Page
                 ])->all(),
             ])->all();
         }
-        $this->ownPayslips = $user ? $payroll->ownPayslips($user)->map(fn ($p) => [
+        // V103: draft payslip hide (MyPayslip rule); manager run list e sob dekhe.
+        $this->ownPayslips = $user ? $payroll->ownPayslips($user)
+            ->filter(fn ($p) => $this->isManager || in_array($p->status, ['approved', 'released', 'held'], true))
+            ->map(fn ($p) => [
             'month' => $p->run?->month ?? '—', 'status' => $p->status,
             'basic' => $p->basic, 'allowances' => $p->allowances,
             'overtime' => $p->overtime_amount, 'bonus' => $p->bonus,

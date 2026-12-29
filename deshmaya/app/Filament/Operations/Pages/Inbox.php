@@ -107,7 +107,8 @@ class Inbox extends Page
             in_array($this->typeFilter, Conversation::TYPES, true) ? $this->typeFilter : null,
             $this->search ?: null);
 
-        $this->unreadTotal = (int) $list->sum('unread_count');
+        // V103: filter/search e badge bodle jeto; total alada count.
+        $this->unreadTotal = $conversations->unreadCount($user);
         $this->conversations = $list->map(fn (Conversation $c) => [
             'id' => $c->id,
             'type' => $c->type,

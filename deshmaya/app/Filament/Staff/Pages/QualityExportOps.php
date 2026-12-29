@@ -3,6 +3,7 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Enums\StaffRole;
+use App\Support\Audit;
 use App\Models\Product;
 use App\Models\QaReview;
 use App\Models\Shipment;
@@ -70,7 +71,11 @@ class QualityExportOps extends Page
         }
 
         $this->shipments = Schema::hasTable('shipments')
-            ? Shipment::query()->latest()->limit(20)->get()->map(fn (Shipment $s) => [
+            // V103: active age — purono held shipment 20 delivered
+            // er niche hariye gele release kora jeto na.
+            ? Shipment::query()
+                ->orderByRaw("CASE WHEN status = 'delivered' THEN 1 ELSE 0 END")
+                ->latest()->limit(20)->get()->map(fn (Shipment $s) => [
                 'id' => $s->id,
                 'product' => $s->product_name ?: $s->product ?: 'Shipment #'.$s->id,
                 'route' => trim(($s->origin ?: 'Bangladesh').' → '.($s->destination ?: $s->country ?: '—')),
@@ -100,7 +105,7 @@ class QualityExportOps extends Page
                 ? Task::whereIn('status', ['submitted', 'qa_review'])->count() : 0,
             'my_open' => Schema::hasTable('tasks')
                 ? Task::where('assigned_to', $user->id)->whereIn('status', Task::OPEN_STATUSES)->count() : 0,
-            'products' => Schema::hasTable('products') ? Product::count() : 0,
+            'products' => Schema::hasTable('products') ? Product::active()->count() : 0,
         ];
     }
 
@@ -113,16 +118,29 @@ class QualityExportOps extends Page
         $user = Auth::user();
         $stamp = now('Asia/Dhaka')->format('d M Y, h:i A');
 
+        // V103: hold shudhu planned/packing theke — delivered/shipped
+        // shipment hold hoye status noshto hoto. Release packing e.
         if ($shipment->status === 'held') {
             $shipment->status = 'packing';
-            $shipment->note = trim(($shipment->note ? $shipment->note.' | ' : '')."Quality hold released by {$user->name} ({$stamp})");
+            $note = "Quality hold released by {$user->name} ({$stamp})";
             $message = 'Hold released — shipment back to packing.';
-        } else {
+        } elseif (in_array($shipment->status, ['planned', 'packing'], true)) {
             $shipment->status = 'held';
-            $shipment->note = trim(($shipment->note ? $shipment->note.' | ' : '')."Quality hold by {$user->name} ({$stamp})");
+            $note = "Quality hold by {$user->name} ({$stamp})";
             $message = 'Shipment on quality hold.';
+        } else {
+            session()->flash('quality_status', 'This shipment already left — quality hold is not possible now.');
+            $this->mount();
+
+            return;
         }
+        // V103: note column 500 char — stamp jog hote hote overflow
+        // crash hoto. Shesh ongsho rekhe cap; history audit log e.
+        $full = trim(($shipment->note ? $shipment->note.' | ' : '').$note);
+        $shipment->note = mb_strlen($full) > 500 ? mb_substr($full, -500) : $full;
         $shipment->save();
+        Audit::log('shipment.quality_hold', $shipment,
+            after: ['status' => $shipment->status], actor: $user);
 
         session()->flash('quality_status', $message);
         $this->mount();

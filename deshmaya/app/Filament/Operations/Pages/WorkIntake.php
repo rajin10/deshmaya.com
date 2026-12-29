@@ -74,10 +74,15 @@ class WorkIntake extends Page
                 'description' => $item->description,
                 'priority' => $item->priority,
                 'age' => $item->created_at?->diffForHumans(),
-                'due_label' => $item->due_at?->format('d M, g:i A'),
-                'due_value' => $item->due_at?->format('Y-m-d\TH:i'),
+                'due_label' => $item->due_at?->copy()->setTimezone('Asia/Dhaka')->format('d M, g:i A'),
+                'due_value' => $item->due_at?->copy()->setTimezone('Asia/Dhaka')->format('Y-m-d\TH:i'),
             ])->all(),
         ])->all();
+
+        // V103: people/open-load manager-only snapshot.
+        if (! $this->isManager) {
+            return;
+        }
 
         try {
             $this->people = User::query()->whereNotNull('role')

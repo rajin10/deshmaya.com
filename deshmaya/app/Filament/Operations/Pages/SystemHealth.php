@@ -79,7 +79,8 @@ class SystemHealth extends Page
             'note' => (string) config('cache.default', 'file').($cacheOk ? ' · write/read ok' : ' · write/read failed')];
         $this->checks[] = ['label' => 'App environment', 'ok' => app()->environment('production'),
             'note' => app()->environment().' · debug '.(config('app.debug') ? 'ON (turn off in production)' : 'off')];
-        $this->checks[] = ['label' => 'Deploy workflow', 'ok' => true,
-            'note' => 'Push to main runs tests, then production deploy + homepage health check'];
+        // V103: hardcoded green check bad — proman chara OK bola jabe na.
+        $this->checks[] = ['label' => 'Deploy workflow', 'ok' => app()->environment('production'),
+            'note' => 'Push to main runs tests, then deploy; last deploy time ekhane proman hoy na'];
     }
 }

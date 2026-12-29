@@ -78,7 +78,7 @@ class RoleOverview extends Dashboard
                 'status' => $t->status,
                 'status_label' => str_replace('_', ' ', (string) $t->status),
                 'priority' => ucfirst((string) $t->priority),
-                'due' => $t->due_at?->format('d M, h:i A'),
+                'due' => $t->due_at?->copy()->setTimezone('Asia/Dhaka')->format('d M, h:i A'),
                 'checklist' => $t->checklist->map(fn ($c) => [
                     'id' => $c->id, 'label' => $c->label, 'is_done' => (bool) $c->is_done,
                 ])->all(),

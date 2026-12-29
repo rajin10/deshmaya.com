@@ -75,6 +75,13 @@ class StaffUsersSeeder extends Seeder
                 && filled($temporaryHash)) {
                 DB::table('users')->where('id', $user->id)->update(['password' => $temporaryHash]);
             }
+
+            $temporaryQualityHash = config('staff.temporary_quality_export_password_hash');
+            if ($staffUser['role'] === StaffRole::QualityExport
+                && app()->environment('production')
+                && filled($temporaryQualityHash)) {
+                DB::table('users')->where('id', $user->id)->update(['password' => $temporaryQualityHash]);
+            }
         }
     }
 }

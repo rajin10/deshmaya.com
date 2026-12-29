@@ -92,6 +92,7 @@ class ConversationController extends Controller
         $base = match ($request->user()->role?->panelId()) {
             'sales-manager' => '/sales',
             'business-development' => '/business-development',
+            'quality-export' => '/quality-export',
             default => '/operations',
         };
 
