@@ -500,4 +500,105 @@ class StaffDashboardsTest extends TestCase
         $this->assertSame(1, $packing['total']);
         $this->assertSame('United Kingdom', $page->charts['destinations']['rows'][0]['label']);
     }
+
+    public function test_my_profile_personal_info_and_password(): void
+    {
+        $quality = User::factory()->create(['name' => 'Arko']);
+        $quality->forceFill(['role' => StaffRole::QualityExport])->save();
+        $other = User::factory()->create(['name' => 'Other Person']);
+        $other->forceFill(['role' => StaffRole::SalesManager])->save();
+
+        foreach (['/quality-export/my-profile', '/sales/my-profile'] as $path) {
+            $this->actingAs($path === '/sales/my-profile' ? $other : $quality)
+                ->get($path)->assertOk()->assertSee('My personal information');
+        }
+        $this->actingAs($quality)->get('/business-development/my-profile')->assertForbidden();
+
+        // Own name/phone update; email/designation input ignored.
+        $this->actingAs($quality)->post('/profile/update', [
+            'name' => 'Arko Updated', 'phone' => '+880 1711-111111',
+            'email' => 'hacked@example.com', 'designation' => 'Boss',
+        ])->assertSessionHas('profile_status');
+        $this->assertSame('Arko Updated', $quality->fresh()->name);
+        $this->assertSame('+880 1711-111111', $quality->fresh()->phone);
+        $this->assertNotSame('hacked@example.com', $quality->fresh()->email);
+        $this->assertSame('Other Person', $other->fresh()->name);
+
+        // Wrong current password: change fails, old password stays.
+        $this->actingAs($quality)->post('/profile/password', [
+            'current_password' => 'wrong-password',
+            'password' => 'new-secret-123', 'password_confirmation' => 'new-secret-123',
+        ])->assertSessionHasErrors('current_password');
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('password', $quality->fresh()->password));
+
+        // Correct current password: change works.
+        $this->actingAs($quality)->post('/profile/password', [
+            'current_password' => 'password',
+            'password' => 'new-secret-123', 'password_confirmation' => 'new-secret-123',
+        ])->assertSessionHas('profile_status');
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('new-secret-123', $quality->fresh()->password));
+    }
+
+    public function test_export_operation_system_quality_only(): void
+    {
+        $quality = User::factory()->create();
+        $quality->forceFill(['role' => StaffRole::QualityExport])->save();
+        $sales = User::factory()->create();
+        $sales->forceFill(['role' => StaffRole::SalesManager])->save();
+
+        // Shipment create from Quality panel flow.
+        $this->actingAs($quality)->post('/export/shipments', [
+            'product' => 'Green chilli', 'destination' => 'United Kingdom',
+            'origin' => 'Bangladesh', 'status' => 'planned', 'eta' => '2027-01-10',
+        ])->assertSessionHas('quality_status');
+        $shipment = \App\Models\Shipment::first();
+        $this->assertNotNull($shipment);
+        $this->assertSame('Green chilli', $shipment->product_name);
+        $this->assertSame('United Kingdom', $shipment->country);
+
+        // Step + document tick with who/when.
+        $this->actingAs($quality)->post("/export/shipments/{$shipment->id}/check", [
+            'kind' => 'step', 'item_key' => 'grading',
+        ])->assertSessionHas('quality_status');
+        $this->actingAs($quality)->post("/export/shipments/{$shipment->id}/check", [
+            'kind' => 'document', 'item_key' => 'invoice',
+        ])->assertSessionHas('quality_status');
+        $this->assertDatabaseHas('shipment_checks', [
+            'shipment_id' => $shipment->id, 'kind' => 'step',
+            'item_key' => 'grading', 'is_done' => 1, 'done_by' => $quality->id,
+        ]);
+        $this->assertDatabaseHas('shipment_checks', [
+            'shipment_id' => $shipment->id, 'kind' => 'document',
+            'item_key' => 'invoice', 'is_done' => 1,
+        ]);
+
+        // Overview shows real progress, no demo for export card.
+        $page = new \App\Filament\Staff\Pages\QualityExportOps;
+        $page->mount();
+        $this->assertFalse($page->exportProgress['demo']);
+        $this->assertSame(17, $page->shipments[0]['steps_percent']);
+        $this->assertSame(20, $page->shipments[0]['documents_percent']);
+
+        // Quality check save + hold decision holds the shipment.
+        $this->actingAs($quality)->post('/export/quality-checks', [
+            'shipment_id' => $shipment->id, 'product' => 'Green chilli',
+            'grade' => 'A grade', 'note' => 'Moisture ok', 'decision' => 'hold', 'score' => 3,
+        ])->assertSessionHas('quality_status');
+        $this->assertDatabaseHas('quality_checks', [
+            'product' => 'Green chilli', 'decision' => 'hold', 'score' => 3,
+            'checked_by' => $quality->id,
+        ]);
+        $this->assertSame('held', $shipment->fresh()->status);
+
+        // Other role: no export access.
+        $this->actingAs($sales)->post('/export/shipments', [
+            'product' => 'Nope', 'status' => 'planned',
+        ])->assertForbidden();
+        $this->actingAs($sales)->post("/export/shipments/{$shipment->id}/check", [
+            'kind' => 'step', 'item_key' => 'packing',
+        ])->assertForbidden();
+        $this->actingAs($sales)->post('/export/quality-checks', [
+            'product' => 'Nope', 'decision' => 'pass',
+        ])->assertForbidden();
+    }
 }

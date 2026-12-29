@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Shipment row shared by Sales status view (point 87) and BD route
@@ -14,6 +15,25 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Shipment extends Model
 {
     public const STATUSES = ['planned', 'packing', 'shipped', 'in_transit', 'delivered', 'held'];
+
+    /** Export operation steps, in order (Fahad, 30 Dec 2026). */
+    public const STEPS = [
+        'grading' => 'Grading',
+        'packing' => 'Packing',
+        'labelling' => 'Labelling',
+        'documents' => 'Documents',
+        'cold_chain' => 'Cold chain',
+        'handover' => 'Handover',
+    ];
+
+    /** Document checklist — ready / not ready only, no licence claim. */
+    public const DOCUMENTS = [
+        'invoice' => 'Invoice',
+        'packing_list' => 'Packing list',
+        'phytosanitary' => 'Phytosanitary',
+        'certificate_of_origin' => 'Certificate of origin',
+        'bl_awb' => 'BL / AWB',
+    ];
 
     protected $fillable = [
         'product', 'country', 'status', 'eta', 'note', 'created_by',
@@ -48,6 +68,16 @@ class Shipment extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function checks(): HasMany
+    {
+        return $this->hasMany(ShipmentCheck::class);
+    }
+
+    public function qualityChecks(): HasMany
+    {
+        return $this->hasMany(QualityCheck::class);
     }
 
     public function statusLabel(): string

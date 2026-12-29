@@ -32,6 +32,9 @@
             <a class="dm-qtile dm-qt-gold" href="{{ url($dmBase.'/my-payslip') }}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>
                 <strong>My Payslip</strong><small>Only mine</small></a>
+            <a class="dm-qtile dm-qt-violet" href="{{ url($dmBase.'/my-profile') }}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.2-6 8-6s7 2 8 6"/></svg>
+                <strong>My Profile</strong><small>Photo, phone, password</small></a>
         </nav>
 
         <section class="dm-card dm-qcard" aria-label="Quality pulse" style="border-left: 4px solid #145a32">
@@ -74,24 +77,151 @@
             @endforeach
         </div>
 
-        <section class="dm-card dm-qcard" aria-label="Shipments" style="border-left: 4px solid #0f766e">
-            <h2>Shipments</h2>
+        <section class="dm-card dm-qcard" aria-label="Export progress" style="border-left: 4px solid #65a30d">
+            <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19V5M4 15c3-2 5 1 8-1s5 1 8-1V5c-3 2-5-1-8 1S7 5 4 7"/></svg>
+                Export progress @if ($exportProgress['demo'])<span class="dm-demo-badge">Demo</span> @endif</h2>
+            <div class="dm-bar-row"><span>Steps done</span>
+                <span class="dm-bar" role="progressbar" aria-valuenow="{{ $exportProgress['steps_percent'] }}" aria-valuemin="0" aria-valuemax="100" aria-label="Export steps done percent"><i style="width: {{ $exportProgress['steps_percent'] }}%"></i></span>
+                <strong>{{ $exportProgress['steps_percent'] }}%</strong></div>
+            <div class="dm-bar-row"><span>Documents ready</span>
+                <span class="dm-bar" role="progressbar" aria-valuenow="{{ $exportProgress['documents_percent'] }}" aria-valuemin="0" aria-valuemax="100" aria-label="Documents ready percent"><i class="dm-bar-warn" style="width: {{ $exportProgress['documents_percent'] }}%"></i></span>
+                <strong>{{ $exportProgress['documents_percent'] }}%</strong></div>
+            @if ($exportProgress['demo'])
+                <p class="dm-note dm-demo-note">Demo data — real shipment ele auto bodle jabe.</p>
+            @else
+                <p class="dm-note">{{ $exportProgress['active'] }} active shipment average.</p>
+            @endif
+        </section>
+
+        <section class="dm-card dm-qcard" aria-label="New shipment" style="border-left: 4px solid #0f766e">
+            <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> New shipment</h2>
+            <form method="POST" action="{{ route('export.shipments.store') }}" class="dm-form dm-export-form">
+                @csrf
+                <label>Product <input name="product" required maxlength="160" class="dm-input" placeholder="e.g. Green chilli" value="{{ old('product') }}"></label>
+                <label>Destination <input name="destination" maxlength="120" class="dm-input" placeholder="e.g. United Kingdom" value="{{ old('destination') }}"></label>
+                <label>Origin <input name="origin" maxlength="120" class="dm-input" placeholder="Bangladesh" value="{{ old('origin') }}"></label>
+                <label>Status
+                    <select name="status" class="dm-input" aria-label="Shipment status">
+                        @foreach (['planned', 'packing', 'shipped', 'in_transit', 'delivered', 'held'] as $st)
+                            <option value="{{ $st }}">{{ ucwords(str_replace('_', ' ', $st)) }}</option>
+                        @endforeach
+                    </select></label>
+                <label>Departure <input name="departure_date" type="date" class="dm-input" value="{{ old('departure_date') }}"></label>
+                <label>Arrival <input name="arrival_date" type="date" class="dm-input" value="{{ old('arrival_date') }}"></label>
+                <label>ETA <input name="eta" type="date" class="dm-input" value="{{ old('eta') }}"></label>
+                <label>Note <input name="note" maxlength="500" class="dm-input" placeholder="Short note" value="{{ old('note') }}"></label>
+                <button type="submit" class="dm-btn dm-btn-primary dm-btn-premium">Add shipment</button>
+            </form>
+        </section>
+
+        <section class="dm-card dm-qcard" aria-label="Shipments" style="border-left: 4px solid #0284c7">
+            <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 17h18M5 17l1.5-6h11L19 17M12 11V5M8 5h8"/></svg> Shipments &amp; export steps</h2>
             @forelse ($shipments as $shipment)
-                <p class="dm-note">
-                    <strong>{{ $shipment['product'] }}</strong> · {{ $shipment['route'] }}
-                    · {{ $shipment['status_label'] }} · ETA {{ $shipment['eta'] }}
-                    @if ($shipment['note'])<br>{{ $shipment['note'] }} @endif
-                </p>
-                @if (in_array($shipment['status'], ['planned', 'packing', 'held'], true))
-                <button type="button" wire:click="toggleHold({{ $shipment['id'] }})"
-                    wire:confirm="{{ $shipment['status'] === 'held' ? 'Release quality hold for '.$shipment['product'].'?' : 'Put '.$shipment['product'].' on quality hold?' }}"
-                    aria-label="{{ $shipment['status'] === 'held' ? 'Release hold' : 'Quality hold' }}: {{ $shipment['product'] }}"
-                    class="dm-btn {{ $shipment['status'] === 'held' ? 'dm-btn-primary' : '' }}">
-                    {{ $shipment['status'] === 'held' ? 'Release hold' : 'Quality hold' }}
-                </button>
-                @endif
+                <article class="dm-shipment">
+                    <p class="dm-note">
+                        <strong>{{ $shipment['product'] }}</strong> · {{ $shipment['route'] }}
+                        · {{ $shipment['status_label'] }} · ETA {{ $shipment['eta'] }}
+                        @if ($shipment['note'])<br>{{ $shipment['note'] }} @endif
+                    </p>
+                    <div class="dm-bar-row"><span>Steps</span>
+                        <span class="dm-bar" role="progressbar" aria-valuenow="{{ $shipment['steps_percent'] }}" aria-valuemin="0" aria-valuemax="100" aria-label="Steps done, {{ $shipment['product'] }}"><i style="width: {{ $shipment['steps_percent'] }}%"></i></span>
+                        <strong>{{ $shipment['steps_percent'] }}%</strong></div>
+                    <div class="dm-ticks" aria-label="Export steps, {{ $shipment['product'] }}">
+                        @foreach ($shipment['steps'] as $step)
+                            <form method="POST" action="{{ route('export.shipments.check', $shipment['id']) }}">@csrf
+                                <input type="hidden" name="kind" value="step">
+                                <input type="hidden" name="item_key" value="{{ $step['key'] }}">
+                                <button type="submit" class="dm-tick {{ $step['done'] ? 'dm-tick-done' : '' }}"
+                                    aria-pressed="{{ $step['done'] ? 'true' : 'false' }}"
+                                    aria-label="{{ $step['label'] }} {{ $step['done'] ? 'done, tap to reopen' : 'not done, tap to mark done' }}, {{ $shipment['product'] }}">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"> @if ($step['done'])<path d="M5 13l4 4L19 7"/> @else<circle cx="12" cy="12" r="8"/> @endif</svg>
+                                    {{ $step['label'] }}</button>
+                            </form>
+                            @if ($step['done'] && $step['by'])<small class="dm-tick-meta">{{ $step['label'] }}: {{ $step['by'] }} · {{ $step['when'] }}</small> @endif
+                        @endforeach
+                    </div>
+                    <p class="dm-note"><strong>Documents</strong> · {{ $shipment['documents_percent'] }}% ready</p>
+                    <div class="dm-ticks" aria-label="Documents, {{ $shipment['product'] }}">
+                        @foreach ($shipment['documents'] as $doc)
+                            <form method="POST" action="{{ route('export.shipments.check', $shipment['id']) }}">@csrf
+                                <input type="hidden" name="kind" value="document">
+                                <input type="hidden" name="item_key" value="{{ $doc['key'] }}">
+                                <button type="submit" class="dm-tick dm-tick-doc {{ $doc['done'] ? 'dm-tick-done' : '' }}"
+                                    aria-pressed="{{ $doc['done'] ? 'true' : 'false' }}"
+                                    aria-label="{{ $doc['label'] }} {{ $doc['done'] ? 'ready, tap to reopen' : 'not ready, tap to mark ready' }}, {{ $shipment['product'] }}">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>
+                                    {{ $doc['label'] }}</button>
+                            </form>
+                        @endforeach
+                    </div>
+                    <details class="dm-edit-box">
+                        <summary>Edit shipment</summary>
+                        <form method="POST" action="{{ route('export.shipments.update', $shipment['id']) }}" class="dm-form dm-export-form">
+                            @csrf
+                            <label>Product <input name="product" required maxlength="160" class="dm-input" value="{{ $shipment['product'] }}"></label>
+                            <label>Destination <input name="destination" maxlength="120" class="dm-input" value="{{ $shipment['destination'] }}"></label>
+                            <label>Origin <input name="origin" maxlength="120" class="dm-input" value="{{ $shipment['origin'] }}"></label>
+                            <label>Status
+                                <select name="status" class="dm-input" aria-label="Shipment status, {{ $shipment['product'] }}">
+                                    @foreach (['planned', 'packing', 'shipped', 'in_transit', 'delivered', 'held'] as $st)
+                                        <option value="{{ $st }}" @selected($shipment['status'] === $st)>{{ ucwords(str_replace('_', ' ', $st)) }}</option>
+                                    @endforeach
+                                </select></label>
+                            <label>Departure <input name="departure_date" type="date" class="dm-input" value="{{ $shipment['departure_input'] }}"></label>
+                            <label>Arrival <input name="arrival_date" type="date" class="dm-input" value="{{ $shipment['arrival_input'] }}"></label>
+                            <label>ETA <input name="eta" type="date" class="dm-input" value="{{ $shipment['eta_input'] }}"></label>
+                            <label>Note <input name="note" maxlength="500" class="dm-input" value="{{ $shipment['note'] }}"></label>
+                            <button type="submit" class="dm-btn dm-btn-primary dm-btn-premium">Save shipment</button>
+                        </form>
+                    </details>
+                    @if (in_array($shipment['status'], ['planned', 'packing', 'held'], true))
+                    <button type="button" wire:click="toggleHold({{ $shipment['id'] }})"
+                        wire:confirm="{{ $shipment['status'] === 'held' ? 'Release quality hold for '.$shipment['product'].'?' : 'Put '.$shipment['product'].' on quality hold?' }}"
+                        aria-label="{{ $shipment['status'] === 'held' ? 'Release hold' : 'Quality hold' }}: {{ $shipment['product'] }}"
+                        class="dm-btn dm-btn-premium {{ $shipment['status'] === 'held' ? 'dm-btn-primary' : 'dm-btn-hold' }}">
+                        {{ $shipment['status'] === 'held' ? 'Release hold' : 'Quality hold' }}
+                    </button>
+                    @endif
+                </article>
             @empty
-                <p class="dm-note">No shipment yet. Operation Manager creates shipments; they will show here for quality check.</p>
+                <p class="dm-note">No shipment yet. Add the first shipment above, then tick grading to handover step by step.</p>
+            @endforelse
+        </section>
+
+        <section class="dm-card dm-qcard" aria-label="Quality check" style="border-left: 4px solid #7c3aed">
+            <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg> Quality check</h2>
+            <form method="POST" action="{{ route('export.quality-checks.store') }}" class="dm-form dm-export-form">
+                @csrf
+                <label>Product <input name="product" required maxlength="160" class="dm-input" placeholder="e.g. Green chilli" value="{{ old('product') }}"></label>
+                <label>Shipment (optional)
+                    <select name="shipment_id" class="dm-input" aria-label="Link shipment">
+                        <option value="">No shipment link</option>
+                        @foreach ($shipments as $shipment)
+                            <option value="{{ $shipment['id'] }}">{{ $shipment['product'] }} · {{ $shipment['route'] }}</option>
+                        @endforeach
+                    </select></label>
+                <label>Grade <input name="grade" maxlength="60" class="dm-input" placeholder="e.g. A grade" value="{{ old('grade') }}"></label>
+                <label>Score (1-5)
+                    <select name="score" class="dm-input" aria-label="Quality score">
+                        <option value="">No score</option>
+                        @foreach ([5, 4, 3, 2, 1] as $score)<option value="{{ $score }}">{{ $score }}/5</option> @endforeach
+                    </select></label>
+                <label>Moisture / defect note <input name="note" maxlength="1000" class="dm-input" placeholder="Short note" value="{{ old('note') }}"></label>
+                <label>Decision
+                    <select name="decision" required class="dm-input" aria-label="Quality decision">
+                        <option value="pass">Pass</option>
+                        <option value="hold">Hold</option>
+                    </select></label>
+                <button type="submit" class="dm-btn dm-btn-primary dm-btn-premium">Save quality check</button>
+            </form>
+            @forelse ($qualityChecks as $check)
+                <p class="dm-note"><strong>{{ $check['product'] }}</strong> — {{ $check['decision'] }}
+                    @if ($check['grade']) · {{ $check['grade'] }} @endif
+                    @if ($check['score']) · {{ $check['score'] }}/5 @endif
+                    · {{ $check['by'] }} · {{ $check['when'] }}
+                    @if ($check['note'])<br>{{ $check['note'] }} @endif</p>
+            @empty
+                <p class="dm-note">No quality check yet. First check save korlei ekhane dekhabe.</p>
             @endforelse
         </section>
 
@@ -106,11 +236,6 @@
             @endforelse
         </section>
 
-        <section class="dm-card dm-qcard" aria-label="Export checklist" style="border-left: 4px solid #d97706">
-            <h2>Export ready checklist</h2>
-            <p class="dm-note">Grading done · Export carton labelled · Documents ready · Cold chain checked · Buyer informed</p>
-            <p class="dm-note">Anything not ready? Put the shipment on quality hold and write the reason in your daily update.</p>
-        </section>
     </div>
 </x-filament-panels::page>
 </x:parameter>

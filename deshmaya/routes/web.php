@@ -8,6 +8,8 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\NotificationStateController;
 use App\Http\Controllers\PresenceController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ExportOpsController;
 use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\MoneyController;
@@ -65,6 +67,22 @@ Route::post('/request-a-quote', [QuoteRequestController::class, 'store'])
 // V95: deactivated account purono session diyeo dashboard
 // write/export parbe na (3 dashboard ei).
 Route::middleware(['auth', EnsureActiveAccount::class])->group(function () {
+    // Own personal information + password (any staff role, own record).
+    Route::post('/profile/update', [ProfileController::class, 'update'])
+        ->middleware('throttle:20,1')->name('profile.update');
+    Route::post('/profile/password', [ProfileController::class, 'password'])
+        ->middleware('throttle:10,1')->name('profile.password');
+
+    // Export operation system (Quality & Export / OM only, controller guard).
+    Route::post('/export/shipments', [ExportOpsController::class, 'storeShipment'])
+        ->middleware('throttle:20,1')->name('export.shipments.store');
+    Route::post('/export/shipments/{shipment}/update', [ExportOpsController::class, 'updateShipment'])
+        ->middleware('throttle:30,1')->name('export.shipments.update');
+    Route::post('/export/shipments/{shipment}/check', [ExportOpsController::class, 'toggleCheck'])
+        ->middleware('throttle:60,1')->name('export.shipments.check');
+    Route::post('/export/quality-checks', [ExportOpsController::class, 'storeQualityCheck'])
+        ->middleware('throttle:30,1')->name('export.quality-checks.store');
+
     Route::post('/presence/heartbeat', [PresenceController::class, 'heartbeat'])
         ->middleware('throttle:30,1')
         ->name('presence.heartbeat');

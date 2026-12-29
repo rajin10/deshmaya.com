@@ -6,6 +6,8 @@ use App\Enums\StaffRole;
 use App\Support\Audit;
 use App\Models\Product;
 use App\Models\QaReview;
+use App\Models\QualityCheck;
+use App\Models\ShipmentCheck;
 use App\Models\Shipment;
 use App\Models\Task;
 use BackedEnum;
@@ -40,6 +42,10 @@ class QualityExportOps extends Page
 
     public array $qa = [];
 
+    public array $qualityChecks = [];
+
+    public array $exportProgress = [];
+
     public array $pulse = [];
 
     /** Premium overview charts; demo rows only when real count is 0. */
@@ -73,21 +79,80 @@ class QualityExportOps extends Page
             ];
         }
 
-        $this->shipments = Schema::hasTable('shipments')
+        $shipmentModels = Schema::hasTable('shipments')
             // V103: active age — purono held shipment 20 delivered
             // er niche hariye gele release kora jeto na.
             ? Shipment::query()
                 ->orderByRaw("CASE WHEN status = 'delivered' THEN 1 ELSE 0 END")
-                ->latest()->limit(20)->get()->map(fn (Shipment $s) => [
+                ->latest()->limit(20)->get()
+            : collect();
+
+        // Export step + document ticks, one query for all shipments.
+        $checks = Schema::hasTable('shipment_checks') && $shipmentModels->isNotEmpty()
+            ? ShipmentCheck::query()->whereIn('shipment_id', $shipmentModels->pluck('id'))
+                ->with('doneBy:id,name')->get()->groupBy('shipment_id')
+            : collect();
+
+        $tickRows = function (array $items, $rows, string $kind) {
+            return collect($items)->map(function ($label, $key) use ($rows, $kind) {
+                $row = collect($rows)->first(fn ($c) => $c->kind === $kind && $c->item_key === $key);
+
+                return [
+                    'key' => $key, 'label' => $label,
+                    'done' => (bool) ($row?->is_done),
+                    'by' => $row?->is_done ? ($row->doneBy?->name ?? '—') : null,
+                    'when' => $row?->is_done && $row->done_at
+                        ? $row->done_at->timezone('Asia/Dhaka')->format('d M, h:i A') : null,
+                    'note' => $row?->note,
+                ];
+            })->all();
+        };
+
+        $this->shipments = $shipmentModels->map(function (Shipment $s) use ($checks, $tickRows) {
+            $rows = $checks[$s->id] ?? collect();
+            $steps = $tickRows(Shipment::STEPS, $rows, 'step');
+            $docs = $tickRows(Shipment::DOCUMENTS, $rows, 'document');
+            $pct = fn (array $list) => (int) round(collect($list)->where('done', true)->count() / max(1, count($list)) * 100);
+
+            return [
                 'id' => $s->id,
                 'product' => $s->product_name ?: $s->product ?: 'Shipment #'.$s->id,
+                'destination' => $s->destination ?: $s->country,
+                'origin' => $s->origin,
                 'route' => trim(($s->origin ?: 'Bangladesh').' → '.($s->destination ?: $s->country ?: '—')),
                 'status' => $s->status,
                 'status_label' => $s->statusLabel(),
                 'eta' => $s->eta?->format('d M Y') ?? $s->arrival_date?->format('d M Y') ?? '—',
+                'eta_input' => $s->eta?->format('Y-m-d'),
+                'departure_input' => $s->departure_date?->format('Y-m-d'),
+                'arrival_input' => $s->arrival_date?->format('Y-m-d'),
                 'note' => $s->note,
-            ])->all()
+                'steps' => $steps, 'steps_percent' => $pct($steps),
+                'documents' => $docs, 'documents_percent' => $pct($docs),
+            ];
+        })->all();
+
+        $this->qualityChecks = Schema::hasTable('quality_checks')
+            ? QualityCheck::query()->with('checkedBy:id,name')->latest()->limit(10)->get()
+                ->map(fn (QualityCheck $c) => [
+                    'product' => $c->product,
+                    'grade' => $c->grade,
+                    'note' => $c->note,
+                    'decision' => ucfirst($c->decision),
+                    'score' => $c->score,
+                    'by' => $c->checkedBy?->name ?? '—',
+                    'when' => $c->created_at?->timezone('Asia/Dhaka')->format('d M, h:i A'),
+                ])->all()
             : [];
+
+        // Export progress: active shipment gulor average step/document %.
+        $active = collect($this->shipments)->where('status', '!=', 'delivered');
+        $this->exportProgress = [
+            'demo' => $active->isEmpty(),
+            'steps_percent' => $active->isEmpty() ? 67 : (int) round($active->avg('steps_percent')),
+            'documents_percent' => $active->isEmpty() ? 60 : (int) round($active->avg('documents_percent')),
+            'active' => $active->count(),
+        ];
 
         $this->qa = Schema::hasTable('qa_reviews')
             ? QaReview::query()->with(['task:id,title', 'reviewer:id,name'])->latest()->limit(10)->get()

@@ -28,6 +28,7 @@ use App\Filament\Operations\Pages\Overview;
 use App\Filament\Operations\Pages\QualityReview;
 use App\Filament\Operations\Pages\TaskBoard;
 use App\Filament\Operations\Pages\WorkIntake;
+use App\Filament\Staff\Pages\MyProfile;
 
 class OperationManagerPanelProvider extends StaffPanelProvider
 {
@@ -79,6 +80,7 @@ class OperationManagerPanelProvider extends StaffPanelProvider
             Reports::class,
             ExportImport::class,
             IdentityBranding::class,
+            MyProfile::class,
         ];
     }
 }
