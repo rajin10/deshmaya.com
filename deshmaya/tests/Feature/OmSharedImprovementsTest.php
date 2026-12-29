@@ -410,7 +410,7 @@ class OmSharedImprovementsTest extends TestCase
         $this->assertGreaterThanOrEqual(9, $getForms);
 
         $centre = file_get_contents(resource_path('views/filament/operations/pages/action-centre.blade.php'));
-        $this->assertStringContainsString('@if ($typeFilter === '') aria-current="true" @endif', $centre);
+        $this->assertStringContainsString('@if ($typeFilter === \'\') aria-current="true" @endif', $centre);
         $this->assertStringContainsString('@if ($typeFilter === $key) aria-current="true" @endif', $centre);
 
         foreach (['operations/pages/audit-log.blade.php', 'staff/pages/sales-quotes.blade.php'] as $page) {
