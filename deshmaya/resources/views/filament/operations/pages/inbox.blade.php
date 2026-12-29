@@ -41,7 +41,7 @@
                 <section class="dm-section" aria-label="Conversations">
                     @forelse ($conversations as $c)
                         <a class="dm-conv-row {{ $open && $open['id'] === $c['id'] ? 'dm-conv-open' : '' }}" @if ($open && $open['id'] === $c['id']) aria-current="true" @endif
-                           href="{{ url('/'.request()->segment(1).'/'.request()->segment(2).'?conversation='.$c['id'].(request('q') ? '&q='.urlencode(request('q')) : '').(request('type') ? '&type='.urlencode(request('type')) : '')) }}">
+                           href="{{ url('/'.request()->segment(1).'/'.request()->segment(2).'?conversation='.$c['id'].($search ? '&q='.urlencode($search) : '').($typeFilter ? '&type='.urlencode($typeFilter) : '')) }}">
                             <span>
                                 <strong>{{ $c['title'] }}</strong>
                                 <small>{{ ucfirst($c['type']) }} · {{ $c['last_sender'] }}: {{ \Illuminate\Support\Str::limit((string) $c['last_body'], 70) }}</small>

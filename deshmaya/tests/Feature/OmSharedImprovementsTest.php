@@ -8,6 +8,7 @@ use App\Filament\Operations\Pages\Approvals;
 use App\Filament\Operations\Pages\Inbox;
 use App\Filament\Operations\Pages\Overview;
 use App\Models\ApprovalRequest;
+use App\Models\AttendanceSession;
 use App\Models\AuditLog;
 use App\Models\Conversation;
 use App\Models\Message;
@@ -398,7 +399,7 @@ class OmSharedImprovementsTest extends TestCase
             if (! $file->isFile() || ! str_ends_with($file->getFilename(), '.blade.php')) {
                 continue;
             }
-            preg_match_all('/<form method="GET"[^>]*>/', file_get_contents($file->getPathname()), $tags);
+            preg_match_all('/<form method="GET"(?:[^">]|"[^"]*")*>/', file_get_contents($file->getPathname()), $tags);
             foreach ($tags[0] as $tag) {
                 $getForms++;
                 $this->assertTrue(
@@ -460,7 +461,7 @@ class OmSharedImprovementsTest extends TestCase
         // (button tokhono parse hoy nai), Bangla label menu te asto na.
         $chrome = file_get_contents(app_path('Providers/Filament/StaffPanelProvider.php'));
         foreach ([
-            "'Notifications, '.$notifTotal.' unread'",
+            "'Notifications, '.\$notifTotal.' unread'",
             'aria-controls="dm-notif-pop"',
             'aria-controls="dm-bottom-sheet"',
             'aria-controls="dm-fab-menu"',
@@ -498,7 +499,7 @@ class OmSharedImprovementsTest extends TestCase
         $board = file_get_contents(resource_path('views/filament/operations/pages/task-board.blade.php'));
         $this->assertStringContainsString('aria-label="Edit task {{ $task[\'title\'] }}"', $board);
         $inbox = file_get_contents(resource_path('views/filament/operations/pages/inbox.blade.php'));
-        $this->assertStringContainsString('aria-label="Edit my message"', $inbox);
+        $this->assertStringContainsString('aria-label="Edit my message at {{ $m[\'at\'] }}"', $inbox);
     }
 
     public function test_inbox_presence_unread_and_open_chat_are_not_colour_only(): void
@@ -602,7 +603,7 @@ class OmSharedImprovementsTest extends TestCase
                 $h3 += substr_count($blade, '<h3');
             }
         }
-        $this->assertSame(83, $h2);
+        $this->assertSame(88, $h2);
         $this->assertSame(22, $h3);
         $css = file_get_contents(public_path('css/desh-maya-command.css'));
         foreach (['.dm-section h2{margin:0 0 4px;font-size:14px}',
@@ -610,7 +611,10 @@ class OmSharedImprovementsTest extends TestCase
                   '.dm-column h3{', '.dm-update-grid h3,'] as $needle) {
             $this->assertStringContainsString($needle, $css, $needle);
         }
-        $this->assertStringNotContainsString('.dm-section h3', $css);
+        // V81: section h3 ekhon sub-heading hisebe text-wrap balance pay;
+        // purono section-title (h3, 14px) rule tai thakbe na.
+        $this->assertStringNotContainsString('.dm-section h3{margin:0 0 4px', $css);
+        $this->assertStringContainsString('.dm-section h3{text-wrap:balance}', $css);
         $this->assertStringNotContainsString('h4{', $css);
     }
 
@@ -891,7 +895,7 @@ class OmSharedImprovementsTest extends TestCase
             $advances
         );
         $this->assertStringContainsString(
-            'min="0.01" required placeholder="Amount (adjust)"',
+            'min="0.01" max="9999999999.99" required placeholder="Amount (adjust)"',
             $advances
         );
 
@@ -1639,12 +1643,22 @@ class OmSharedImprovementsTest extends TestCase
         $payroll->generateRun($om, '2026-12');
         $this->assertSame('draft', $run->fresh()->status);
         $payroll->approveRun($om, $run->fresh());
+        // V102: held payslip rekhe release hobe na (salary atke jeto);
+        // age unhold, tarpor release. Released payslip hold o hobe na.
         $payroll->holdPayslip($om, $payslip->fresh(), true);
+        try {
+            $payroll->releaseRun($om, $run->fresh(), 'secret-password');
+            $this->fail('Held payslip must block release.');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('Unhold held payslip first', $e->getMessage());
+        }
+        $this->assertSame('approved', $run->fresh()->status);
+        $payroll->holdPayslip($om, $payslip->fresh(), false);
         $payroll->releaseRun($om, $run->fresh(), 'secret-password');
         $this->assertSame('released', $run->fresh()->status);
         try {
-            $payroll->holdPayslip($om, $payslip->fresh(), false);
-            $this->fail('Released run payslip must stay held.');
+            $payroll->holdPayslip($om, $payslip->fresh(), true);
+            $this->fail('Released payslip must not be held.');
         } catch (\DomainException $e) {
             $this->assertStringContainsString('cannot be held', $e->getMessage());
         }
@@ -2263,24 +2277,24 @@ class OmSharedImprovementsTest extends TestCase
             'user_id' => $worker->id, 'work_date' => '2026-12-29',
             'reason' => 'Nothing',
         ])->assertSessionHas('attendance_error');
-        $this->assertDatabaseMissing('attendance_sessions',
-            ['user_id' => $worker->id, 'work_date' => '2026-12-29']);
+        $this->assertFalse(AttendanceSession::where('user_id', $worker->id)
+            ->whereDate('work_date', '2026-12-29')->exists());
 
         // Check-in date must match work_date.
         $this->actingAs($om)->post(route('attendance.correct'), [
             'user_id' => $worker->id, 'work_date' => '2026-12-29',
             'check_in_at' => '2026-12-28T09:00', 'reason' => 'Wrong day',
         ])->assertSessionHas('attendance_error');
-        $this->assertDatabaseMissing('attendance_sessions',
-            ['user_id' => $worker->id, 'work_date' => '2026-12-29']);
+        $this->assertFalse(AttendanceSession::where('user_id', $worker->id)
+            ->whereDate('work_date', '2026-12-29')->exists());
 
         // Future time refused, no row.
         $this->actingAs($om)->post(route('attendance.correct'), [
             'user_id' => $worker->id, 'work_date' => '2026-12-30',
             'check_in_at' => '2026-12-30T11:00', 'reason' => 'Future',
         ])->assertSessionHas('attendance_error');
-        $this->assertDatabaseMissing('attendance_sessions',
-            ['user_id' => $worker->id, 'work_date' => '2026-12-30']);
+        $this->assertFalse(AttendanceSession::where('user_id', $worker->id)
+            ->whereDate('work_date', '2026-12-30')->exists());
 
         // Rejected merged times: no row.
         $this->actingAs($om)->post(route('attendance.correct'), [
@@ -2288,8 +2302,8 @@ class OmSharedImprovementsTest extends TestCase
             'check_in_at' => '2026-12-28T18:00',
             'check_out_at' => '2026-12-28T09:00', 'reason' => 'Reversed',
         ])->assertSessionHas('attendance_error');
-        $this->assertDatabaseMissing('attendance_sessions',
-            ['user_id' => $worker->id, 'work_date' => '2026-12-28']);
+        $this->assertFalse(AttendanceSession::where('user_id', $worker->id)
+            ->whereDate('work_date', '2026-12-28')->exists());
 
         // Check-out next day is allowed.
         $this->actingAs($om)->post(route('attendance.correct'), [
@@ -2298,10 +2312,11 @@ class OmSharedImprovementsTest extends TestCase
             'check_out_at' => '2026-12-30T01:00',
             'status' => 'present', 'reason' => 'Night shift',
         ])->assertSessionHas('attendance_status');
-        $this->assertDatabaseHas('attendance_sessions', [
-            'user_id' => $worker->id, 'work_date' => '2026-12-29',
-            'worked_minutes' => 180,
-        ]);
+        $session = AttendanceSession::where('user_id', $worker->id)
+            ->whereDate('work_date', '2026-12-29')->first();
+        $this->assertNotNull($session);
+        $this->assertSame('2026-12-29', $session->work_date->toDateString());
+        $this->assertSame(180, (int) $session->worked_minutes);
     }
 
     public function test_v102_after_midnight_checkout_and_end_break(): void

@@ -36,9 +36,6 @@
             @elseif ($ownToday['checked_out'] ?? false)
                 <p class="dm-note">Checked out {{ $ownToday['out_at'] }}. See you tomorrow.</p>
             @endif
-            @if (session('approval_status'))<p class="dm-note" role="status">{{ session('approval_status') }}</p>@endif
-            @if (session('approval_error'))<p class="dm-note dm-note-error" role="alert">{{ session('approval_error') }}</p>@endif
-            @if ($available && ! ($ownToday['checked_out'] ?? false))
 
             @if (! $available)
                 <div class="dm-empty">Coming soon.</div>

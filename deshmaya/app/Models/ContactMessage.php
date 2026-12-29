@@ -21,6 +21,10 @@ class ContactMessage extends Model
 
     protected $attributes = [
         'status' => self::STATUS_NEW,
+        // subject NOT NULL; public form derives it from products,
+        // other creation paths get the same fallback as the
+        // contact controller instead of a DB error.
+        'subject' => 'Contact inquiry',
     ];
 
     protected function casts(): array

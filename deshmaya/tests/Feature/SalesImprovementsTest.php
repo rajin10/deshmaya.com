@@ -400,6 +400,11 @@ class SalesImprovementsTest extends TestCase
         $this->assertSame('reviewing', $quote->fresh()->status);
 
         // Open quote Sales close korte pare (legit path).
+        // V100 owner guard: OM reopen er pore owner OM, tai age
+        // OM Sales ke firiye dey, tarpor Sales nijer quote close.
+        $this->actingAs($om)->post(route('quotes.assign', $quote->id), [
+            'assigned_to' => $sales->id,
+        ])->assertSessionHas('quote_status');
         $this->actingAs($sales)->post(route('quotes.status', $quote->id), [
             'status' => 'closed',
         ])->assertSessionHas('quote_status');

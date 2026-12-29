@@ -114,11 +114,11 @@ class SalesQuotes extends Page
             $today = now('Asia/Dhaka')->startOfDay();
             $this->followUpTotal = QuoteRequest::query()
                 ->whereNotNull('follow_up_at')
-                ->where('follow_up_at', '<=', $today->copy()->addDays(7)->toDateString())
+                ->whereDate('follow_up_at', '<=', $today->copy()->addDays(7)->toDateString())
                 ->where('status', '!=', 'closed')->count();
             $this->dueFollowUps = QuoteRequest::query()
                 ->whereNotNull('follow_up_at')
-                ->where('follow_up_at', '<=', $today->copy()->addDays(7)->toDateString())
+                ->whereDate('follow_up_at', '<=', $today->copy()->addDays(7)->toDateString())
                 ->where('status', '!=', 'closed')
                 // V102: onek purono overdue 20 slot kheye
                 // aj/kal due follow-up lukiye dito. BD page

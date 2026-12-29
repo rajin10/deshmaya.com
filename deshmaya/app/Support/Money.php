@@ -23,6 +23,14 @@ class Money {
     public static function sub(mixed $a, mixed $b): string { return self::str(self::minor($a)-self::minor($b)); }
     public static function mul(mixed $a, float $factor): string { return self::str((int) round(self::minor($a)*$factor)); }
     public static function maxZero(mixed $v): string { return self::str(max(0,self::minor($v))); }
+    /** Display only: thousands separator, exact minor units.
+     *  str() stays comma-free for arithmetic round-trips. */
+    public static function display(mixed $v): string {
+        $minor = self::minor($v);
+        $sign = $minor < 0 ? '-' : ''; $a = abs($minor);
+        return $sign.number_format(intdiv($a,100)).'.'
+            .str_pad((string)($a%100),2,'0',STR_PAD_LEFT);
+    }
     public static function format(mixed $v, string $currency='BDT'): string {
         return $currency.' '.number_format(self::minor($v)/100,2);
     }

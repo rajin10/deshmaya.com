@@ -809,8 +809,10 @@ class BdImprovementsTest extends TestCase
             'due_at' => $today,
         ])->assertSessionHas('bd_status');
         $task = Task::where('title', 'V101 market task')->firstOrFail();
+        // Stored UTC; Dhaka end-of-day hote hobe.
         $this->assertSame($today.' 23:59:59',
-            $task->due_at->format('Y-m-d H:i:s'));
+            $task->due_at->copy()->setTimezone('Asia/Dhaka')
+                ->format('Y-m-d H:i:s'));
         $this->assertTrue($task->assets()->where('type', 'brief')->exists());
         $this->assertDatabaseHas('conversations',
             ['type' => 'task', 'task_id' => $task->id]);
@@ -1019,7 +1021,9 @@ class BdImprovementsTest extends TestCase
         $page = new \App\Filament\Staff\Pages\BdMarket;
         $page->mount();
         $this->assertSame(1, $page->socialCount);
-        $this->assertContains('Hidden', $page->buyerTypes);
+        // V103: buyer type options sudhu valid TYPES; contact
+        // value/Hidden dead option hishebe ashe na.
+        $this->assertNotContains('Hidden', $page->buyerTypes);
         $this->assertNotContains('buyer@example.com', $page->buyerTypes);
         $this->assertSame('Hidden', $page->shipments[0]['product']);
         $this->assertSame('Hidden', $page->shipments[0]['origin']);

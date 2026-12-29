@@ -156,12 +156,14 @@ class SalesTools extends Page
             ->orderByRaw('eta is null')->orderBy('eta')->limit(50)->get()
             ->map(fn (Shipment $shipment) => [
                 'id' => $shipment->id,
-                'product' => $shipment->product,
-                'country' => $shipment->country,
+                // V103: BD-field shipment (product_name/destination/
+                // arrival_date) Sales e faka dekhato.
+                'product' => $shipment->product ?: $shipment->product_name,
+                'country' => $shipment->country ?: $shipment->destination,
                 'status' => $shipment->statusLabel(),
                 'status_raw' => $shipment->status,
-                'eta' => $shipment->eta?->format('d M Y'),
-                'eta_raw' => $shipment->eta?->format('Y-m-d'),
+                'eta' => ($shipment->eta ?? $shipment->arrival_date)?->format('d M Y'),
+                'eta_raw' => ($shipment->eta ?? $shipment->arrival_date)?->format('Y-m-d'),
                 'note' => $shipment->note,
             ])->all();
     }
@@ -235,10 +237,12 @@ class SalesTools extends Page
             // dhukto. Dhaka aj shoho sesh 7 din.
             $weekly['attendance_days'] = AttendanceSession::query()
                 ->where('user_id', $user->id)
-                ->whereBetween('work_date', [
-                    now('Asia/Dhaka')->subDays(6)->toDateString(),
-                    now('Asia/Dhaka')->toDateString(),
-                ])
+                // whereDate: date cast datetime hishebe store
+                // hole plain <= ajker din baad diye dito.
+                ->whereDate('work_date', '>=',
+                    now('Asia/Dhaka')->subDays(6)->toDateString())
+                ->whereDate('work_date', '<=',
+                    now('Asia/Dhaka')->toDateString())
                 ->whereNotNull('check_in_at')->count();
         }
         if (Schema::hasTable('daily_updates')) {
@@ -262,21 +266,23 @@ class SalesTools extends Page
 
         $groups = [];
         foreach ($tasks as $task) {
-            if (! $task->due_at) {
+            // V103: due_at UTC stored; grouping/label Dhaka te.
+            $dueDhaka = $task->due_at?->copy()->setTimezone('Asia/Dhaka');
+            if (! $dueDhaka) {
                 $label = 'No deadline';
-            } elseif ($task->due_at->lt($today)) {
+            } elseif ($dueDhaka->lt($today)) {
                 $label = 'Overdue';
-            } elseif ($task->due_at->isSameDay($today)) {
+            } elseif ($dueDhaka->isSameDay($today)) {
                 $label = 'Today';
-            } elseif ($task->due_at->isSameDay($today->copy()->addDay())) {
+            } elseif ($dueDhaka->isSameDay($today->copy()->addDay())) {
                 $label = 'Tomorrow';
             } else {
-                $label = $task->due_at->format('D d M');
+                $label = $dueDhaka->format('D d M');
             }
             $groups[$label][] = [
                 'title' => $task->title,
                 'status' => $task->statusLabel(),
-                'due' => $task->due_at?->format('d M, h:i A'),
+                'due' => $dueDhaka?->format('d M, h:i A'),
             ];
         }
         $this->calendar = $groups;

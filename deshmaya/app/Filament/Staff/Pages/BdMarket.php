@@ -251,11 +251,11 @@ class BdMarket extends Page
         // Buyer types actually present on enquiries (90, real field only).
         // V102: purono row te contact-like buyer_type thakle
         // filter option e raw beriye jeto — mask kore dao.
+        // V103: option shudhu valid TYPES — 'Hidden'/legacy value
+        // select korle filter chupchap reset hoto (dead option).
         $this->buyerTypes = $hasAssign
-            ? QuoteRequest::query()->whereNotNull('buyer_type')->where('buyer_type', '!=', '')
-                ->distinct()->pluck('buyer_type')
-                ->map(fn ($type) => $this->maskContact($type))
-                ->unique()->values()->all()
+            ? QuoteRequest::query()->whereIn('buyer_type', BdPartner::TYPES)
+                ->distinct()->pluck('buyer_type')->values()->all()
             : [];
 
         // Latest enquiries merged by source (91). No company/contact (81).
@@ -476,7 +476,7 @@ class BdMarket extends Page
             $names = User::query()->pluck('name', 'id');
             $this->followUps = QuoteRequest::query()
                 ->whereNotNull('follow_up_at')
-                ->where('follow_up_at', '<=', now('Asia/Dhaka')->addDays(7)->toDateString())
+                ->whereDate('follow_up_at', '<=', now('Asia/Dhaka')->addDays(7)->toDateString())
                 ->where('status', '!=', 'closed')
                 // V100: onek purono overdue 15 slot kheye kalke
                 // due follow-up lukiye dito. Due-soon age,
@@ -568,7 +568,7 @@ class BdMarket extends Page
                 ->latest()->limit(3)->get()
                 ->map(fn (Payslip $p) => [
                     'month' => $p->run?->month,
-                    'net' => number_format((float) $p->net, 2),
+                    'net' => \App\Support\Money::display($p->net),
                     'status' => $p->status,
                 ])->all();
         }

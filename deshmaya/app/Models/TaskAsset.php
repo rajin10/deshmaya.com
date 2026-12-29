@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** One source asset in a task bundle: link/file/photo/brand/template/SOP. */
 class TaskAsset extends Model
 {
-    public const TYPES = ['source_link', 'file', 'photo', 'brand', 'template', 'sop', 'example', 'claim_note', 'proof_requirement'];
+    public const TYPES = ['source_link', 'file', 'photo', 'brand', 'template', 'sop', 'example', 'claim_note', 'proof_requirement', 'brief'];
 
     protected $fillable = ['task_id', 'type', 'title', 'url', 'path', 'note', 'is_required', 'sort'];
 

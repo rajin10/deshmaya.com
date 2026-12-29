@@ -64,6 +64,7 @@ class MyPayslip extends Page
 
     protected static function money($value): string
     {
-        return number_format((float) $value, 2);
+        // V103: float e boro amount er cent hariye jeto; minor-unit exact.
+        return \App\Support\Money::display($value);
     }
 }

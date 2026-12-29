@@ -21,6 +21,21 @@ class Shipment extends Model
         'departure_date', 'arrival_date',
     ];
 
+    protected static function booted(): void
+    {
+        // product is NOT NULL (Sales migration ran first) while BD
+        // rows only carry product_name. Keep both names in sync so
+        // either creation path saves and both views show it.
+        static::saving(function (Shipment $shipment): void {
+            if (! filled($shipment->product) && filled($shipment->product_name)) {
+                $shipment->product = $shipment->product_name;
+            }
+            if (! filled($shipment->product_name) && filled($shipment->product)) {
+                $shipment->product_name = $shipment->product;
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
