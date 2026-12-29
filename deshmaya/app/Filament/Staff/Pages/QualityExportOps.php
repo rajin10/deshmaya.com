@@ -42,6 +42,9 @@ class QualityExportOps extends Page
 
     public array $pulse = [];
 
+    /** Premium overview charts; demo rows only when real count is 0. */
+    public array $charts = [];
+
     public static function canAccess(): bool
     {
         $user = Auth::user();
@@ -106,6 +109,100 @@ class QualityExportOps extends Page
             'my_open' => Schema::hasTable('tasks')
                 ? Task::where('assigned_to', $user->id)->whereIn('status', Task::OPEN_STATUSES)->count() : 0,
             'products' => Schema::hasTable('products') ? Product::active()->count() : 0,
+        ];
+
+        $this->charts = $this->buildCharts($user, $counts);
+    }
+
+    /**
+     * Chart rows for the premium overview. Real aggregate counts only;
+     * a chart with zero real data shows clearly labelled demo rows so
+     * the layout is ready, and demo disappears the moment real data
+     * arrives. Demo values are never mixed into real counts.
+     */
+    private function buildCharts($user, $counts): array
+    {
+        $bar = function (array $rows): array {
+            $max = max(1, ...array_map(fn ($r) => (int) $r['total'], $rows ?: [['total' => 0]]));
+            foreach ($rows as &$row) {
+                $row['percent'] = (int) round(((int) $row['total'] / $max) * 100);
+            }
+
+            return $rows;
+        };
+
+        $shipmentTotal = (int) collect($counts)->sum();
+        $pipelineRows = collect($this->pipeline)->map(fn ($s) => [
+            'label' => $s['label'], 'total' => $s['total'],
+            'class' => $s['status'] === 'held' ? 'dm-bar-alert' : ($s['status'] === 'packing' ? 'dm-bar-warn' : ''),
+        ])->all();
+
+        $qaCounts = Schema::hasTable('qa_reviews')
+            ? QaReview::query()->where('created_at', '>=', now()->subDays(30))
+                ->selectRaw('decision, count(*) as total, avg(score) as avg_score')
+                ->groupBy('decision')->get()->keyBy('decision')
+            : collect();
+        $qaTotal = (int) $qaCounts->sum('total');
+        $qaRows = collect(QaReview::DECISIONS)->map(fn ($d) => [
+            'label' => ucfirst($d),
+            'total' => (int) ($qaCounts[$d]->total ?? 0),
+            'class' => $d === 'rework' ? 'dm-bar-warn' : '',
+        ])->all();
+        $avgScore = $qaTotal > 0
+            ? round((float) $qaCounts->sum(fn ($r) => (float) ($r->avg_score ?? 0) * (int) $r->total) / $qaTotal, 1)
+            : null;
+
+        $destinations = Schema::hasTable('shipments')
+            ? Shipment::query()->selectRaw('destination, country, count(*) as total')
+                ->groupBy('destination', 'country')->get()
+                ->groupBy(fn ($r) => $r->destination ?: $r->country ?: '—')
+                ->map(fn ($g, $name) => ['label' => (string) $name, 'total' => (int) $g->sum('total'), 'class' => ''])
+                ->sortByDesc('total')->take(5)->values()->all()
+            : [];
+
+        $weekStart = now('Asia/Dhaka')->subDays(6)->startOfDay();
+        $byDay = Schema::hasTable('shipments')
+            ? Shipment::query()->where('created_at', '>=', $weekStart->copy()->utc())
+                ->pluck('created_at')
+                ->countBy(fn ($at) => $at->copy()->setTimezone('Asia/Dhaka')->format('Y-m-d'))
+            : collect();
+        $weekRows = collect(range(6, 0))->map(function ($back) use ($byDay) {
+            $day = now('Asia/Dhaka')->subDays($back);
+
+            return ['label' => $day->format('D'), 'total' => (int) ($byDay[$day->format('Y-m-d')] ?? 0), 'class' => ''];
+        })->all();
+
+        $taskCounts = Schema::hasTable('tasks')
+            ? Task::where('assigned_to', $user->id)
+                ->selectRaw('status, count(*) as total')->groupBy('status')
+                ->pluck('total', 'status')
+            : collect();
+        $taskTotal = (int) collect($taskCounts)->sum();
+        $taskRows = collect(['new', 'accepted', 'in_progress', 'submitted', 'rework', 'approved'])
+            ->map(fn ($s) => [
+                'label' => ucwords(str_replace('_', ' ', $s)),
+                'total' => (int) ($taskCounts[$s] ?? 0),
+                'class' => $s === 'rework' ? 'dm-bar-warn' : '',
+            ])->all();
+
+        $demo = fn (array $rows, array $values) => collect($rows)->values()
+            ->map(fn ($r, $i) => [...$r, 'total' => $values[$i] ?? 0])->all();
+
+        return [
+            'pipeline' => ['demo' => $shipmentTotal === 0,
+                'rows' => $bar($shipmentTotal === 0 ? $demo($pipelineRows, [4, 6, 3, 2, 5, 1]) : $pipelineRows)],
+            'qa' => ['demo' => $qaTotal === 0, 'avg_score' => $avgScore,
+                'rows' => $bar($qaTotal === 0 ? $demo($qaRows, [8, 2]) : $qaRows)],
+            'destinations' => ['demo' => $shipmentTotal === 0,
+                'rows' => $bar($shipmentTotal === 0
+                    ? [['label' => 'United Kingdom', 'total' => 6, 'class' => ''],
+                        ['label' => 'Malaysia', 'total' => 4, 'class' => ''],
+                        ['label' => 'Saudi Arabia', 'total' => 3, 'class' => '']]
+                    : $destinations)],
+            'week' => ['demo' => $shipmentTotal === 0,
+                'rows' => $bar($shipmentTotal === 0 ? $demo($weekRows, [1, 2, 1, 3, 2, 4, 2]) : $weekRows)],
+            'tasks' => ['demo' => $taskTotal === 0,
+                'rows' => $bar($taskTotal === 0 ? $demo($taskRows, [2, 1, 3, 1, 1, 5]) : $taskRows)],
         ];
     }
 

@@ -927,3 +927,34 @@ html{scrollbar-gutter:stable}
  .dm-section{box-shadow:none!important;border:1px solid #d1d5db!important;break-inside:avoid}
  a{color:#14532d!important;text-decoration:none!important}
 }
+
+/* Quality premium overview (Fahad 30 Dec): tiles, demo badge, graph polish.
+   Header/footer untouched. */
+.dm-quality-home{display:grid;gap:14px}
+.dm-qtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.dm-qtile{display:grid;gap:2px;padding:14px;border-radius:18px;background:#fff;border:1px solid #e3ead9;
+ box-shadow:0 6px 18px rgba(20,60,35,.07);text-decoration:none;color:#17351f;min-height:44px;
+ transition:transform .18s ease,box-shadow .18s ease}
+.dm-qtile:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(20,60,35,.13)}
+.dm-qtile svg{width:22px;height:22px;margin-bottom:4px}
+.dm-qtile strong{font-size:13.5px;line-height:1.25}
+.dm-qtile small{font-size:11px;color:#64748b}
+.dm-qt-green{border-top:4px solid #16a34a}.dm-qt-green svg{color:#16a34a}
+.dm-qt-blue{border-top:4px solid #2563eb}.dm-qt-blue svg{color:#2563eb}
+.dm-qt-violet{border-top:4px solid #7c3aed}.dm-qt-violet svg{color:#7c3aed}
+.dm-qt-teal{border-top:4px solid #0f766e}.dm-qt-teal svg{color:#0f766e}
+.dm-qt-sky{border-top:4px solid #0284c7}.dm-qt-sky svg{color:#0284c7}
+.dm-qt-amber{border-top:4px solid #d97706}.dm-qt-amber svg{color:#d97706}
+.dm-qt-rose{border-top:4px solid #e11d48}.dm-qt-rose svg{color:#e11d48}
+.dm-qt-lime{border-top:4px solid #65a30d}.dm-qt-lime svg{color:#65a30d}
+.dm-qt-gold{border-top:4px solid #c9a227}.dm-qt-gold svg{color:#b45309}
+.dm-qcard{border:1px solid #e3ead9;border-radius:20px;box-shadow:0 8px 24px rgba(20,60,35,.08)}
+.dm-qgraphs .dm-bar{height:14px;background:#eef4e4}
+.dm-qgraphs .dm-bar i{transform-origin:left;animation:dm-bar-grow .7s ease both}
+@keyframes dm-bar-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.dm-demo-badge{display:inline-block;vertical-align:middle;margin-left:6px;padding:2px 9px;border-radius:999px;
+ background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase}
+.dm-demo-note{color:#92400e;font-size:11.5px}
+@media(max-width:640px){.dm-qtiles{grid-template-columns:repeat(3,1fr);gap:8px}.dm-qtile{padding:11px 9px;border-radius:16px}
+ .dm-qtile strong{font-size:12px}.dm-qtile small{font-size:10px}.dm-qtile svg{width:19px;height:19px}}
+@media(prefers-reduced-motion:reduce){.dm-qgraphs .dm-bar i{animation:none}.dm-qtile{transition:none}}

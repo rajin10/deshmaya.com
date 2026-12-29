@@ -467,4 +467,37 @@ class StaffDashboardsTest extends TestCase
         $this->assertSame('Malaysia', $row['country']);
         $this->assertNotNull($row['eta']);
     }
+
+    public function test_quality_premium_overview_access_charts_and_demo_tiles(): void
+    {
+        $quality = User::factory()->create();
+        $quality->forceFill(['role' => StaffRole::QualityExport])->save();
+
+        // New access pages open in the quality panel.
+        foreach (['quality-export-ops', 'quality-review', 'sop-assets', 'inbox',
+            'team-channel', 'announcements', 'daily-updates', 'attendance', 'my-payslip'] as $slug) {
+            $this->actingAs($quality)->get("/quality-export/{$slug}")->assertOk();
+        }
+
+        // Empty system: charts show labelled demo rows.
+        $this->actingAs($quality);
+        $page = new \App\Filament\Staff\Pages\QualityExportOps;
+        $page->mount();
+        $this->assertTrue($page->charts['pipeline']['demo']);
+        $this->assertTrue($page->charts['qa']['demo']);
+        $this->assertGreaterThan(0, $page->charts['pipeline']['rows'][1]['total']);
+        $this->get('/quality-export/quality-export-ops')
+            ->assertOk()->assertSee('Demo data');
+
+        // Real shipment: demo gone, real count in chart.
+        \App\Models\Shipment::create([
+            'product' => 'Real Ship', 'country' => 'United Kingdom', 'status' => 'packing',
+        ]);
+        $page->mount();
+        $this->assertFalse($page->charts['pipeline']['demo']);
+        $this->assertFalse($page->charts['destinations']['demo']);
+        $packing = collect($page->charts['pipeline']['rows'])->firstWhere('label', 'Packing');
+        $this->assertSame(1, $packing['total']);
+        $this->assertSame('United Kingdom', $page->charts['destinations']['rows'][0]['label']);
+    }
 }

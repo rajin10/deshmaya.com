@@ -2,9 +2,13 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Operations\Pages\Announcements;
 use App\Filament\Operations\Pages\Attendance;
 use App\Filament\Operations\Pages\DailyUpdates;
 use App\Filament\Operations\Pages\Inbox;
+use App\Filament\Operations\Pages\QualityReview;
+use App\Filament\Operations\Pages\SopAssets;
+use App\Filament\Operations\Pages\TeamChannel;
 use App\Filament\Staff\Pages\MyPayslip;
 use App\Filament\Staff\Pages\QualityExportOps;
 use App\Filament\Staff\Pages\RoleOverview;
@@ -33,6 +37,9 @@ class QualityExportPanelProvider extends StaffPanelProvider
 
     protected function panelPages(): array
     {
-        return [RoleOverview::class, QualityExportOps::class, Inbox::class, DailyUpdates::class, Attendance::class, MyPayslip::class];
+        // QualityReview/SopAssets/Announcements/TeamChannel are
+        // non-manager safe: own stats/assets only, read announcements,
+        // team participant chat. Manager data stays OM-only.
+        return [RoleOverview::class, QualityExportOps::class, QualityReview::class, SopAssets::class, Inbox::class, TeamChannel::class, Announcements::class, DailyUpdates::class, Attendance::class, MyPayslip::class];
     }
 }
