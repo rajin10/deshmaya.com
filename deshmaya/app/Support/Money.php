@@ -3,7 +3,13 @@ namespace App\Support;
 /** Money arithmetic in integer poisha; storage decimal(12,2) strings. */
 class Money {
     public static function minor(mixed $v): int {
-        $s = trim((string) ($v ?? '0')); $neg = str_starts_with($s,'-');
+        $s = trim((string) ($v ?? '0'));
+        // V100: "5e4" passes numeric validation but (int)"5e4"
+        // is 5 — salary/payment silently became 5.00 not 50000.
+        if (preg_match('/^[+-]?\d+(?:\.\d+)?[eE][+-]?\d+$/', $s)) {
+            $s = number_format((float) $s, 2, '.', '');
+        }
+        $neg = str_starts_with($s,'-');
         $s = ltrim($s,'-+'); [$w,$f] = array_pad(explode('.',$s,2),2,'');
         $minor = ((int) ($w === '' ? 0 : $w)) * 100 + (int) str_pad(substr($f,0,2),2,'0');
         if (isset($f[2]) && (int) $f[2] >= 5) $minor++;

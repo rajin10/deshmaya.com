@@ -1,8 +1,8 @@
 <x-filament-panels::page>
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1><div class="dm-home">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
-        <section class="dm-section"><div class="dm-live-head"><h3>Reports · {{ $summary['label'] ?? '' }}</h3>
-<form method="GET" action="{{ url()->current() }}" class="dm-form-inline">
+        <section class="dm-section"><div class="dm-live-head"><h2>Reports · {{ $summary['label'] ?? '' }}</h2>
+<form method="GET" action="{{ url()->current() }}" class="dm-form-inline" aria-label="Report filters">
 <select name="period" class="dm-input" aria-label="Period">@foreach ($periods as $value => $label)
 <option value="{{ $value }}" @selected($period === $value)>{{ $label }}</option>@endforeach</select>
 <input type="date" name="date" value="{{ $date }}" class="dm-input" aria-label="Date">
@@ -26,9 +26,9 @@
 <strong class="dm-num">{{ $summary['payroll']['released_total'] }}</strong>
 <p class="dm-note">{{ $summary['payroll']['runs'] }} run(s) · draft/approved {{ $summary['payroll']['draft_total'] }} · OM only</p></article>@endif
 </div>
-<h4>Person scorecard</h4>
+<h3>Person scorecard</h3>
 @if (empty($summary['scorecard']))<div class="dm-empty">No scorecard data yet.</div>
-@else<div class="dm-table-wrap"><table class="dm-table">
+@else<div class="dm-table-wrap"><table class="dm-table"><caption class="dm-sr-only">Person scorecard</caption>
 <thead><tr><th scope="col">Person</th><th scope="col">Worked</th><th scope="col">Present/Late/Absent</th><th scope="col">Tasks done</th><th scope="col">Overdue</th><th scope="col">On-time</th><th scope="col">Quality FTR</th><th scope="col">Score</th><th scope="col">Updates</th></tr></thead><tbody>
 @foreach ($summary['scorecard'] as $row)<tr><td data-label="Person"><strong>{{ $row['name'] }}</strong><small>{{ $row['designation'] }}</small></td>
 <td data-label="Worked">{{ $row['worked'] }}</td><td data-label="Present/Late/Absent">{{ $row['present_days'] }}/{{ $row['late_days'] }}/{{ $row['absent_days'] }}</td>

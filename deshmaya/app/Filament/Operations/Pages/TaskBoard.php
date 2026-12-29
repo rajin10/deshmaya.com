@@ -11,6 +11,7 @@ use App\Models\Task;
 use App\Models\TaskTemplate;
 use App\Models\User;
 use App\Services\TaskService;
+use App\Support\QueryParam;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
 
@@ -69,11 +70,11 @@ class TaskBoard extends Page
             return;
         }
 
-        $personFilter = $this->personFilter = (int) request()->query('person', 0);
-        $statusFilter = $this->statusFilter = (string) request()->query('status', '');
+        $personFilter = $this->personFilter = QueryParam::int(request()->query('person'));
+        $statusFilter = $this->statusFilter = QueryParam::string(request()->query('status'));
 
         try {
-            $query = Task::query()->with(['assignee', 'assets'])
+            $query = Task::query()->with(['assignee'])->withCount('assets')
                 ->whereNotIn('status', ['cancelled'])
                 ->orderByRaw('due_at IS NULL, due_at ASC')->limit(300);
 
@@ -107,7 +108,7 @@ class TaskBoard extends Page
                     'due_label' => $task->due_at?->format('d M, g:i A'),
                     'due_value' => $task->due_at?->format('Y-m-d\TH:i'),
                     'overdue' => $task->isOverdue(),
-                    'assets' => $task->assets->count(),
+                    'assets' => (int) $task->assets_count,
                     'blocked_reason' => $task->blocked_reason,
                 ])->values()->all(),
             ])->values()->all();

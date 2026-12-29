@@ -49,6 +49,11 @@ class TaskService
      */
     public function assign(User $actor, array $data, array $assets = [], array $checklist = [], ?string $overrideReason = null): Task
     {
+        // V90: inactive / non-staff ke task dile kaj hariye jay
+        // (login korte pare na). Picker e na thakleo stale page
+        // theke submit hote pare, tai server ei badha.
+        $this->assertAssignable(isset($data['assigned_to']) ? (int) $data['assigned_to'] : null);
+
         $missing = $this->missingRequiredAssets($assets);
 
         if ($missing !== [] && ! filled($overrideReason)) {
@@ -62,6 +67,19 @@ class TaskService
         }
 
         return DB::transaction(function () use ($actor, $data, $assets, $checklist, $missing, $overrideReason) {
+            // V94: assigned/done intake theke abar task banano jeto
+            // (stale page / double submit) — kaj duplicate hoto.
+            // Transaction er vitore lock diye check, race o badha.
+            if (! empty($data['intake_item_id'])) {
+                $intake = WorkIntakeItem::whereKey($data['intake_item_id'])
+                    ->lockForUpdate()->first();
+                if (! $intake
+                    || ! in_array($intake->status, ['new', 'organised'], true)) {
+                    throw new \DomainException(
+                        'This intake item is no longer open.');
+                }
+            }
+
             $task = Task::create([
                 'title' => $data['title'],
                 'brief' => $data['brief'] ?? null,
@@ -83,7 +101,7 @@ class TaskService
                     'type' => in_array($asset['type'] ?? null, \App\Models\TaskAsset::TYPES, true)
                         ? $asset['type'] : 'source_link',
                     'title' => $asset['title'],
-                    'url' => $asset['url'] ?? null,
+                    'url' => safe_web_url($asset['url'] ?? null),
                     'path' => $asset['path'] ?? null,
                     'note' => $asset['note'] ?? null,
                     'is_required' => (bool) ($asset['is_required'] ?? false),
@@ -91,9 +109,14 @@ class TaskService
                 ]);
             }
 
-            foreach (array_values($checklist) as $i => $label) {
+            // V88: max 100 item, label 255 char (DB column) — lomba
+            // line age DB error / hajar item slow page korto.
+            foreach (array_slice(array_values($checklist), 0, 100) as $i => $label) {
                 if (filled($label)) {
-                    $task->checklist()->create(['label' => $label, 'sort' => $i]);
+                    $task->checklist()->create([
+                        'label' => mb_substr(trim((string) $label), 0, 255),
+                        'sort' => $i,
+                    ]);
                 }
             }
 
@@ -120,6 +143,16 @@ class TaskService
 
             return $task->fresh(['assets', 'checklist', 'assignee']);
         });
+    }
+
+    /** Assignee must be active staff (role or admin). */
+    private function assertAssignable(?int $userId): void
+    {
+        $assignee = $userId ? User::find($userId) : null;
+        if (! $assignee || $assignee->is_active === false
+            || ($assignee->role === null && ! $assignee->is_admin)) {
+            throw new \DomainException('Choose an active staff member.');
+        }
     }
 
     /** @return array<int, string> titles of required-but-absent assets */
@@ -163,6 +196,46 @@ class TaskService
             throw new \DomainException('Only the Operation Manager can move a task to '.$to.'.');
         }
 
+        // V92: closed (approved/cancelled) task assignee nije abar
+        // in_progress/submitted kore khulte parto — quality score,
+        // completed date ar intake done sob ulta-palta hoto.
+        if (in_array($task->status, ['approved', 'cancelled'], true)) {
+            throw new \DomainException('This task is closed.');
+        }
+
+        // V96: QA review cholakale assignee nije task in_progress /
+        // submitted kore review bypass korte parto. Review sesh na
+        // hole sudhu OM move korte parbe.
+        if ($task->status === 'qa_review' && ! $isManager) {
+            throw new \DomainException('This task is in QA review; wait for OM.');
+        }
+
+        // V99: submitted task assignee nije in_progress kore
+        // review queue theke tule proof/checklist bodle abar
+        // submit korte parto. Submitted mane OM er haate.
+        if ($task->status === 'submitted' && ! $isManager) {
+            throw new \DomainException('This task is submitted; wait for OM review.');
+        }
+
+        // V100: state machine. Before, OM could approve a new
+        // task with no proof/QA and assignee could jump
+        // new/blocked/rework straight to submitted, or reset
+        // in_progress to new, by direct POST.
+        $allowed = [
+            'new' => ['accepted', 'cancelled'],
+            'accepted' => ['in_progress', 'blocked', 'submitted', 'cancelled'],
+            'in_progress' => ['blocked', 'submitted', 'cancelled'],
+            'blocked' => ['accepted', 'in_progress', 'cancelled'],
+            'submitted' => ['qa_review', 'approved', 'rework', 'cancelled'],
+            'qa_review' => ['approved', 'rework', 'cancelled'],
+            'rework' => ['accepted', 'in_progress', 'cancelled'],
+        ];
+        if ($to !== $task->status
+            && ! in_array($to, $allowed[$task->status] ?? [], true)) {
+            throw new \DomainException(
+                'Task cannot move from '.$task->status.' to '.$to.'.');
+        }
+
         $before = ['status' => $task->status];
         $changes = ['status' => $to];
 
@@ -174,7 +247,7 @@ class TaskService
         }
 
         if ($to === 'submitted') {
-            $proofUrl = $data['proof_url'] ?? $task->proof_url;
+            $proofUrl = safe_web_url($data['proof_url'] ?? $task->proof_url);
             $proofNote = $data['proof_note'] ?? $task->proof_note;
             if (! filled($proofUrl) && ! filled($proofNote)) {
                 throw new \DomainException('Submitted needs proof (link or note).');
@@ -200,7 +273,10 @@ class TaskService
             $changes['progress_percent'] = 100;
         }
 
-        if (isset($data['progress'])) {
+        // V99: submitted/approved e progress 100 lock; payload
+        // er progress diye 0% dekhano jeto.
+        if (isset($data['progress'])
+            && ! in_array($to, ['submitted', 'approved'], true)) {
             $changes['progress_percent'] = max(0, min(100, (int) $data['progress']));
         }
 
@@ -208,6 +284,18 @@ class TaskService
 
         if ($to === 'approved' && $task->intake_item_id) {
             WorkIntakeItem::whereKey($task->intake_item_id)->update(['status' => 'done']);
+        }
+
+        // V101: task cancel hole intake 'assigned' ei atke
+        // thakto — list e nai, abar assign o hoto na, kaj hariye
+        // jeto. Onno open task na thakle intake abar open.
+        if ($to === 'cancelled' && $task->intake_item_id
+            && ! Task::where('intake_item_id', $task->intake_item_id)
+                ->where('id', '!=', $task->id)
+                ->whereNotIn('status', ['approved', 'cancelled'])->exists()) {
+            WorkIntakeItem::whereKey($task->intake_item_id)
+                ->where('status', 'assigned')
+                ->update(['status' => 'organised']);
         }
 
         // Step 6: status changes auto-post into the task thread.
@@ -236,6 +324,13 @@ class TaskService
         if (in_array($task->status, ['approved', 'cancelled'], true)) {
             throw new \DomainException('This task is closed.');
         }
+        // V98: submitted/QA review cholakale assignee checklist
+        // tick/untick kore reviewer er evidence bodle dite parto
+        // (V96 sudhu status move atkato). Review e sudhu OM.
+        if (in_array($task->status, ['submitted', 'qa_review'], true)
+            && ! $this->isManager($actor)) {
+            throw new \DomainException('Checklist is locked during review. Ask OM.');
+        }
         $done = ! $item->is_done;
         $item->update([
             'is_done' => $done,
@@ -259,6 +354,23 @@ class TaskService
             throw new \DomainException('Only the Operation Manager can reassign tasks.');
         }
 
+        // V96: closed task reassign kore assignee/due/priority bodlano
+        // jeto — approved kaj onno jon er name e chole jeto, quality
+        // history ulta-palta hoto.
+        if (in_array($task->status, ['approved', 'cancelled'], true)) {
+            throw new \DomainException('This task is closed.');
+        }
+
+        // V102: submitted/qa_review obosthay reassign hole quality
+        // credit onno jon er name e chole jeto.
+        if (in_array($task->status, ['submitted', 'qa_review'], true)) {
+            throw new \DomainException('Finish quality review first, then reassign.');
+        }
+
+        if (! empty($data['assigned_to'])) {
+            $this->assertAssignable((int) $data['assigned_to']);
+        }
+
         $before = $task->only(['assigned_to', 'due_at', 'priority']);
         $changes = array_filter([
             'assigned_to' => $data['assigned_to'] ?? null,
@@ -267,7 +379,27 @@ class TaskService
                 ? $data['priority'] : null,
         ], fn ($v) => $v !== null);
 
+        $oldAssignee = $before['assigned_to'];
         $task->update($changes);
+        // V100: thread participants never synced on reassign —
+        // old assignee kept reading/writing, new assignee had
+        // no thread until a status change. Sync now; assigner
+        // and managers keep access via ensureTaskThread rules.
+        if (! empty($changes['assigned_to'])
+            && (int) $changes['assigned_to'] !== (int) $oldAssignee) {
+            try {
+                $thread = app(ConversationService::class)
+                    ->ensureTaskThread($task->fresh());
+                if ($thread && $oldAssignee
+                    && (int) $oldAssignee !== (int) $task->assigned_by
+                    && ! $this->isManager(User::find($oldAssignee))) {
+                    $thread->participantRows()
+                        ->where('user_id', $oldAssignee)->delete();
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
         Audit::log('task.reassigned', $task, before: $before,
             after: $task->only(['assigned_to', 'due_at', 'priority']),
             reason: $reason, actor: $actor);

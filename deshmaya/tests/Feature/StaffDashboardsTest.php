@@ -18,6 +18,7 @@ class StaffDashboardsTest extends TestCase
             StaffRole::OperationManager->value => '/operations',
             StaffRole::SalesManager->value => '/sales',
             StaffRole::BusinessDevelopment->value => '/business-development',
+            StaffRole::QualityExport->value => '/quality-export',
         ];
 
         foreach ($panels as $roleValue => $ownPath) {
@@ -49,11 +50,12 @@ class StaffDashboardsTest extends TestCase
         // Admin can preview Sales + BD dashboards.
         $this->get('/sales')->assertOk();
         $this->get('/business-development')->assertOk();
+        $this->get('/quality-export')->assertOk();
     }
 
     public function test_staff_panels_provide_login_and_password_reset_pages(): void
     {
-        foreach (['/operations', '/sales', '/business-development'] as $path) {
+        foreach (['/operations', '/sales', '/business-development', '/quality-export'] as $path) {
             $this->get("{$path}/login")->assertOk();
             $this->get("{$path}/password-reset/request")->assertOk();
         }
@@ -73,6 +75,7 @@ class StaffDashboardsTest extends TestCase
             'fahad@deshmaya.com' => ['Fahad Khan Rajin', StaffRole::OperationManager],
             'sales@deshmaya.com' => ['Rawnak', StaffRole::SalesManager],
             'bably@deshmaya.com' => ['Bably', StaffRole::BusinessDevelopment],
+            'arko@deshmaya.com' => ['Arko', StaffRole::QualityExport],
         ];
 
         foreach ($staff as $email => [$name, $role]) {

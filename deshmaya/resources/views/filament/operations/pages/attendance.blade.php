@@ -4,9 +4,9 @@
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
                 <section class="dm-section" aria-label="Attendance">
             <div class="dm-live-head">
-                <h3>{{ $isManager ? 'Team attendance' : 'My attendance' }} · {{ $selectedDate }}</h3><p class="dm-note">Check in at start, check out at end. Pick a date to see past days.</p>
+                <h2>{{ $isManager ? 'Team attendance' : 'My attendance' }} · {{ $selectedDate }}</h2><p class="dm-note">Check in at start, check out at end. Pick a date to see past days.</p>
                 <span class="dm-live-actions">
-                    <form method="GET" action="{{ url()->current() }}">
+                    <form method="GET" action="{{ url()->current() }}" aria-label="Attendance date">
                         <input type="date" name="date" value="{{ $selectedDate }}" class="dm-input" aria-label="Attendance date">
                         <button type="submit" class="dm-btn">View</button>
                     </form>
@@ -15,7 +15,7 @@
             </div>
 
             @if (session('attendance_status'))
-                <p class="dm-note">{{ session('attendance_status') }}</p>
+                <p class="dm-note" role="status">{{ session('attendance_status') }}</p>
             @endif
             @if (session('approval_status'))<p class="dm-note" role="status">{{ session('approval_status') }}</p>@endif
             @if (session('approval_error'))<p class="dm-note dm-note-error" role="alert">{{ session('approval_error') }}</p>@endif
@@ -36,9 +36,9 @@
             @elseif ($ownToday['checked_out'] ?? false)
                 <p class="dm-note">Checked out {{ $ownToday['out_at'] }}. See you tomorrow.</p>
             @endif
-            @if (session('attendance_error'))
-                <p class="dm-note dm-note-error">{{ session('attendance_error') }}</p>
-            @endif
+            @if (session('approval_status'))<p class="dm-note" role="status">{{ session('approval_status') }}</p>@endif
+            @if (session('approval_error'))<p class="dm-note dm-note-error" role="alert">{{ session('approval_error') }}</p>@endif
+            @if ($available && ! ($ownToday['checked_out'] ?? false))
 
             @if (! $available)
                 <div class="dm-empty">Coming soon.</div>
@@ -47,7 +47,7 @@
                     <div class="dm-empty">No staff users yet.</div>
                 @else
                     <div class="dm-table-wrap">
-                        <table class="dm-table">
+                        <table class="dm-table"><caption class="dm-sr-only">Attendance for the selected date</caption>
                             <thead>
                                 <tr><th scope="col">Person</th><th scope="col">Status</th><th scope="col">Check-in</th><th scope="col">Check-out</th><th scope="col">Late</th><th scope="col">Worked</th><th scope="col">Break</th><th scope="col">Overtime</th><th scope="col">Correct</th></tr>
                             </thead>
@@ -62,16 +62,16 @@
                                         <td data-label="Worked">{{ $row['worked'] }}</td>
                                         <td data-label="Break">{{ $row['break'] }}</td>
                                         <td data-label="Overtime">{{ $row['overtime'] }}</td>
-                                        <td data-label="Correct"><details class="dm-extra"><summary>Correct</summary>
+                                        <td data-label="Correct"><details class="dm-extra"><summary aria-label="Correct attendance for {{ $row['name'] }}">Correct</summary>
                                         <form method="POST" action="{{ route('attendance.correct') }}" class="dm-form" onsubmit="return confirm('Save attendance correction?')">@csrf
                                         <input type="hidden" name="user_id" value="{{ $row['user_id'] }}">
                                         <input type="hidden" name="work_date" value="{{ $selectedDate }}">
-                                        <label>Check-in <input type="datetime-local" name="check_in_at" value="{{ $row['check_in_value'] }}" class="dm-input" aria-label="Check-in time"></label>
-                                        <label>Check-out <input type="datetime-local" name="check_out_at" value="{{ $row['check_out_value'] }}" class="dm-input" aria-label="Check-out time"></label>
-                                        <select name="status" class="dm-input" aria-label="Status"><option value="">Status (keep)</option>
+                                        <label>Check-in <input type="datetime-local" name="check_in_at" value="{{ $row['check_in_value'] }}" class="dm-input" aria-label="Check-in time for {{ $row['name'] }}"></label>
+                                        <label>Check-out <input type="datetime-local" name="check_out_at" value="{{ $row['check_out_value'] }}" class="dm-input" aria-label="Check-out time for {{ $row['name'] }}"></label>
+                                        <select name="status" class="dm-input" aria-label="Status for {{ $row['name'] }}"><option value="">Status (keep)</option>
                                         @foreach (['present', 'late', 'absent', 'leave', 'half_day'] as $st)<option value="{{ $st }}" @selected($row['status'] === $st)>{{ ucwords(str_replace('_', ' ', $st)) }}</option>@endforeach</select>
-                                        <input name="reason" required maxlength="500" placeholder="Reason" aria-label="Correction reason" class="dm-input">
-                                        <button type="submit" class="dm-btn dm-btn-primary">Save correction</button></form></details></td>
+                                        <input name="reason" required maxlength="500" placeholder="Reason" aria-label="Correction reason for {{ $row['name'] }}" class="dm-input">
+                                        <button type="submit" class="dm-btn dm-btn-primary" aria-label="Save correction for {{ $row['name'] }}">Save correction</button></form></details></td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -83,7 +83,7 @@
                     <div class="dm-empty">No attendance this month yet.</div>
                 @else
                     <div class="dm-table-wrap">
-                        <table class="dm-table">
+                        <table class="dm-table"><caption class="dm-sr-only">My attendance history this month</caption>
                             <thead>
                                 <tr><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Check-in</th><th scope="col">Check-out</th><th scope="col">Late</th><th scope="col">Worked</th><th scope="col">Overtime</th></tr>
                             </thead>
@@ -108,9 +108,9 @@
 
         @if ($available && ! empty($monthSummary))
             <section class="dm-section" aria-label="Month summary">
-                <h3>{{ $monthLabel }} summary</h3>
+                <h2>{{ $monthLabel }} summary</h2>
                 <div class="dm-table-wrap">
-                    <table class="dm-table">
+                    <table class="dm-table"><caption class="dm-sr-only">Month attendance summary</caption>
                         <thead>
                             <tr><th scope="col">Person</th><th scope="col">Present days</th><th scope="col">Late days</th><th scope="col">Leave days</th><th scope="col">Worked</th><th scope="col">Overtime</th></tr>
                         </thead>
@@ -134,7 +134,7 @@
 
         @if ($available)
             <section class="dm-section" aria-label="Leave and overtime">
-                <h3>Leave request</h3>
+                <h2>Leave request</h2>
                 <p class="dm-note">Send to Operation Manager for approval.</p>
                 <form method="POST" action="{{ route('leave-requests.store') }}" class="dm-form">
                     @csrf
@@ -151,12 +151,12 @@
                     <button type="submit" class="dm-btn">Request leave</button>
                 </form>
 
-                <h3 class="dm-subhead">Overtime request</h3>
+                <h2 class="dm-subhead">Overtime request</h2>
                 <form method="POST" action="{{ route('overtime-requests.store') }}" class="dm-form">
                     @csrf
                     <span class="dm-form-inline">
                         <input name="work_date" type="date" class="dm-input" required aria-label="Overtime date">
-                        <input name="minutes" type="number" min="1" max="1440" class="dm-input" required placeholder="Minutes" aria-label="Overtime minutes">
+                        <input name="minutes" type="number" inputmode="numeric" min="1" max="1440" class="dm-input" required placeholder="Minutes" aria-label="Overtime minutes">
                     </span>
                     <input name="reason" class="dm-input" placeholder="Reason" maxlength="500" aria-label="Overtime reason">
                     <button type="submit" class="dm-btn">Request overtime</button>

@@ -78,12 +78,12 @@ class QualityReview extends Page
             'assignee' => $task->assignee?->name,
             'designation' => $task->assignee?->designationLabel(),
             'submitted_at' => $task->submitted_at?->diffForHumans(),
-            'proof_url' => $task->proof_url,
+            'proof_url' => safe_web_url($task->proof_url),
             'proof_note' => $task->proof_note,
             'proof_type' => $task->proof_type,
             'assets' => $task->assets->map(fn ($asset) => [
                 'type' => $asset->type, 'title' => $asset->title,
-                'url' => $asset->url, 'note' => $asset->note,
+                'url' => safe_web_url($asset->url), 'note' => $asset->note,
             ])->all(),
             'checklist' => $task->checklist->map(fn ($item) => [
                 'label' => $item->label, 'is_done' => (bool) $item->is_done,

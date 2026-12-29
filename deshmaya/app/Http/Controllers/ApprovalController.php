@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\DateInput;
 use App\Models\ApprovalRequest;
 use App\Models\LeaveRequest;
 use App\Models\OvertimeRequest;
@@ -21,10 +22,25 @@ class ApprovalController extends Controller
         $validated = $request->validate([
             'type' => ['required', 'string', 'in:price,publish,payment,salary,leave,overtime,delete,role,other'],
             'title' => ['required', 'string', 'max:255'],
-            'payload' => ['nullable', 'array'],
+            // V88: payload cap — nested/huge array DB bloat + slow page
+            // korto. Normal payload choto scalar note ei hoy.
+            'payload' => ['nullable', 'array', 'max:50'],
+            'payload.*' => ['nullable', function ($attribute, $value, $fail) {
+                if (! is_scalar($value) || (is_string($value) && mb_strlen($value) > 2000)) {
+                    $fail('Payload values must be short plain values.');
+                }
+            }],
             'details' => ['nullable', 'string', 'max:5000'],
-            'amount' => ['nullable', 'numeric', 'min:0'],
+            'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
         ]);
+
+        // V94: generic form diye leave/overtime banale payload e
+        // onno karo leave_request_id bosiye tar record hijack hoto.
+        // Leave/overtime er nijer form ache, ekhane badha.
+        if (in_array($validated['type'], ['leave', 'overtime'], true)) {
+            return $this->fail($request,
+                'Leave and overtime have their own form.', 422);
+        }
 
         $payload = $validated['payload'] ?? [];
         if (filled($validated['details'] ?? null)) {
@@ -68,8 +84,8 @@ class ApprovalController extends Controller
     {
         $validated = $request->validate([
             'type' => ['nullable', 'string', 'in:casual,sick,earned,unpaid,other'],
-            'from_date' => ['required', 'date'],
-            'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
+            'from_date' => ['required', DateInput::day()],
+            'to_date' => ['nullable', DateInput::day(), 'after_or_equal:from_date'],
             'reason' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -105,7 +121,7 @@ class ApprovalController extends Controller
     public function storeOvertime(Request $request, ApprovalService $approvals): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
-            'work_date' => ['required', 'date'],
+            'work_date' => ['required', DateInput::day()],
             'minutes' => ['required', 'integer', 'min:1', 'max:1440'],
             'reason' => ['nullable', 'string', 'max:2000'],
         ]);

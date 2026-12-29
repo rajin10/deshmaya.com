@@ -9,6 +9,7 @@ use App\Models\Message;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\Audit;
+use App\Support\LikeSearch;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -69,7 +70,22 @@ class ConversationService
             return false;
         }
 
-        if ($conversation->participantRows()->where('user_id', $user->id)->exists()) {
+        $row = $conversation->participantRows()
+            ->where('user_id', $user->id)->first();
+        if ($row) {
+            // V101/V102: OM thaka obosthay sob task thread e admin
+            // participant hoye jay, markRead e member row o bane.
+            // Demote holeo purono thread pore/likhte parto. Task
+            // thread er jekono row sudhu manager hole, ba nijer
+            // assign kora/pawa task hole cholbe.
+            if ($conversation->type === 'task'
+                && ! $this->isManager($user)) {
+                $task = $conversation->task;
+
+                return $task && in_array($user->id,
+                    [$task->assigned_to, $task->assigned_by], true);
+            }
+
             return true;
         }
 
@@ -391,6 +407,20 @@ class ConversationService
         }
 
         $participantIds = ConversationParticipant::where('user_id', $user->id)
+            ->with('conversation.task')->get()
+            ->filter(function ($row) use ($user) {
+                // V101/V102: demoted OM er inbox eo purono task
+                // thread thakto, member row diyeo (canAccess er
+                // motoi niyom, role jai hok).
+                if ($this->isManager($user)
+                    || $row->conversation?->type !== 'task') {
+                    return true;
+                }
+                $task = $row->conversation->task;
+
+                return $task && in_array($user->id,
+                    [$task->assigned_to, $task->assigned_by], true);
+            })
             ->pluck('conversation_id');
 
         if ($this->isManager($user)) {
@@ -416,9 +446,8 @@ class ConversationService
             $conversations = Conversation::query()
                 ->whereIn('id', $this->accessibleIds($user))
                 ->when($type, fn ($q) => $q->where('type', $type))
-                ->when(filled($search), fn ($q) => $q->where(fn ($inner) => $inner
-                    ->where('title', 'like', '%'.$search.'%')
-                    ->orWhereHas('messages', fn ($m) => $m->where('body', 'like', '%'.$search.'%'))))
+                ->when(filled($search), fn ($q) => $q->where(fn ($inner) => LikeSearch::apply($inner, 'title', $search)
+                    ->orWhereHas('messages', fn ($m) => LikeSearch::apply($m, 'body', $search))))
                 ->with(['participants.presence', 'task', 'latestMessage.sender'])
                 ->orderByDesc('last_message_at')
                 ->limit(100)->get();
@@ -443,9 +472,11 @@ class ConversationService
         }
 
         try {
-            return Message::query()
-                ->whereIn('conversation_id', $this->accessibleIds($user))
-                ->where('body', 'like', '%'.$query.'%')
+            return LikeSearch::apply(
+                Message::query()->whereIn('conversation_id', $this->accessibleIds($user)),
+                'body',
+                $query
+            )
                 ->with(['sender', 'conversation'])
                 ->latest()->limit(50)->get();
         } catch (\Throwable $e) {
@@ -458,6 +489,11 @@ class ConversationService
     public function togglePin(User $actor, Message $message): Message
     {
         $this->assertAccess($actor, $message->conversation);
+        // V97: broadcast pawa keu OM announcement unpin korte
+        // parto. Pin sudhu sender ba OM/admin.
+        if ($message->sender_id !== $actor->id && ! $this->isManager($actor)) {
+            throw new \DomainException('Only the sender or OM can pin this message.');
+        }
         $message->update(['is_pinned' => ! $message->is_pinned]);
         Audit::log($message->is_pinned ? 'message.pinned' : 'message.unpinned',
             $message, actor: $actor);
@@ -467,6 +503,15 @@ class ConversationService
 
     public function editMessage(User $actor, Message $message, string $body): Message
     {
+        // V94: system line (task assigned/status) sender nijeo
+        // bodlate parbe na — history falsify hoto.
+        if ($message->type === 'system') {
+            throw new \DomainException('System messages cannot be changed.');
+        }
+
+        // V97: OM bypass e direct 1:1 (jekhane OM nai) messageo
+        // edit hoto — privacy rule bhangto.
+        $this->assertAccess($actor, $message->conversation);
         if ($message->sender_id !== $actor->id && ! $this->isManager($actor)) {
             throw new \DomainException('You can only edit your own messages.');
         }
@@ -481,6 +526,11 @@ class ConversationService
 
     public function deleteMessage(User $actor, Message $message): void
     {
+        if ($message->type === 'system') {
+            throw new \DomainException('System messages cannot be changed.');
+        }
+
+        $this->assertAccess($actor, $message->conversation);
         if ($message->sender_id !== $actor->id && ! $this->isManager($actor)) {
             throw new \DomainException('You can only delete your own messages.');
         }
@@ -495,6 +545,22 @@ class ConversationService
     {
         if (! $this->isManager($actor)) {
             throw new \DomainException('Only the Operation Manager can convert a message to a task.');
+        }
+        // V97: private direct message task brief e beriye jeto.
+        $this->assertAccess($actor, $message->conversation);
+
+        // V96: double submit / stale page e ek-i message theke duibar
+        // task banto, dujon ke ek-i kaj assign hoye jeto.
+        try {
+            $already = \App\Models\AuditLog::where('action', 'message.converted_to_task')
+                ->where('subject_type', Message::class)
+                ->where('subject_id', $message->id)
+                ->exists();
+        } catch (\Throwable $e) {
+            $already = false;
+        }
+        if ($already) {
+            throw new \DomainException('Task already created from this message.');
         }
 
         $body = trim((string) $message->body);

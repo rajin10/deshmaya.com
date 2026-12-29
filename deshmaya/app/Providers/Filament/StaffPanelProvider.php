@@ -153,26 +153,27 @@ abstract class StaffPanelProvider extends PanelProvider
                             $state = $notifStates[$it['key'] ?? ''] ?? '';
                             $notifItems .= '<span class="dm-notif-row'.($state ? ' dm-'.$state : '').'" data-key="'.e($it['key'] ?? md5($it['title'])).'"'.($state === 'read' ? ' style="display:none"' : '').'>'
                                 .'<a class="dm-notif-item" href="'.e($href).'"><strong>'.e($it['title']).'</strong><small>'.e($it['meta']).'</small></a>'
-                                .'<span class="dm-notif-actions"><button type="button" data-act="read">Read</button><button type="button" data-act="working">Working</button></span></span>';
+                                .'<span class="dm-notif-actions"><button type="button" data-act="read" aria-label="Mark read: '.e($it['title']).'">Read</button><button type="button" data-act="working" aria-label="Working on: '.e($it['title']).'">Working</button></span></span>';
                         }
                     } catch (\Throwable) {}
                     if ($notifItems === '') { $notifItems = '<span class="dm-notif-empty">No new notification</span>'; }
                     $avatar = ($mediaType === 'video' && $mediaUrl)
                         ? '<video src="'.e($mediaUrl).'"'.($photoUrl ? ' poster="'.e($photoUrl).'"' : '').' muted loop autoplay playsinline aria-hidden="true"></video>'
                         : ($photoUrl ? '<img src="'.e($photoUrl).'" alt="">' : '<span>'.e($user->initials()).'</span>');
+                    $notifLabel = $notifTotal > 0 ? 'Notifications, '.$notifTotal.' unread' : 'Notifications, no new';
                     return new HtmlString(
                         '<header class="dm-global-header" style="--dm-glass:'.$glass.'">'
                         .'<a class="dm-gh-profile" href="'.$home.'"><span class="dm-gh-avatar" style="border-color:'.e($ring).'">'.$avatar.'<i></i></span><span class="dm-gh-meta"><strong>'.e($displayName).'</strong><small>'.e(mb_strtoupper($displayRole)).' · Desh Maya</small></span></a>'
-                        .'<span class="dm-notif-wrap"><button type="button" class="dm-gh-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false" onclick="dmToggle(this,\'dm-notif-pop\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7M10 20a2 2 0 0 0 4 0"/></svg>'.($notifTotal > 0 ? '<i class="dm-badge-point" data-total="'.$notifTotal.'">'.$notifTotal.'</i>' : '').'</button><span class="dm-notif-pop" id="dm-notif-pop"><strong>Notifications</strong><small class="dm-notif-hint">Swipe or tap Read / Working</small>'.($notifTotal > 0 ? '<button type="button" class="dm-notif-markall" data-act-all="read">Mark all read</button>' : '').$notifItems.'<a class="dm-notif-all" href="'.$seeAllUrl.'">See all</a></span></span>'
+                        .'<span class="dm-notif-wrap"><button type="button" class="dm-gh-btn" aria-label="'.e($notifLabel).'" aria-haspopup="true" aria-expanded="false" aria-controls="dm-notif-pop" onclick="dmToggle(this,\'dm-notif-pop\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7M10 20a2 2 0 0 0 4 0"/></svg>'.($notifTotal > 0 ? '<i class="dm-badge-point" data-total="'.$notifTotal.'">'.$notifTotal.'</i>' : '').'</button><span class="dm-notif-pop" id="dm-notif-pop" role="region" aria-label="Notifications"><strong>Notifications</strong><small class="dm-notif-hint">Swipe or tap Read / Working</small>'.($notifTotal > 0 ? '<button type="button" class="dm-notif-markall" data-act-all="read">Mark all read</button>' : '').$notifItems.'<a class="dm-notif-all" href="'.$seeAllUrl.'">See all</a></span></span>'
                         .'</header>'
                         .'<nav class="dm-footer" aria-label="Quick navigation">'
                         .'<a href="'.$home.'" aria-label="Home" data-en="Home" data-bn="হোম"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><small>Home</small></a>'
-                        .'<a href="'.$tasksUrl.'" aria-label="My tasks" data-en="Tasks" data-bn="কাজ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg><small>Tasks</small></a>'
-                        .'<button type="button" class="dm-menu-toggle" aria-label="Menu" data-en="Menu" data-bn="মেনু" aria-haspopup="true" aria-expanded="false" onclick="dmToggle(this,\'dm-bottom-sheet\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg><small>Menu</small></button>'
+                        .'<a href="'.$tasksUrl.'" aria-label="My tasks" data-en="Tasks" data-bn="কাজ" data-en-label="My tasks" data-bn-label="আমার কাজ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg><small>Tasks</small></a>'
+                        .'<button type="button" class="dm-menu-toggle" aria-label="Menu" data-en="Menu" data-bn="মেনু" aria-haspopup="true" aria-expanded="false" aria-controls="dm-bottom-sheet" onclick="dmToggle(this,\'dm-bottom-sheet\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg><small>Menu</small></button>'
                         .'<a href="'.$inboxUrl.'" aria-label="Inbox" data-en="Inbox" data-bn="ইনবক্স"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg><small>Inbox</small></a>'
                         .'<a href="'.$checkinUrl.'" aria-label="Check-in" data-en="Check-in" data-bn="চেক-ইন"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 7v5l3 2"/></svg><small>Check-in</small></a>'
                         .'</nav>'
-                          .'<script>function dmToggle(btn,id){var el=document.getElementById(id);var open=el.classList.toggle("dm-open");btn.setAttribute("aria-expanded",open?"true":"false");}
+                          .'<script>function dmToggle(btn,id){var el=document.getElementById(id);var open=!el.classList.contains("dm-open");var ids=["dm-notif-pop","dm-bottom-sheet","dm-fab-menu"];ids.forEach(function(p){var x=document.getElementById(p);if(x)x.classList.toggle("dm-open",open&&p===id);});document.querySelectorAll("[aria-controls]").forEach(function(b){if(ids.indexOf(b.getAttribute("aria-controls"))>-1)b.setAttribute("aria-expanded",open&&b.getAttribute("aria-controls")===id?"true":"false");});window.__dmLastToggle=open?btn:null;}
 (function(){
 var NOTIF_URL='.json_encode(route('notifications.state')).';var CSRF='.json_encode(csrf_token()).';
 var HOME='.json_encode($home).';var TASKS='.json_encode($tasksUrl).';var INBOX='.json_encode($inboxUrl).';
@@ -180,40 +181,52 @@ var st='.json_encode($notifStates, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT)
 function postState(payload){try{fetch(NOTIF_URL,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","X-CSRF-TOKEN":CSRF},body:JSON.stringify(payload),keepalive:true}).catch(function(){});}catch(e){}}
 var badge=document.querySelector(".dm-badge-point");
 var badgeN=badge?(parseInt(badge.dataset.total||"0",10)||0):0;
-function updateBadge(){if(badge){badge.textContent=badgeN;badge.style.display=badgeN?"":"none";}}
+var notifBtn=document.querySelector(".dm-gh-btn");
+function updateBadge(){if(badge){badge.textContent=badgeN;badge.style.display=badgeN?"":"none";}
+if(notifBtn)notifBtn.setAttribute("aria-label",badgeN>0?"Notifications, "+badgeN+" unread":"Notifications, no new");}
+function refreshNotifEmpty(){var pop=document.getElementById("dm-notif-pop");if(!pop)return;var visible=0;pop.querySelectorAll(".dm-notif-row").forEach(function(r){if(r.style.display!=="none")visible++;});var empty=pop.querySelector(".dm-notif-empty");var ma2=pop.querySelector("[data-act-all]");var hint=pop.querySelector(".dm-notif-hint");var none=badgeN<=0&&visible===0;if(none&&!empty){empty=document.createElement("span");empty.className="dm-notif-empty";empty.textContent="No new notification";pop.insertBefore(empty,pop.querySelector(".dm-notif-all"));}if(empty)empty.style.display=none?"":"none";if(ma2)ma2.style.display=badgeN<=0?"none":"";if(hint)hint.style.display=none?"none":"";}
 function setState(row,state,post){var k=row.dataset.key;var was=st[k];st[k]=state;
 row.classList.toggle("dm-read",state==="read");row.classList.toggle("dm-working",state==="working");
 row.style.display=state==="read"?"none":"";
 if(state==="read"&&was!=="read"&&badgeN>0)badgeN--;
-updateBadge();if(post!==false)postState({key:k,state:state});}
+updateBadge();refreshNotifEmpty();if(post!==false)postState({key:k,state:state});}
 document.querySelectorAll(".dm-notif-row").forEach(function(row){
 row.querySelectorAll("[data-act]").forEach(function(btn){btn.addEventListener("click",function(){setState(row,btn.dataset.act);});});
-var x=0,swiped=false;
-row.addEventListener("touchstart",function(e){x=e.touches[0].clientX;swiped=false;row.style.transition="none";},{passive:true});
-row.addEventListener("touchmove",function(e){var d=e.touches[0].clientX-x;row.style.transform="translateX("+d+"px)";},{passive:true});
-row.addEventListener("touchend",function(e){var d=e.changedTouches[0].clientX-x;row.style.transition="";row.style.transform="";if(d<-60){swiped=true;setState(row,"read");}else if(d>60){swiped=true;setState(row,"working");}});
+var x=0,y=0,swiped=false;
+row.addEventListener("touchstart",function(e){x=e.touches[0].clientX;y=e.touches[0].clientY;swiped=false;row.style.transition="none";},{passive:true});
+row.addEventListener("touchmove",function(e){var d=e.touches[0].clientX-x;var dy=e.touches[0].clientY-y;row.style.transform=Math.abs(d)>Math.abs(dy)?"translateX("+d+"px)":"";},{passive:true});
+row.addEventListener("touchend",function(e){var d=e.changedTouches[0].clientX-x;var dy=e.changedTouches[0].clientY-y;row.style.transition="";row.style.transform="";if(Math.abs(d)>Math.abs(dy)){if(d<-60){swiped=true;setState(row,"read");}else if(d>60){swiped=true;setState(row,"working");}}});
+row.addEventListener("touchcancel",function(){swiped=false;row.style.transition="";row.style.transform="";});
 row.addEventListener("click",function(e){if(swiped){e.preventDefault();swiped=false;}});});
-updateBadge();
+updateBadge();refreshNotifEmpty();
 var ma=document.querySelector("[data-act-all]");
 if(ma){ma.addEventListener("click",function(){postState({all:true,state:"read"});
 document.querySelectorAll(".dm-notif-row").forEach(function(row){setState(row,"read",false);});
-badgeN=0;updateBadge();});}
-function closeAll(){["dm-notif-pop","dm-bottom-sheet","dm-fab-menu"].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.remove("dm-open");});
+badgeN=0;updateBadge();refreshNotifEmpty();});}
+function closeAll(){window.__dmLastToggle=null;["dm-notif-pop","dm-bottom-sheet","dm-fab-menu"].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.remove("dm-open");});
 var help=document.getElementById("dm-shortcut-help");if(help)help.hidden=true;
-document.querySelectorAll("[aria-expanded]").forEach(function(b){b.setAttribute("aria-expanded","false");});}
+document.querySelectorAll("[aria-controls]").forEach(function(b){if(["dm-notif-pop","dm-bottom-sheet","dm-fab-menu"].indexOf(b.getAttribute("aria-controls"))>-1)b.setAttribute("aria-expanded","false");});}
 document.addEventListener("click",function(e){if(!e.target.closest(".dm-notif-wrap,.dm-footer,.dm-fab-wrap,.dm-bottom-sheet,.dm-shortcut-help"))closeAll();});
-document.querySelectorAll(".dm-footer a").forEach(function(a){try{if(new URL(a.href).pathname===location.pathname)a.setAttribute("aria-current","page");}catch(e){}});
+function dmMarkFooter(){var links=Array.prototype.slice.call(document.querySelectorAll(".dm-footer a"));var hashHit=links.some(function(a){try{var u=new URL(a.href);return u.pathname===location.pathname&&!!u.hash&&u.hash===location.hash;}catch(e){return false;}});links.forEach(function(a){try{var u=new URL(a.href);var cur=u.pathname===location.pathname&&(u.hash?u.hash===location.hash:!hashHit);if(cur)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");}catch(e){}});}
+dmMarkFooter();window.addEventListener("hashchange",dmMarkFooter);
 /* Bangla / English footer + menu labels */
-function applyLang(lang){document.querySelectorAll("[data-en][data-bn]").forEach(function(el){var t=el.querySelector("small")||el;t.textContent=lang==="bn"?el.dataset.bn:el.dataset.en;});
+function applyLang(lang){document.querySelectorAll("[data-en][data-bn]").forEach(function(el){var t=el.querySelector("small")||el;t.textContent=lang==="bn"?el.dataset.bn:el.dataset.en;el.setAttribute("lang",lang==="bn"?"bn":"en");if(el.hasAttribute("aria-label"))el.setAttribute("aria-label",lang==="bn"?(el.dataset.bnLabel||el.dataset.bn):(el.dataset.enLabel||el.dataset.en));});
 try{localStorage.setItem("dmLang",lang);}catch(e){}}
 var lang="en";try{lang=localStorage.getItem("dmLang")==="bn"?"bn":"en";}catch(e){}
 applyLang(lang);
+/* Menu sheet is printed after this script, so wire its buttons once parsed. */
+function dmWireMenu(){applyLang(lang);
 var langBtn=document.getElementById("dm-lang-toggle");
-if(langBtn){langBtn.addEventListener("click",function(){lang=lang==="bn"?"en":"bn";applyLang(lang);});}
+if(langBtn){langBtn.setAttribute("aria-label",lang==="bn"?"Switch to English":"Switch to Bangla");
+langBtn.addEventListener("click",function(){lang=lang==="bn"?"en":"bn";applyLang(lang);
+langBtn.setAttribute("aria-label",lang==="bn"?"Switch to English":"Switch to Bangla");});}
+var darkBtn=document.getElementById("dm-dark-toggle");
+if(darkBtn)darkBtn.setAttribute("aria-pressed",document.documentElement.classList.contains("dark")?"true":"false");}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",dmWireMenu);else dmWireMenu();
 /* Keyboard: g then h/t/i, ? help, Esc close. Never while typing. */
 var gAt=0;
 document.addEventListener("keydown",function(e){
-if(e.key==="Escape"){closeAll();return;}
+if(e.key==="Escape"){var t=window.__dmLastToggle;closeAll();if(t)t.focus();return;}
 if(e.metaKey||e.ctrlKey||e.altKey)return;
 var tag=(e.target&&e.target.tagName)||"";
 if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT"||(e.target&&e.target.isContentEditable))return;
@@ -224,17 +237,17 @@ if(now-gAt<900){var k=e.key.toLowerCase();
 if(k==="h"){location.href=HOME;}else if(k==="t"){location.href=TASKS;}else if(k==="i"){location.href=INBOX;}}
 });
 })();</script>'
-                        .'<div class="dm-bottom-sheet" id="dm-bottom-sheet"><div class="dm-sheet-handle"></div>'
+                        .'<div class="dm-bottom-sheet" id="dm-bottom-sheet" role="region" aria-label="Menu"><div class="dm-sheet-handle" aria-hidden="true"></div>'
                         .($isOm
                             ? '<a href="'.url('/operations/assign-board').'" data-en="Create task" data-bn="কাজ তৈরি">Create task</a><a href="'.url('/operations/action-centre').'" data-en="Action Centre" data-bn="অ্যাকশন সেন্টার">Action Centre</a><a href="'.url('/operations/work-intake').'" data-en="Work Intake" data-bn="কাজের তালিকা">Work Intake</a><a href="'.url('/operations/employees').'" data-en="Employees" data-bn="কর্মী">Employees</a><a href="'.url('/operations/attendance').'" data-en="Attendance" data-bn="উপস্থিতি">Attendance</a><a href="'.url('/operations/payments').'" data-en="Payments" data-bn="পেমেন্ট">Payments</a><a href="'.url('/operations/salary-payroll').'" data-en="Salary" data-bn="বেতন">Salary</a><a href="'.url('/operations/reports').'" data-en="Reports" data-bn="রিপোর্ট">Reports</a><a href="'.url('/operations/identity-branding').'" data-en="Settings" data-bn="সেটিংস">Settings</a>'
                             : '<a href="'.$home.'" data-en="Home" data-bn="হোম">Home</a><a href="'.$roleUrl.'">'.$roleLabel.'</a><a href="'.$inboxUrl.'" data-en="Inbox" data-bn="ইনবক্স">Inbox</a><a href="'.url($base.'/daily-updates').'" data-en="Daily update" data-bn="দৈনিক আপডেট">Daily update</a><a href="'.$tasksUrl.'" data-en="My tasks" data-bn="আমার কাজ">My tasks</a><a href="'.$checkinUrl.'" data-en="Attendance" data-bn="উপস্থিতি">Attendance</a>')
                         .'<button type="button" id="dm-lang-toggle">বাংলা / English</button>'
-                        .'<button type="button" data-en="Dark mode" data-bn="ডার্ক মোড" onclick="var d=document.documentElement.classList.toggle(\'dark\');try{localStorage.setItem(\'theme\',d?\'dark\':\'light\');localStorage.removeItem(\'dmDark\')}catch(e){}">Dark mode</button><form method="POST" action="'.url($base.'/logout').'"><input type="hidden" name="_token" value="'.csrf_token().'"><button type="submit">Sign out</button></form></div>'
-                        .'<div class="dm-fab-wrap"><div class="dm-fab-menu" id="dm-fab-menu">'
+                        .'<button type="button" id="dm-dark-toggle" aria-pressed="false" data-en="Dark mode" data-bn="ডার্ক মোড" onclick="var d=document.documentElement.classList.toggle(\'dark\');this.setAttribute(\'aria-pressed\',d?\'true\':\'false\');try{localStorage.setItem(\'theme\',d?\'dark\':\'light\');localStorage.removeItem(\'dmDark\')}catch(e){}">Dark mode</button><form method="POST" action="'.url($base.'/logout').'"><input type="hidden" name="_token" value="'.csrf_token().'"><button type="submit">Sign out</button></form></div>'
+                        .'<div class="dm-fab-wrap"><div class="dm-fab-menu" id="dm-fab-menu" role="region" aria-label="Quick actions">'
                         .($isOm
                             ? '<a href="'.url('/operations/assign-board').'">+ Create task</a><a href="'.url('/operations/attendance').'">◷ Check-in</a>'
                             : '<a href="'.url($base.'/daily-updates').'">✎ Daily update</a><a href="'.$checkinUrl.'">◷ Check-in</a>')
-                        .'</div><button type="button" class="dm-fab" aria-label="Quick actions" aria-haspopup="true" aria-expanded="false" onclick="dmToggle(this,\'dm-fab-menu\')">+</button></div>'
+                        .'</div><button type="button" class="dm-fab" aria-label="Quick actions" aria-haspopup="true" aria-expanded="false" aria-controls="dm-fab-menu" onclick="dmToggle(this,\'dm-fab-menu\')">+</button></div>'
                         .'<div class="dm-shortcut-help" id="dm-shortcut-help" hidden role="dialog" aria-label="Keyboard shortcuts"><strong>Keyboard</strong><p>g then h — Home</p><p>g then t — Tasks</p><p>g then i — Inbox</p><p>? — this help</p><p>Esc — close</p></div>'
                     );
                 },

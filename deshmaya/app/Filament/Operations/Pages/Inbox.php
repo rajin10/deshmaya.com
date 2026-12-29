@@ -10,6 +10,7 @@ use Filament\Support\Icons\Heroicon;
 use App\Models\Conversation;
 use App\Services\ConversationService;
 use App\Services\PresenceService;
+use App\Support\QueryParam;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
 
@@ -82,8 +83,11 @@ class Inbox extends Page
         $user = Auth::user();
         $this->available = $conversations->available();
         $this->isManager = $conversations->isManager($user);
-        $this->search = (string) request()->query('q', '');
-        $this->typeFilter = (string) request()->query('type', '');
+        // Cap matches the search input maxlength (Sales/BD already
+        // cap theirs); unknown type values fall back to all.
+        $this->search = mb_substr(trim(QueryParam::string(request()->query('q'))), 0, 80);
+        $type = QueryParam::string(request()->query('type'));
+        $this->typeFilter = in_array($type, Conversation::TYPES, true) ? $type : '';
 
         if (! $this->available || ! $user) {
             return;
@@ -119,7 +123,7 @@ class Inbox extends Page
             ])->all(),
         ])->all();
 
-        $openId = (int) request()->query('conversation', 0);
+        $openId = QueryParam::int(request()->query('conversation'));
         if ($openId > 0) {
             $this->open = $this->loadThread($conversations, $user, $openId);
         }

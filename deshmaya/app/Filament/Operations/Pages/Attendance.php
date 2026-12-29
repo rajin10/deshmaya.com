@@ -10,6 +10,7 @@ use Filament\Support\Icons\Heroicon;
 use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Services\AttendanceService;
+use App\Support\QueryParam;
 use Carbon\Carbon;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -68,7 +69,7 @@ class Attendance extends Page
         $this->isManager = (bool) $user && ($user->isOperationManager() || $user->is_admin);
         $this->available = $attendance->available();
 
-        $requested = (string) request()->query('date', '');
+        $requested = QueryParam::string(request()->query('date'));
         $valid = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $requested, $m)
             && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
         $this->selectedDate = $valid ? $requested : $attendance->workDate();
@@ -82,8 +83,9 @@ class Attendance extends Page
             $this->ownToday = [
                 'checked_in' => (bool) ($session?->isCheckedIn()),
                 'checked_out' => (bool) ($session?->check_out_at),
-                'in_at' => $session?->check_in_at?->format('h:i A'),
-                'out_at' => $session?->check_out_at?->format('h:i A'),
+                // V100: stored UTC; Dhaka 9 AM showed as 03:00 AM.
+                'in_at' => $session?->check_in_at?->copy()->setTimezone('Asia/Dhaka')->format('h:i A'),
+                'out_at' => $session?->check_out_at?->copy()->setTimezone('Asia/Dhaka')->format('h:i A'),
                 'on_break' => (bool) $session?->openBreak(),
             ];
         }

@@ -6,6 +6,8 @@ use App\Enums\StaffRole;
 use App\Models\ContactMessage;
 use App\Models\QuoteRequest;
 use App\Models\User;
+use App\Support\LikeSearch;
+use App\Support\QueryParam;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -36,8 +38,13 @@ class SalesQuotes extends Page
     /** Staff who can own a quote (point 58). */
     public array $owners = [];
 
-    /** Follow-ups due in the next 7 days, overdue first (point 85). */
+    /** Follow-ups due in the next 7 days, due soon first (point 85). */
     public array $dueFollowUps = [];
+
+    // V100: list cap 20 — total na dekhale baki lukiye thakto.
+    public int $followUpTotal = 0;
+
+    public int $contactTotal = 0;
 
     public string $search = '';
 
@@ -72,38 +79,59 @@ class SalesQuotes extends Page
                 ->map(fn ($total) => (int) $total)->all()
         );
 
-        $this->search = mb_substr(trim((string) request()->query('q', '')), 0, 120);
-        $status = (string) request()->query('status', '');
+        $this->search = mb_substr(trim(QueryParam::string(request()->query('q'))), 0, 120);
+        $status = QueryParam::string(request()->query('status'));
         $this->statusFilter = in_array($status, ['new', 'reviewing', 'quoted', 'closed'], true) ? $status : '';
 
-        $this->page = max(1, (int) request()->query('page', 1));
+        $this->page = max(1, QueryParam::int(request()->query('page'), 1));
         $query = QuoteRequest::query()->latest();
         if ($this->statusFilter !== '') {
             $query->where('status', $this->statusFilter);
         }
         if ($this->search !== '') {
-            $like = '%'.$this->search.'%';
-            $query->where(fn ($w) => $w->where('company', 'like', $like)
-                ->orWhere('name', 'like', $like)
-                ->orWhere('product_name', 'like', $like)
-                ->orWhere('country', 'like', $like)
-                ->orWhere('email', 'like', $like));
+            $search = $this->search;
+            $query->where(function ($w) use ($search) {
+                LikeSearch::apply($w, 'company', $search);
+                foreach (['name', 'product_name', 'country', 'email'] as $column) {
+                    LikeSearch::apply($w, $column, $search, 'or');
+                }
+            });
         }
         $hasSalesFields = Schema::hasColumn('quote_requests', 'assigned_to');
 
         if ($hasSalesFields) {
-            $this->owners = User::query()->whereNotNull('role')
+            // V97: owner list e sudhu Sales/OM/admin (server rule).
+            $this->owners = User::query()
+                ->where(fn ($w) => $w->whereIn('role', [
+                    StaffRole::SalesManager->value,
+                    StaffRole::OperationManager->value,
+                ])->orWhere('is_admin', true))
                 ->where(fn ($w) => $w->where('is_active', true)->orWhereNull('is_active'))
                 ->orderBy('name')->get()
                 ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])
                 ->all();
 
             $today = now('Asia/Dhaka')->startOfDay();
+            $this->followUpTotal = QuoteRequest::query()
+                ->whereNotNull('follow_up_at')
+                ->where('follow_up_at', '<=', $today->copy()->addDays(7)->toDateString())
+                ->where('status', '!=', 'closed')->count();
             $this->dueFollowUps = QuoteRequest::query()
                 ->whereNotNull('follow_up_at')
                 ->where('follow_up_at', '<=', $today->copy()->addDays(7)->toDateString())
                 ->where('status', '!=', 'closed')
-                ->with('owner')->orderBy('follow_up_at')->limit(20)->get()
+                // V102: onek purono overdue 20 slot kheye
+                // aj/kal due follow-up lukiye dito. BD page
+                // er moto due-soon age, tarpor overdue
+                // (notun overdue age).
+                ->orderByRaw(
+                    'CASE WHEN follow_up_at >= ? THEN 0 ELSE 1 END',
+                    [$today->toDateString()])
+                ->orderByRaw(
+                    'CASE WHEN follow_up_at >= ? THEN follow_up_at END ASC',
+                    [$today->toDateString()])
+                ->orderByDesc('follow_up_at')
+                ->with('owner')->limit(20)->get()
                 ->map(fn (QuoteRequest $q) => [
                     'id' => $q->id,
                     'company' => $q->company ?: $q->name,
@@ -143,11 +171,21 @@ class SalesQuotes extends Page
                 'currency' => $hasSalesFields ? ($q->currency ?: 'BDT') : 'BDT',
                 'follow_up_at' => $hasSalesFields
                     ? $q->follow_up_at?->format('Y-m-d') : null,
+                // V102: stale-form guard er jonno form render
+                // er somoy er updated_at.
+                'updated_at' => $q->updated_at?->toDateTimeString(),
                 'has_sales_fields' => $hasSalesFields,
             ])->all();
 
         if (Schema::hasTable('contact_messages')) {
-            $this->contacts = ContactMessage::query()->latest()->limit(20)->get()
+            $this->contactTotal = ContactMessage::query()->count();
+            // V99: latest 20 te purono "new" message hariye jeto
+            // (20 ta replied ele). Actionable age: new (purono
+            // age), tarpor read, tarpor replied.
+            $this->contacts = ContactMessage::query()
+                ->orderByRaw("CASE WHEN status = 'new' THEN 0 WHEN status = 'read' THEN 1 ELSE 2 END")
+                ->orderByRaw("CASE WHEN status = 'new' THEN created_at END ASC")
+                ->latest()->limit(20)->get()
                 ->map(fn (ContactMessage $c) => [
                     'id' => $c->id,
                     'company' => $c->company ?: $c->name,
@@ -163,14 +201,41 @@ class SalesQuotes extends Page
         }
     }
 
-    /** wa.me needs country code: local 01... becomes 8801... */
+    /**
+     * wa.me needs country code. V99: age jekono 0 diye suru
+     * number BD banano hoto — UK buyer 07700... er price reply
+     * BD stranger er kache jete parto. Sudhu strict BD mobile
+     * (01[3-9]...) 880 hobe; +... / 00... international jemon
+     * ache temon; baki guess na kore button nai.
+     */
     protected static function whatsapp(?string $phone): ?string
     {
-        $digits = preg_replace('/\D+/', '', (string) $phone);
-        if (str_starts_with($digits, '0')) {
+        $raw = trim((string) $phone);
+        // V102: country code er pore trunk (0) likhle
+        // (+44 (0)7700...) wa.me vul number e jeto.
+        $raw = preg_replace('/\(\s*0\s*\)/', '', $raw);
+        $digits = preg_replace('/\D+/', '', $raw);
+        if (str_starts_with($raw, '+')) {
+            // Already international.
+        } elseif (str_starts_with($digits, '00')) {
+            $digits = substr($digits, 2);
+        } elseif (preg_match('/^01[3-9]\d{8}$/', $digits) === 1) {
             $digits = '880'.substr($digits, 1);
+        } elseif (! str_starts_with($digits, '880')) {
+            return null;
         }
 
-        return strlen($digits) >= 10 ? $digits : null;
+        // V102: +880 01712345678 / +44 07700 900123 —
+        // country code er porer trunk 0 bad. Onno format
+        // V99 er motoi thakbe, guess hobe na.
+        if (preg_match('/^88001[3-9]\d{8}$/', $digits) === 1) {
+            $digits = '880'.substr($digits, 4);
+        } elseif (preg_match('/^4407\d{9}$/', $digits) === 1) {
+            $digits = '44'.substr($digits, 3);
+        }
+
+        $length = strlen($digits);
+
+        return $length >= 10 && $length <= 15 ? $digits : null;
     }
 }

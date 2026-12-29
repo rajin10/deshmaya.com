@@ -1,15 +1,15 @@
 <x-filament-panels::page>
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1><div class="dm-home">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
-        <section class="dm-section"><div class="dm-live-head"><h3>Dashboard Options</h3></div>
-@if (session('control_status'))<p class="dm-note">{{ session('control_status') }}</p>@endif
-@if (session('control_error'))<p class="dm-note dm-note-error">{{ session('control_error') }}</p>@endif
+        <section class="dm-section"><div class="dm-live-head"><h2>Dashboard Options</h2></div>
+@if (session('control_status'))<p class="dm-note" role="status">{{ session('control_status') }}</p>@endif
+@if (session('control_error'))<p class="dm-note dm-note-error" role="alert">{{ session('control_error') }}</p>@endif
 
-<h4>Per-role defaults</h4><div class="dm-grid">@foreach ($roleDefaults as $role)
+<h3>Per-role defaults</h3><div class="dm-grid">@foreach ($roleDefaults as $role)
 <article class="dm-card"><strong style="color:{{ $role['color'] }}">{{ $role['label'] }}</strong>
 @foreach ($role['groups'] as $line)<p class="dm-note">{{ $line }}</p>@endforeach</article>@endforeach</div>
-<h4>Per-user menu visibility</h4>
-<form method="GET" action="{{ url()->current() }}" class="dm-form-inline">
+<h3>Per-user menu visibility</h3>
+<form method="GET" action="{{ url()->current() }}" class="dm-form-inline" aria-label="Choose person">
 <select name="user" class="dm-input" aria-label="User">@foreach ($users as $u)
 <option value="{{ $u['id'] }}" @selected($selectedUserId === $u['id'])>{{ $u['name'] }} — {{ $u['role'] }}</option>@endforeach</select>
 <button type="submit" class="dm-btn">Load</button></form>

@@ -20,8 +20,9 @@ class QuoteRequestController extends Controller
             ->ordered()
             ->get(['id', 'name', 'slug']);
 
-        $selectedProductId = $request->filled('product')
-            ? $products->firstWhere('slug', $request->query('product'))?->id
+        $productSlug = $request->query('product');
+        $selectedProductId = is_string($productSlug) && $productSlug !== ''
+            ? $products->firstWhere('slug', $productSlug)?->id
             : null;
 
         return view('pages.request-quote', [

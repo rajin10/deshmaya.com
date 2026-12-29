@@ -7,7 +7,7 @@
 
         <nav class="dm-chip-row" aria-label="Time range">
             @foreach ([7, 30, 90] as $d)
-                <a class="dm-chip {{ $d === $days && $from === '' ? 'dm-chip-on' : '' }}" @if ($d === $days && $from === '') aria-current="true" @endif href="{{ url()->current() }}?days={{ $d }}{{ $country ? '&country='.urlencode($country) : '' }}">{{ $d }} days</a>
+                <a class="dm-chip {{ $d === $days && $from === '' ? 'dm-chip-on' : '' }}" @if ($d === $days && $from === '') aria-current="true" @endif href="{{ request()->fullUrlWithQuery(['days' => $d, 'from' => null, 'to' => null]) }}">{{ $d }} days</a>
             @endforeach
         </nav>
 
@@ -27,6 +27,7 @@
                     @endforeach
                 </select>
                 @if ($country)<input type="hidden" name="country" value="{{ $country }}">@endif
+                <input type="hidden" name="days" value="{{ $days }}">
                 <button type="submit" class="dm-btn">Filter</button>
                 <a class="dm-btn dm-btn-ghost" href="{{ url()->current() }}">Clear</a>
             </span>
@@ -40,29 +41,52 @@
         </div>
 
         <section class="dm-card" aria-label="Follow-up due">
-            <h3>Follow-up due</h3>
+            <h2>Follow-up due</h2>
             @forelse ($followUps as $row)
                 <div class="dm-row {{ $row['overdue'] ? 'dm-row-late' : '' }}">
                     <span>{{ $row['product'] ?? 'Product?' }} · {{ $row['country'] ?? '' }}</span>
                     <small>{{ $row['date'] }}{{ $row['overdue'] ? ' · overdue' : '' }} · {{ ucfirst($row['status']) }} @if ($row['assignee']) · {{ $row['assignee'] }} @endif</small>
                 </div>
+                {{-- V102: ekhan thekei assign/date bodlano ba clear.
+                     Clear form e assigned_to nai, tai owner lock e
+                     atkabe na; save form e same owner pre-selected. --}}
+                <form method="POST" action="{{ route('bd.quotes.assign', $row['id']) }}" class="dm-form">
+                    @csrf
+                    <input type="hidden" name="expected_updated_at" value="{{ $row['updated_at'] ?? '' }}">
+                    <span class="dm-form-inline">
+                        <select name="assigned_to" class="dm-input" aria-label="Assign follow-up: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}">
+                            <option value="">Not assigned</option>
+                            @foreach ($salesUsers as $person)
+                                <option value="{{ $person['id'] }}" @selected((string) $row['assigned_to'] === (string) $person['id'])>{{ $person['name'] }}</option>
+                            @endforeach
+                        </select>
+                        <input type="date" name="follow_up_at" value="{{ $row['follow_up_at'] }}" min="{{ now('Asia/Dhaka')->toDateString() }}" class="dm-input" aria-label="Follow-up date: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}">
+                        <button type="submit" class="dm-btn" aria-label="Save follow-up: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}">Save</button>
+                    </span>
+                </form>
+                <form method="POST" action="{{ route('bd.quotes.assign', $row['id']) }}" class="dm-form">
+                    @csrf
+                    <input type="hidden" name="expected_updated_at" value="{{ $row['updated_at'] ?? '' }}">
+                    <input type="hidden" name="follow_up_at" value="">
+                    <button type="submit" class="dm-btn dm-btn-ghost" aria-label="Clear follow-up: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}">Clear follow-up</button>
+                </form>
             @empty
                 <p class="dm-note">No follow-up due in next 7 days.</p>
             @endforelse
         </section>
 
         <section class="dm-card" aria-label="Quotes by country">
-            <h3>Top countries</h3>
+            <h2>Top countries</h2>
             @php $maxCountry = max(1, collect($byCountry)->max('value') ?? 1); @endphp
             @forelse ($byCountry as $row)
-                <div class="dm-bar-row"><span><a href="{{ url()->current() }}?days={{ $days }}&country={{ urlencode($row['label']) }}" @if ($country === $row['label']) aria-current="true" @endif>{{ $row['label'] }}</a> · <a href="https://www.google.com/maps/search/?api=1&query={{ urlencode($row['label']) }}" target="_blank" rel="noopener noreferrer">Map</a></span><span class="dm-bar"><i style="width: {{ (int) round($row['value'] * 100 / $maxCountry) }}%"></i></span><strong>{{ $row['value'] }}</strong></div>
+                <div class="dm-bar-row"><span><a href="{{ request()->fullUrlWithQuery(['country' => $row['label']]) }}" @if ($country === $row['label']) aria-current="true" @endif>{{ $row['label'] }}</a> · <a href="https://www.google.com/maps/search/?api=1&query={{ urlencode($row['label']) }}" target="_blank" rel="noopener noreferrer" aria-label="Map of {{ $row['label'] }} (opens in new tab)">Map</a></span><span class="dm-bar"><i style="width: {{ (int) round($row['value'] * 100 / $maxCountry) }}%"></i></span><strong>{{ $row['value'] }}</strong></div>
             @empty
                 <p class="dm-note">No quote in this time.</p>
             @endforelse
         </section>
 
         <section class="dm-card" aria-label="Quotes by product">
-            <h3>Top products</h3>
+            <h2>Top products</h2>
             @php $maxProduct = max(1, collect($byProduct)->max('value') ?? 1); @endphp
             @forelse ($byProduct as $row)
                 <div class="dm-bar-row"><span>{{ $row['label'] }}</span><span class="dm-bar"><i style="width: {{ (int) round($row['value'] * 100 / $maxProduct) }}%"></i></span><strong>{{ $row['value'] }}</strong></div>
@@ -72,7 +96,7 @@
         </section>
 
         <section class="dm-card" aria-label="Demand trend">
-            <h3>Demand trend · quotes per week</h3>
+            <h2>Demand trend · quotes per week</h2>
             @php $maxTrend = max(1, collect($trend)->max('value') ?? 1); @endphp
             @forelse ($trend as $row)
                 <div class="dm-bar-row"><span>{{ $row['label'] }}</span><span class="dm-bar"><i style="width: {{ (int) round($row['value'] * 100 / $maxTrend) }}%"></i></span><strong>{{ $row['value'] }}</strong></div>
@@ -82,10 +106,10 @@
         </section>
 
         <section class="dm-card" aria-label="Latest enquiries">
-            <h3>Latest enquiries @if ($country) · {{ $country }} @endif</h3>
+            <h2>Latest enquiries @if ($country) · {{ $country }} @endif</h2>
             <p class="dm-note">Assign to Sales, set follow-up and buyer type.
-                @if ($country)<a href="{{ url()->current() }}?days={{ $days }}">Show all countries</a>@endif</p>
-            <button type="button" class="dm-btn" id="dm-market-csv">Download CSV</button>
+                @if ($country)<a href="{{ request()->fullUrlWithQuery(['country' => null]) }}">Show all countries</a>@endif</p>
+            <button type="button" class="dm-btn" id="dm-market-csv">Download CSV (latest 15)</button>
             @forelse ($latest as $row)
                 <div class="dm-row">
                     <span>{{ $row['product'] ?? 'Product?' }} · {{ $row['source'] }}</span>
@@ -96,21 +120,22 @@
                     <form method="POST" action="{{ route('bd.quotes.assign', $row['id']) }}" class="dm-form">
                         @csrf
                         <input type="hidden" name="quote_id" value="{{ $row['id'] }}">
+                        <input type="hidden" name="expected_updated_at" value="{{ $row['updated_at'] ?? '' }}">
                         <span class="dm-form-inline">
-                            <select name="assigned_to" class="dm-input" aria-label="Assign to Sales">
+                            <select name="assigned_to" class="dm-input" aria-label="Assign to Sales: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}, {{ $row['when'] }}">
                                 <option value="">Not assigned</option>
                                 @foreach ($salesUsers as $person)
                                     <option value="{{ $person['id'] }}" @selected((string) ($isOldRow ? old('assigned_to') : $row['assigned_to']) === (string) $person['id'])>{{ $person['name'] }}</option>
                                 @endforeach
                             </select>
-                            <input type="date" name="follow_up_at" value="{{ $isOldRow ? old('follow_up_at') : $row['follow_up_at'] }}" class="dm-input" aria-label="Follow-up date">
-                            <select name="buyer_type" class="dm-input" aria-label="Buyer type">
+                            <input type="date" name="follow_up_at" value="{{ $isOldRow ? old('follow_up_at') : $row['follow_up_at'] }}" min="{{ now('Asia/Dhaka')->toDateString() }}" class="dm-input" aria-label="Follow-up date: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}, {{ $row['when'] }}">
+                            <select name="buyer_type" class="dm-input" aria-label="Buyer type: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}, {{ $row['when'] }}">
                                 <option value="">Buyer type?</option>
                                 @foreach ($partnerTypes as $type)
                                     <option value="{{ $type }}" @selected(($isOldRow ? old('buyer_type') : $row['buyer_type']) === $type)>{{ ucwords(str_replace('_', ' ', $type)) }}</option>
                                 @endforeach
                             </select>
-                            <button type="submit" class="dm-btn">Save</button>
+                            <button type="submit" class="dm-btn" aria-label="Save enquiry: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}, {{ $row['when'] }}">Save</button>
                         </span>
                     </form>
                 @endif
@@ -120,7 +145,7 @@
         </section>
 
         <section class="dm-card" aria-label="New market suggestion">
-            <h3>New market suggestion</h3>
+            <h2>New market suggestion</h2>
             <p class="dm-note">Enquiry ache, closed hoy nai ekhono.</p>
             @forelse ($newMarkets as $row)
                 <div class="dm-row"><span>{{ $row['label'] }}</span><small>{{ $row['value'] }} enquiry, 0 closed</small></div>
@@ -130,7 +155,7 @@
         </section>
 
         <section class="dm-card" aria-label="Product gap">
-            <h3>Product gap</h3>
+            <h2>Product gap</h2>
             <p class="dm-note">Active product, ei time e enquiry nai.</p>
             @forelse ($productGap as $name)
                 <div class="dm-row"><span>{{ $name }}</span></div>
@@ -140,7 +165,7 @@
         </section>
 
         <section class="dm-card" aria-label="Partners">
-            <h3>Partners / leads</h3>
+            <h2>Partners / leads</h2>
             <form method="POST" action="{{ route('bd.partners.store') }}" class="dm-form">
                 @csrf
                 <span class="dm-form-inline">
@@ -167,19 +192,21 @@
                     <small>{{ $partner['type'] ? ucwords(str_replace('_', ' ', $partner['type'])) : 'Type?' }} · {{ ucfirst($partner['status']) }} @if ($partner['note']) · {{ $partner['note'] }} @endif</small>
                 </div>
                 <span class="dm-form-inline">
+                    @if ($partner['mine'])
                     <form method="POST" action="{{ route('bd.partners.status', $partner['id']) }}" class="dm-form">
                         @csrf
-                        <select name="status" class="dm-input" aria-label="Change partner status">
+                        <select name="status" class="dm-input" aria-label="Change status of partner {{ $partner['name'] }}">
                             @foreach ($partnerStatuses as $status)
                                 <option value="{{ $status }}" @selected($partner['status'] === $status)>{{ ucfirst($status) }}</option>
                             @endforeach
                         </select>
-                        <button type="submit" class="dm-btn">Update</button>
+                        <button type="submit" class="dm-btn" aria-label="Update partner {{ $partner['name'] }}">Update</button>
                     </form>
+                    @endif
                     @if ($partner['mine'])
                         <form method="POST" action="{{ route('bd.partners.delete', $partner['id']) }}" onsubmit="return confirm('Delete this partner?')">
                             @csrf
-                            <button type="submit" class="dm-btn dm-btn-ghost">Delete</button>
+                            <button type="submit" class="dm-btn dm-btn-ghost" aria-label="Delete partner {{ $partner['name'] }}">Delete</button>
                         </form>
                     @endif
                 </span>
@@ -189,7 +216,7 @@
         </section>
 
         <section class="dm-card" aria-label="Add market note">
-            <h3>Add note</h3>
+            <h2>Add note</h2>
             <p class="dm-note">Market, competitor, fair, price, packaging, embassy, import rule, visit, sample, meeting. Draft auto-saves on this device.</p>
             <form method="POST" action="{{ route('bd.notes.store') }}" class="dm-form" id="dm-bd-note-form">
                 @csrf
@@ -215,7 +242,7 @@
 
         @foreach ($noteTypes as $type => $label)
             <section class="dm-card" aria-label="{{ $label }}">
-                <h3>{{ $label }}</h3>
+                <h2>{{ $label }}</h2>
                 @if ($type === 'embassy')<p class="dm-note">Name and country only. No phone or email here.</p>@endif
                 @if ($type === 'import_rule')<p class="dm-note">Rule change dekhle ekhane alert note rakho.</p>@endif
                 @if ($type === 'sample')<p class="dm-note">Status: planned, sent, received.</p>@endif
@@ -225,10 +252,21 @@
                         <small>{{ ucfirst($note['status']) }} @if ($note['date']) · {{ $note['date'] }} @endif @if ($note['body']) · {{ $note['body'] }} @endif</small>
                     </div>
                     @if ($note['mine'])
-                        <form method="POST" action="{{ route('bd.notes.delete', $note['id']) }}" onsubmit="return confirm('Delete this note?')">
-                            @csrf
-                            <button type="submit" class="dm-btn dm-btn-ghost">Delete</button>
-                        </form>
+                        <span class="dm-form-inline">
+                            <form method="POST" action="{{ route('bd.notes.status', $note['id']) }}" class="dm-form">
+                                @csrf
+                                <select name="status" class="dm-input" aria-label="Change status of note: {{ $note['title'] }}">
+                                    @foreach ($noteStatuses as $status)
+                                        <option value="{{ $status }}" @selected($note['status'] === $status)>{{ ucfirst($status) }}</option>
+                                    @endforeach
+                                </select>
+                                <button type="submit" class="dm-btn" aria-label="Update note: {{ $note['title'] }}">Update</button>
+                            </form>
+                            <form method="POST" action="{{ route('bd.notes.delete', $note['id']) }}" onsubmit="return confirm('Delete this note?')">
+                                @csrf
+                                <button type="submit" class="dm-btn dm-btn-ghost" aria-label="Delete note: {{ $note['title'] }}">Delete</button>
+                            </form>
+                        </span>
                     @endif
                 @empty
                     <p class="dm-note">Nothing yet.</p>
@@ -237,22 +275,22 @@
         @endforeach
 
         <section class="dm-card" aria-label="Country targets">
-            <h3>Country target · goal progress</h3>
+            <h2>Country target · goal progress</h2>
             <form method="POST" action="{{ route('bd.targets.store') }}" class="dm-form">
                 @csrf
                 <span class="dm-form-inline">
                     <input name="country" value="{{ old('country') }}" class="dm-input" placeholder="Country" maxlength="100" required aria-label="Target country">
                     <input type="month" name="month" value="{{ old('month', $thisMonth) }}" class="dm-input" required aria-label="Target month">
-                    <input type="number" name="target_enquiries" value="{{ old('target_enquiries') }}" min="0" max="100000" class="dm-input" placeholder="Target enquiries" required aria-label="Target enquiries">
+                    <input type="number" inputmode="numeric" name="target_enquiries" value="{{ old('target_enquiries') }}" min="0" max="100000" class="dm-input" placeholder="Target enquiries" required aria-label="Target enquiries">
                     <button type="submit" class="dm-btn dm-btn-primary">Save target</button>
                 </span>
             </form>
             @forelse ($targets as $target)
-                <div class="dm-bar-row"><span>{{ $target['country'] }} · {{ $target['month'] }}</span><span class="dm-bar"><i style="width: {{ $target['percent'] }}%"></i></span><strong>{{ $target['actual'] }}/{{ $target['target'] }}</strong></div>
+                <div class="dm-bar-row"><span>{{ $target['country'] }} · {{ $target['month'] }}</span><span class="dm-bar"><i style="width: {{ $target['percent'] }}%"></i></span><strong>{{ $target['actual'] }}/{{ $target['target'] }} · {{ $target['percent'] }}%</strong></div>
                 @if ($target['mine'])
                     <form method="POST" action="{{ route('bd.targets.delete', $target['id']) }}" onsubmit="return confirm('Delete this target?')">
                         @csrf
-                        <button type="submit" class="dm-btn dm-btn-ghost">Delete</button>
+                        <button type="submit" class="dm-btn dm-btn-ghost" aria-label="Delete target: {{ $target['country'] }} {{ $target['month'] }}">Delete</button>
                     </form>
                 @endif
             @empty
@@ -261,14 +299,14 @@
         </section>
 
         <section class="dm-card" aria-label="Weekly BD report">
-            <h3>Weekly BD report</h3>
+            <h2>Weekly BD report</h2>
             @foreach ($weekly as $row)
                 <div class="dm-row"><span>{{ $row['label'] }}</span><small>{{ $row['now'] }} this week · {{ $row['before'] }} last week</small></div>
             @endforeach
         </section>
 
         <section class="dm-card" aria-label="Monthly market summary" id="dm-monthly-summary">
-            <h3>Monthly summary · {{ $monthly['month'] }}</h3>
+            <h2>Monthly summary · {{ $monthly['month'] }}</h2>
             <div class="dm-row"><span>Quotes</span><small>{{ $monthly['quotes'] }}</small></div>
             <div class="dm-row"><span>Messages</span><small>{{ $monthly['messages'] }}</small></div>
             <div class="dm-row"><span>New partners</span><small>{{ $monthly['partners'] }}</small></div>
@@ -279,11 +317,11 @@
         </section>
 
         <section class="dm-card" aria-label="Website and social enquiries">
-            <h3>Website visits</h3>
+            <h2>Website visits</h2>
             <div class="dm-pulse">
                 <span><strong>{{ $visits['d7'] ?? 0 }}</strong> visits 7d</span>
                 <span><strong>{{ $visits['d30'] ?? 0 }}</strong> visits 30d</span>
-                <span><strong>{{ $socialCount }}</strong> website messages</span>
+                <span><strong>{{ $socialCount }}</strong> website messages 30d</span>
             </div>
             @foreach ($topPaths as $row)
                 <div class="dm-row"><span>{{ $row['label'] }}</span><small>{{ $row['value'] }} views 30d</small></div>
@@ -292,7 +330,7 @@
         </section>
 
         <section class="dm-card" aria-label="Season calendar">
-            <h3>Season calendar</h3>
+            <h2>Season calendar</h2>
             @forelse ($season as $row)
                 <div class="dm-row"><span>{{ $row['name'] }}</span><small>{{ $row['months'] !== '' ? $row['months'] : 'Season not set' }}</small></div>
             @empty
@@ -301,7 +339,7 @@
         </section>
 
         <section class="dm-card" aria-label="Certification status">
-            <h3>Certification status</h3>
+            <h2>Certification status</h2>
             <p class="dm-note">Name list only. Buyer ke bolar age OM diye verify koro.</p>
             @foreach ($certifications as $name)
                 <div class="dm-row"><span>{{ $name }}</span><small>Verify with OM</small></div>
@@ -309,7 +347,7 @@
         </section>
 
         <section class="dm-card" aria-label="Shipment routes">
-            <h3>Shipment routes</h3>
+            <h2>Shipment routes</h2>
             @if (! $shipmentsReady)
                 <p class="dm-note">Shipment list not ready yet.</p>
             @else
@@ -325,13 +363,13 @@
         </section>
 
         <section class="dm-card" aria-label="Calendar and scorecard">
-            <h3>Calendar</h3>
+            <h2>Calendar</h2>
             @forelse ($calendar as $row)
                 <div class="dm-row"><span>{{ $row['label'] }} @if ($row['country']) · {{ $row['country'] }} @endif</span><small>{{ $row['date'] }}</small></div>
             @empty
                 <p class="dm-note">No upcoming dated note. Fair or visit date diye note add koro.</p>
             @endforelse
-            <h3>My scorecard · this month</h3>
+            <h2>My scorecard · this month</h2>
             <div class="dm-pulse">
                 @foreach ($scorecard as $row)
                     <span><strong>{{ $row['value'] }}</strong> {{ $row['label'] }}</span>
@@ -347,7 +385,7 @@
         </section>
 
         <section class="dm-card" aria-label="Create task">
-            <h3>Create task</h3>
+            <h2>Create task</h2>
             <form method="POST" action="{{ route('bd.tasks.store') }}" class="dm-form">
                 @csrf
                 <input name="title" value="{{ old('title') }}" class="dm-input" placeholder="Task title" maxlength="255" required aria-label="Task title">
@@ -358,14 +396,14 @@
                             <option value="{{ $person['id'] }}" @selected((string) old('assigned_to') === (string) $person['id'])>{{ $person['name'] }}</option>
                         @endforeach
                     </select>
-                    <input type="date" name="due_at" value="{{ old('due_at') }}" class="dm-input" aria-label="Task due date">
+                    <input type="date" name="due_at" value="{{ old('due_at') }}" min="{{ now('Asia/Dhaka')->toDateString() }}" class="dm-input" aria-label="Task due date">
                     <button type="submit" class="dm-btn dm-btn-primary">Create task</button>
                 </span>
             </form>
         </section>
 
         <section class="dm-card" aria-label="My payslip">
-            <h3>My payslip</h3>
+            <h2>My payslip</h2>
             @forelse ($payslips as $row)
                 <div class="dm-row"><span>{{ $row['month'] ?? '' }} · {{ ucfirst($row['status']) }}</span><small>Net {{ $row['net'] }} BDT</small></div>
             @empty
@@ -377,11 +415,11 @@
 (function(){var btn=document.getElementById('dm-market-csv');if(!btn)return;
 var rows=@json($csvRows);
 btn.addEventListener('click',function(){
-var esc=function(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';};
+var esc=function(v){var s=String(v==null?'':v);if(/^[\x00-\x20]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
 var csv='Source,Country,Product,Status\n'+rows.map(function(r){return r.map(esc).join(',');}).join('\n');
 var a=document.createElement('a');
-a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
-a.download='desh-maya-market-{{ $days }}d.csv';a.click();URL.revokeObjectURL(a.href);});})();
+a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
+a.download='desh-maya-market-latest15-{{ $from !== '' ? $from.'-to-'.$to : $days.'d' }}.csv';a.click();URL.revokeObjectURL(a.href);});})();
 (function(){var btn=document.getElementById('dm-print-monthly');if(!btn)return;
 btn.addEventListener('click',function(){
 var section=document.getElementById('dm-monthly-summary');if(!section)return;
@@ -393,13 +431,19 @@ var body=document.getElementById('dm-bd-note-body');
 var form=document.getElementById('dm-bd-note-form');
 if(!title||!body||!form)return;
 try{
-if(!title.value){title.value=localStorage.getItem('dm-bd-note-title')||'';}
-if(!body.value){body.value=localStorage.getItem('dm-bd-note-body')||'';}
-title.addEventListener('input',function(){localStorage.setItem('dm-bd-note-title',title.value);});
-body.addEventListener('input',function(){localStorage.setItem('dm-bd-note-body',body.value);});
-form.addEventListener('submit',function(){
+// V100: draft key user-scoped — shared office browser e onno
+// BD login kore ager jon er unsaved note dekhe felto.
+var uid='{{ auth()->id() }}';
+var tk='dm-bd-note-title-'+uid,bk='dm-bd-note-body-'+uid;
 localStorage.removeItem('dm-bd-note-title');
-localStorage.removeItem('dm-bd-note-body');});
+localStorage.removeItem('dm-bd-note-body');
+if(!title.value){title.value=localStorage.getItem(tk)||'';}
+if(!body.value){body.value=localStorage.getItem(bk)||'';}
+title.addEventListener('input',function(){localStorage.setItem(tk,title.value);});
+body.addEventListener('input',function(){localStorage.setItem(bk,body.value);});
+form.addEventListener('submit',function(){
+localStorage.removeItem(tk);
+localStorage.removeItem(bk);});
 }catch(e){}})();
 </script>
 </x-filament-panels::page>

@@ -4,7 +4,7 @@
         <p class="dm-note">Only your payslip. Private.</p>
         @forelse ($payslips as $slip)
             <section class="dm-card" aria-label="Payslip {{ $slip['month'] }}" style="border-left: 4px solid #145a32">
-                <h3>{{ $slip['month'] ?? 'Payslip' }} <span class="dm-pill dm-pill-present">{{ $slip['status'] }}</span></h3>
+                <h2>{{ $slip['month'] ?? 'Payslip' }} <span class="dm-pill dm-pill-present">{{ $slip['status'] }}</span></h2>
                 <div class="dm-pulse">
                     <span><strong>{{ $slip['net'] }}</strong> Net (BDT)</span>
                     <span><strong>{{ $slip['basic'] }}</strong> Basic</span>

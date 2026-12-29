@@ -17,10 +17,12 @@ class BlogController extends Controller
     {
         $category = null;
 
-        if ($request->filled('category')) {
+        // V89: ?category[]=x array where() te giye 500 dito.
+        $categorySlug = $request->query('category');
+        if (is_string($categorySlug) && $categorySlug !== '') {
             $category = BlogCategory::query()
                 ->active()
-                ->where('slug', $request->query('category'))
+                ->where('slug', $categorySlug)
                 ->firstOrFail();
         }
 

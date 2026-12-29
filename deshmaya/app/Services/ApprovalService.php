@@ -89,6 +89,13 @@ class ApprovalService
         }
 
         return DB::transaction(function () use ($actor, $approval, $decision, $note) {
+            // V102: stale model diye decided approval abar decide
+            // hoto. Lock kore fresh status check korei decide.
+            $approval = ApprovalRequest::whereKey($approval->id)
+                ->lockForUpdate()->firstOrFail();
+            if ($approval->status !== 'pending') {
+                throw new \DomainException('This approval has already been decided.');
+            }
             $before = ['status' => $approval->status];
             $approval->update([
                 'status' => $decision,
@@ -172,6 +179,24 @@ class ApprovalService
             throw new \DomainException('Leave end date cannot be before the start date.');
         }
 
+        // V102: attendance marking 62 dine cap; lomba leave approve
+        // hole baki din attendance e asto na. Request ei cap.
+        if (Carbon::parse($from)->diffInDays(Carbon::parse($to)) + 1 > 62) {
+            throw new \DomainException('Leave cannot be more than 62 days.');
+        }
+
+        // V91: overlap leave double-count hoto — unpaid leave salary
+        // theke duibar katto, attendance note o duplicate hoto.
+        // Pending/approved overlap badha; rejected hole abar chaite pare.
+        $overlap = LeaveRequest::where('user_id', $user->id)
+            ->whereIn('status', ['pending', 'approved'])
+            ->whereDate('from_date', '<=', $to)
+            ->whereDate('to_date', '>=', $from)
+            ->exists();
+        if ($overlap) {
+            throw new \DomainException('Leave already requested for these dates.');
+        }
+
         return DB::transaction(function () use ($user, $data, $from, $to) {
             $leave = LeaveRequest::create([
                 'user_id' => $user->id,
@@ -206,6 +231,17 @@ class ApprovalService
         }
 
         $workDate = Carbon::parse($data['work_date'])->toDateString();
+
+        // V91: ek din e duplicate overtime approve hole salary te
+        // minute jog hoye double taka asto. Pending/approved badha;
+        // rejected hole abar chaite pare.
+        $duplicate = OvertimeRequest::where('user_id', $user->id)
+            ->whereIn('status', ['pending', 'approved'])
+            ->whereDate('work_date', $workDate)
+            ->exists();
+        if ($duplicate) {
+            throw new \DomainException('Overtime already requested for this date.');
+        }
 
         return DB::transaction(function () use ($user, $data, $workDate, $minutes) {
             $overtime = OvertimeRequest::create([
@@ -340,9 +376,12 @@ class ApprovalService
 
         $payload = $approval->payload ?? [];
 
+        // V94: payload er id onno karo record hole sync hobe na —
+        // record er malik ar approval requester ek-i manush hote hobe.
         if ($approval->type === 'leave' && ! empty($payload['leave_request_id'])) {
             $leave = LeaveRequest::find($payload['leave_request_id']);
-            if ($leave && $leave->status === 'pending') {
+            if ($leave && $leave->status === 'pending'
+                && (int) $leave->user_id === (int) $approval->requester_id) {
                 $leave->update(['status' => $decision, 'decided_by' => $actor->id,
                     'decision_note' => $note]);
                 if ($decision === 'approved') {
@@ -353,7 +392,8 @@ class ApprovalService
 
         if ($approval->type === 'overtime' && ! empty($payload['overtime_request_id'])) {
             $overtime = OvertimeRequest::find($payload['overtime_request_id']);
-            if ($overtime && $overtime->status === 'pending') {
+            if ($overtime && $overtime->status === 'pending'
+                && (int) $overtime->user_id === (int) $approval->requester_id) {
                 $overtime->update(['status' => $decision, 'decided_by' => $actor->id,
                     'decision_note' => $note]);
                 if ($decision === 'approved') {

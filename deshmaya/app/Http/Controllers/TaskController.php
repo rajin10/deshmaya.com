@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\DateInput;
 use App\Models\Task;
 use App\Models\TaskChecklist;
 use App\Models\TaskTemplate;
 use App\Models\WorkIntakeItem;
 use App\Services\TaskService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,9 +31,9 @@ class TaskController extends Controller
             'title' => ['nullable', 'string', 'max:255'],
             'brief' => ['nullable', 'string', 'max:5000'],
             'priority' => ['nullable', 'string', 'in:low,normal,high,urgent'],
-            'due_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', DateInput::moment()],
             'asset_title' => ['nullable', 'string', 'max:255'],
-            'asset_url' => ['nullable', 'string', 'max:1000'],
+            'asset_url' => ['nullable', 'url', 'regex:/\Ahttps?:\/\//i', 'max:1000'],
             'asset_type' => ['nullable', 'string', 'max:30'],
             'asset_note' => ['nullable', 'string', 'max:2000'],
             'proof_requirement' => ['nullable', 'string', 'max:500'],
@@ -68,7 +70,8 @@ class TaskController extends Controller
                 'assigned_to' => $validated['assigned_to'],
                 'intake_item_id' => $item->id,
                 'priority' => $validated['priority'] ?? $item->priority,
-                'due_at' => $validated['due_at'] ?? $item->due_at,
+                'due_at' => ! empty($validated['due_at'])
+                    ? $this->dueAtUtc($validated['due_at']) : $item->due_at,
             ], $assets, array_merge($templateChecklist, $this->checklistLines($validated['checklist'] ?? null)),
                 $validated['override_reason'] ?? null);
         } catch (\DomainException $e) {
@@ -90,9 +93,9 @@ class TaskController extends Controller
             'assigned_to' => ['required', 'integer', 'exists:users,id'],
             'brief' => ['nullable', 'string', 'max:5000'],
             'priority' => ['nullable', 'string', 'in:low,normal,high,urgent'],
-            'due_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', DateInput::moment()],
             'asset_title' => ['nullable', 'string', 'max:255'],
-            'asset_url' => ['nullable', 'string', 'max:1000'],
+            'asset_url' => ['nullable', 'url', 'regex:/\Ahttps?:\/\//i', 'max:1000'],
             'asset_type' => ['nullable', 'string', 'max:30'],
             'asset_note' => ['nullable', 'string', 'max:2000'],
             'proof_requirement' => ['nullable', 'string', 'max:500'],
@@ -119,6 +122,7 @@ class TaskController extends Controller
         }
 
         [$templateBrief, $assets, $templateChecklist] = $this->applyTemplate($validated['template_id'] ?? null, $assets);
+        $validated['due_at'] = $this->dueAtUtc($validated['due_at'] ?? null);
         if (empty($validated['brief']) && $templateBrief) { $validated['brief'] = $templateBrief; }
         if ($assets === []) { $assets[] = ['type'=>'brief','title'=>$validated['title'],'note'=>($validated['brief'] ?? null) ?: $validated['title'],'is_required'=>true]; }
         try {
@@ -137,7 +141,7 @@ class TaskController extends Controller
         $validated = $request->validate([
             'status' => ['required', 'string', 'max:20'],
             'reason' => ['nullable', 'string', 'max:500'],
-            'proof_url' => ['nullable', 'string', 'max:1000'],
+            'proof_url' => ['nullable', 'url', 'regex:/\Ahttps?:\/\//i', 'max:1000'],
             'proof_note' => ['nullable', 'string', 'max:2000'],
             'proof_type' => ['nullable', 'string', 'max:30'],
             'progress' => ['nullable', 'integer', 'min:0', 'max:100'],
@@ -169,11 +173,12 @@ class TaskController extends Controller
     {
         $validated = $request->validate([
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
-            'due_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', DateInput::moment()],
             'priority' => ['nullable', 'string', 'in:low,normal,high,urgent'],
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
 
+        $validated['due_at'] = $this->dueAtUtc($validated['due_at'] ?? null);
         try {
             $tasks->reassign($request->user(), $task, $validated, $validated['reason'] ?? null);
         } catch (\DomainException $e) {
@@ -195,7 +200,7 @@ class TaskController extends Controller
             'source' => ['nullable', 'string', 'max:30'],
             'description' => ['nullable', 'string', 'max:5000'],
             'priority' => ['nullable', 'string', 'in:low,normal,high,urgent'],
-            'due_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', DateInput::moment()],
         ]);
 
         $item = WorkIntakeItem::create([
@@ -205,7 +210,7 @@ class TaskController extends Controller
             'description' => $validated['description'] ?? null,
             'priority' => $validated['priority'] ?? 'normal',
             'status' => 'new',
-            'due_at' => $validated['due_at'] ?? null,
+            'due_at' => $this->dueAtUtc($validated['due_at'] ?? null),
             'created_by' => $request->user()->id,
         ]);
 
@@ -238,6 +243,20 @@ class TaskController extends Controller
             fn ($line) => trim((string) $line), (array) ($template->checklist ?? []))));
 
         return [$template->brief, $assets, $checklist];
+    }
+
+    /**
+     * V102: form er due_at Dhaka wall-clock; app timezone UTC, tai
+     * Dhaka hishebe parse kore UTC te store. Khali hole null.
+     */
+    protected function dueAtUtc(?string $value): ?string
+    {
+        if (! filled($value)) {
+            return null;
+        }
+
+        return Carbon::parse($value, 'Asia/Dhaka')
+            ->setTimezone('UTC')->format('Y-m-d H:i:s');
     }
 
     protected function checklistLines(?string $text): array

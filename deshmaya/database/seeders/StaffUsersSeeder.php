@@ -25,6 +25,12 @@ class StaffUsersSeeder extends Seeder
                 'role' => StaffRole::SalesManager,
             ],
             [
+                'name' => 'Arko',
+                'email' => 'arko@deshmaya.com',
+                'role' => StaffRole::QualityExport,
+                'designation' => 'Quality & Export Ops',
+            ],
+            [
                 'name' => 'Bably',
                 'email' => 'bably@deshmaya.com',
                 'role' => StaffRole::BusinessDevelopment,
@@ -41,7 +47,12 @@ class StaffUsersSeeder extends Seeder
             $attributes = [
                 'name' => $staffUser['name'],
                 'role' => $staffUser['role'],
+                'is_active' => true,
             ];
+
+            if (filled($staffUser['designation'] ?? null)) {
+                $attributes['designation'] = $staffUser['designation'];
+            }
 
             $password = config("staff.passwords.{$staffUser['role']->value}");
 

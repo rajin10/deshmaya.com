@@ -2,8 +2,8 @@
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
-                @if (session('approval_status'))<p class="dm-note">{{ session('approval_status') }}</p>@endif
-        @if (session('approval_error'))<p class="dm-note dm-note-error">{{ session('approval_error') }}</p>@endif
+                @if (session('approval_status'))<p class="dm-note" role="status">{{ session('approval_status') }}</p>@endif
+        @if (session('approval_error'))<p class="dm-note dm-note-error" role="alert">{{ session('approval_error') }}</p>@endif
 
         @if (! $available)
             <div class="dm-empty">Coming soon.</div>
@@ -11,7 +11,7 @@
             @if ($isManager)
                 <section class="dm-section" aria-label="Pending approvals">
                     <div class="dm-live-head">
-                        <h3>Pending decisions</h3>
+                        <h2>Pending decisions</h2>
                         <span class="dm-note">{{ $pendingCount }} waiting</span>
                     </div>
                     @forelse ($pending as $approval)
@@ -26,9 +26,9 @@
                             @if ($approval['details'])<p class="dm-pre">{{ $approval['details'] }}</p>@endif
                             <form method="POST" action="{{ route('approvals.decide', $approval['id']) }}" class="dm-form dm-form-inline">
                                 @csrf
-                                <input name="decision_note" class="dm-input" placeholder="Decision note" maxlength="1000" aria-label="Decision note">
-                                <button type="submit" name="decision" value="approved" class="dm-btn dm-btn-primary">Approve</button>
-                                <button type="submit" name="decision" value="rejected" class="dm-btn" onclick="if(!this.form.decision_note.value.trim()){alert('Write reason first.');this.form.decision_note.focus();return false}">Reject</button>
+                                <input name="decision_note" class="dm-input" placeholder="Decision note" maxlength="1000" aria-label="Decision note for: {{ $approval['title'] }}">
+                                <button type="submit" name="decision" value="approved" class="dm-btn dm-btn-primary" aria-label="Approve: {{ $approval['title'] }}">Approve</button>
+                                <button type="submit" name="decision" value="rejected" class="dm-btn" aria-label="Reject: {{ $approval['title'] }}" onclick="if(!this.form.decision_note.value.trim()){alert('Write reason first.');this.form.decision_note.focus();return false}">Reject</button>
                             </form>
                         </article>
                     @empty
@@ -39,7 +39,7 @@
 
             <div class="dm-columns">
                 <section class="dm-section" aria-label="New approval request">
-                    <h3>New approval request</h3>
+                    <h2>New approval request</h2>
                     <form method="POST" action="{{ route('approvals.store') }}" class="dm-form">
                         @csrf
                         <label>Type
@@ -53,7 +53,7 @@
                             <input name="title" class="dm-input" required maxlength="255" placeholder="What needs approval?" aria-label="What needs approval?" value="{{ old('title') }}">
                         </label>
                         <label>Amount (if money)
-                            <input name="amount" type="number" min="0" step="0.01" class="dm-input" aria-label="Amount" value="{{ old('amount') }}">
+                            <input name="amount" type="number" inputmode="decimal" min="0" max="9999999999.99" step="0.01" class="dm-input" aria-label="Amount" value="{{ old('amount') }}">
                         </label>
                         <label>Details
                             <textarea name="details" rows="3" class="dm-input dm-textarea" maxlength="5000" aria-label="Details">{{ old('details') }}</textarea>
@@ -63,7 +63,7 @@
                 </section>
 
                 <section class="dm-section" aria-label="Leave and overtime">
-                    <h3>Leave request</h3>
+                    <h2>Leave request</h2>
                     <form method="POST" action="{{ route('leave-requests.store') }}" class="dm-form">
                         @csrf
                         <span class="dm-form-inline">
@@ -79,12 +79,12 @@
                         <button type="submit" class="dm-btn">Request leave</button>
                     </form>
 
-                    <h3 class="dm-subhead">Overtime request</h3>
+                    <h2 class="dm-subhead">Overtime request</h2>
                     <form method="POST" action="{{ route('overtime-requests.store') }}" class="dm-form">
                         @csrf
                         <span class="dm-form-inline">
                             <input name="work_date" type="date" class="dm-input" required aria-label="Overtime date" value="{{ old('work_date') }}">
-                            <input name="minutes" type="number" min="1" max="1440" class="dm-input" required placeholder="Minutes" aria-label="Minutes" value="{{ old('minutes') }}">
+                            <input name="minutes" type="number" inputmode="numeric" min="1" max="1440" class="dm-input" required placeholder="Minutes" aria-label="Minutes" value="{{ old('minutes') }}">
                         </span>
                         <input name="reason" class="dm-input" placeholder="Reason" maxlength="500" aria-label="Reason">
                         <button type="submit" class="dm-btn">Request overtime</button>
@@ -93,12 +93,12 @@
             </div>
 
             <section class="dm-section" aria-label="My requests">
-                <h3>My requests</h3>
+                <h2>My requests</h2>
                 @if (empty($own) && empty($ownLeave) && empty($ownOvertime))
                     <div class="dm-empty">No requests yet.</div>
                 @else
                     <div class="dm-table-wrap">
-                        <table class="dm-table">
+                        <table class="dm-table"><caption class="dm-sr-only">My requests list</caption>
                             <thead><tr><th scope="col">Request</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Decision</th></tr></thead>
                             <tbody>
                                 @foreach ($own as $approval)

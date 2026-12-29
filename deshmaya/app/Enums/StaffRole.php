@@ -112,14 +112,15 @@ enum StaffRole: string
 
     public function panelId(): string
     {
-        // Shared-core decision (Step 1): Sales and Business Development keep
-        // their existing panels; every other staff role works inside the
+        // Shared-core decision (Step 1): Sales, Business Development and Quality & Export keep
+        // their dedicated panels; every other staff role works inside the
         // operation-manager panel for now, seeing only its own permitted
         // sidebar items (see config/dashboard.php). Dedicated panels can
         // be split out later without changing role values.
         return match ($this) {
             self::SalesManager => 'sales-manager',
             self::BusinessDevelopment => 'business-development',
+            self::QualityExport => 'quality-export',
             default => 'operation-manager',
         };
     }

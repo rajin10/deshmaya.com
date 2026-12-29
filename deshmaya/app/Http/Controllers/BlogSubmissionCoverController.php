@@ -10,7 +10,7 @@ class BlogSubmissionCoverController extends Controller
 {
     public function show(BlogSubmission $submission): BinaryFileResponse
     {
-        abort_unless(auth()->user()?->is_admin, 403);
+        abort_unless(auth()->user()?->is_admin && auth()->user()?->is_active !== false, 403);
         abort_if(blank($submission->cover_image_path), 404);
 
         $disk = Storage::disk('local');

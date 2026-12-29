@@ -2,8 +2,8 @@
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
-        @if (session('sales_status'))<p class="dm-note">{{ session('sales_status') }}</p>@endif
-        @if (session('sales_error'))<p class="dm-note dm-note-error">{{ session('sales_error') }}</p>@endif
+        @if (session('sales_status'))<p class="dm-note" role="status">{{ session('sales_status') }}</p>@endif
+        @if (session('sales_error'))<p class="dm-note dm-note-error" role="alert">{{ session('sales_error') }}</p>@endif
 
         @if ($newPriceNote)
             <p class="dm-note" role="status" style="border-left: 4px solid #d97706; padding-left: 8px">
@@ -12,7 +12,7 @@
         @endif
 
         <section class="dm-card" aria-label="My target" style="border-left: 4px solid #0f766e">
-            <h3>My target · {{ $target['month_label'] }}</h3>
+            <h2>My target · {{ $target['month_label'] }}</h2>
             <p class="dm-note">Closed quotes assigned to you this month: <strong>{{ $target['closed'] }}</strong>
                 @if ($target['target_quotes'] > 0) of {{ $target['target_quotes'] }} ({{ $target['percent'] }}%) @endif
                 · Quoted now: {{ $target['quoted'] }}</p>
@@ -23,7 +23,7 @@
             <form method="POST" action="{{ route('sales-target.store') }}" class="dm-form dm-form-inline" style="margin-top: 8px">
                 @csrf
                 <label class="dm-note">Target closed quotes
-                    <input name="target_quotes" type="number" min="0" max="10000" required class="dm-input"
+                    <input name="target_quotes" type="number" inputmode="numeric" min="0" max="10000" required class="dm-input"
                         aria-label="Target closed quotes" value="{{ old('target_quotes', $target['target_quotes']) }}" style="max-width: 120px">
                 </label>
                 <button type="submit" class="dm-btn dm-btn-primary">Save target</button>
@@ -32,7 +32,7 @@
         </section>
 
         <section class="dm-card" aria-label="My weekly report" style="border-left: 4px solid #0284c7">
-            <h3>My last 7 days</h3>
+            <h2>My last 7 days</h2>
             <div class="dm-pulse">
                 <span><strong>{{ $weekly['tasks_done'] }}</strong> Tasks done</span>
                 <span><strong>{{ $weekly['tasks_submitted'] }}</strong> Submitted</span>
@@ -44,7 +44,7 @@
         </section>
 
         <section class="dm-card" aria-label="My scorecard" style="border-left: 4px solid #7c3aed">
-            <h3>My scorecard</h3>
+            <h2>My scorecard</h2>
             <div class="dm-pulse">
                 <span><strong>{{ $scorecard['done_total'] }}</strong> Done total</span>
                 <span><strong>{{ $scorecard['done_month'] }}</strong> Done this month</span>
@@ -55,7 +55,7 @@
         </section>
 
         <section class="dm-card" aria-label="Deadline calendar" style="border-left: 4px solid #db2777">
-            <h3>Deadlines</h3>
+            <h2>Deadlines</h2>
             @forelse ($calendar as $label => $tasks)
                 <p class="dm-note"><strong>{{ $label }}</strong></p>
                 @foreach ($tasks as $task)
@@ -73,7 +73,7 @@
         </section>
 
         <section class="dm-card" aria-label="Products price and stock" style="border-left: 4px solid #65a30d">
-            <h3>Products · price &amp; stock</h3>
+            <h2>Products · price &amp; stock</h2>
             <p class="dm-note">Price is given per quote. Stock shows Unknown until a person sets it.</p>
             @forelse ($products as $product)
                 <article class="dm-row">
@@ -90,7 +90,7 @@
                                     <option value="{{ $value }}" @selected($product['stock_status'] === $value)>{{ $label }}</option>
                                 @endforeach
                             </select>
-                            <button type="submit" class="dm-btn">Save stock</button>
+                            <button type="submit" class="dm-btn" aria-label="Save stock for {{ $product['name'] }}">Save stock</button>
                         </form>
                     </div>
                 </article>
@@ -98,7 +98,7 @@
                 <p class="dm-note">No product yet.</p>
             @endforelse
 
-            <h3 style="margin-top: 14px">Price notes</h3>
+            <h2 style="margin-top: 14px">Price notes</h2>
             <form method="POST" action="{{ route('price-notes.store') }}" class="dm-form dm-form-inline">
                 @csrf
                 <select name="product_id" required class="dm-input" aria-label="Product for price note">
@@ -120,7 +120,35 @@
         </section>
 
         <section class="dm-card" aria-label="Shipments" style="border-left: 4px solid #d97706">
-            <h3>Shipments</h3>
+            <h2>Shipments</h2>
+            @if ($isManager)
+                <form method="POST" action="{{ route('shipments.store') }}" class="dm-form dm-form-inline" aria-label="Add shipment">
+                    @csrf
+                    <label class="dm-note">Product
+                        <input name="product" required maxlength="180" class="dm-input" placeholder="Product name"
+                            aria-label="Shipment product" value="{{ old('product') }}">
+                    </label>
+                    <label class="dm-note">Country
+                        <input name="country" maxlength="100" class="dm-input" placeholder="Country"
+                            aria-label="Shipment country" value="{{ old('country') }}">
+                    </label>
+                    <label class="dm-note">Status
+                        <select name="status" class="dm-input" aria-label="Shipment status">
+                            @foreach (['planned' => 'Planned', 'packing' => 'Packing', 'shipped' => 'Shipped', 'in_transit' => 'In transit', 'delivered' => 'Delivered', 'held' => 'Held'] as $value => $label)
+                                <option value="{{ $value }}" @selected(old('status', 'planned') === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="dm-note">ETA
+                        <input type="date" name="eta" class="dm-input" aria-label="Shipment ETA" value="{{ old('eta') }}">
+                    </label>
+                    <label class="dm-note">Note
+                        <input name="note" maxlength="500" class="dm-input" placeholder="Short note (optional)"
+                            aria-label="Shipment note" value="{{ old('note') }}">
+                    </label>
+                    <button type="submit" class="dm-btn dm-btn-primary">Add shipment</button>
+                </form>
+            @endif
             @forelse ($shipments as $shipment)
                 <article class="dm-row">
                     <div>
@@ -128,6 +156,18 @@
                         <span class="dm-pill dm-pill-present">{{ $shipment['status'] }}</span>
                         <p class="dm-note">{{ $shipment['country'] ?? 'Country?' }}@if ($shipment['eta']) · ETA {{ $shipment['eta'] }}@endif</p>
                         @if ($shipment['note'])<p class="dm-note">{{ $shipment['note'] }}</p>@endif
+                        @if ($isManager)
+                            <form method="POST" action="{{ route('shipments.update', $shipment['id']) }}" class="dm-form dm-form-inline" aria-label="Update shipment {{ $shipment['product'] }}">
+                                @csrf
+                                <select name="status" class="dm-input" aria-label="Shipment status for {{ $shipment['product'] }}">
+                                    @foreach (['planned' => 'Planned', 'packing' => 'Packing', 'shipped' => 'Shipped', 'in_transit' => 'In transit', 'delivered' => 'Delivered', 'held' => 'Held'] as $value => $label)
+                                        <option value="{{ $value }}" @selected($shipment['status_raw'] === $value)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <input type="date" name="eta" value="{{ $shipment['eta_raw'] }}" class="dm-input" aria-label="Shipment ETA for {{ $shipment['product'] }}">
+                                <button type="submit" class="dm-btn dm-btn-ghost" aria-label="Save shipment {{ $shipment['product'] }}">Save</button>
+                            </form>
+                        @endif
                     </div>
                 </article>
             @empty
@@ -136,7 +176,7 @@
         </section>
 
         <section class="dm-card" aria-label="Buyer greeting reminders" style="border-left: 4px solid #db2777">
-            <h3>Buyer greetings</h3>
+            <h2>Buyer greetings</h2>
             @if (! empty($dueGreetings))
                 <p class="dm-note"><strong>Due soon:</strong>
                     @foreach ($dueGreetings as $greeting){{ $greeting['name'] }} ({{ $greeting['date'] }})@if (! $loop->last), @endif @endforeach
@@ -146,7 +186,7 @@
                 @csrf
                 <input name="name" required maxlength="180" class="dm-input" placeholder="Buyer name"
                     aria-label="Buyer name" value="{{ old('name') }}">
-                <input name="remind_on" type="date" required class="dm-input" aria-label="Reminder date" value="{{ old('remind_on') }}">
+                <input name="remind_on" type="date" required min="{{ now('Asia/Dhaka')->toDateString() }}" class="dm-input" aria-label="Reminder date" value="{{ old('remind_on') }}">
                 <select name="type" class="dm-input" aria-label="Greeting type">
                     @foreach (['greeting' => 'Greeting', 'birthday' => 'Birthday', 'eid' => 'Eid', 'new_year' => 'New year', 'festival' => 'Festival', 'other' => 'Other'] as $value => $label)
                         <option value="{{ $value }}" @selected(old('type', 'greeting') === $value)>{{ $label }}</option>
@@ -164,7 +204,7 @@
                         @if ($greeting['note'])<p class="dm-note">{{ $greeting['note'] }}</p>@endif
                         <form method="POST" action="{{ route('greeting-reminders.delete', $greeting['id']) }}" style="margin-top: 6px">
                             @csrf
-                            <button type="submit" class="dm-btn" onclick="return confirm('Delete this reminder?')">Delete</button>
+                            <button type="submit" class="dm-btn" aria-label="Delete reminder for {{ $greeting['name'] }}" onclick="return confirm('Delete this reminder?')">Delete</button>
                         </form>
                     </div>
                 </article>

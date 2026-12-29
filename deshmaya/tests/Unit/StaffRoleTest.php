@@ -56,7 +56,9 @@ class StaffRoleTest extends TestCase
         $this->assertSame('sales-manager', StaffRole::SalesManager->panelId());
         $this->assertSame('business-development', StaffRole::BusinessDevelopment->panelId());
 
-        foreach ([StaffRole::ContentLead, StaffRole::Creative, StaffRole::Social, StaffRole::Accounts, StaffRole::QualityExport, StaffRole::Viewer] as $role) {
+                $this->assertSame('quality-export', StaffRole::QualityExport->panelId());
+
+        foreach ([StaffRole::ContentLead, StaffRole::Creative, StaffRole::Social, StaffRole::Accounts, StaffRole::Viewer] as $role) {
             $this->assertSame('operation-manager', $role->panelId());
         }
     }

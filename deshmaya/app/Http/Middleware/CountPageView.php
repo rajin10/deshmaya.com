@@ -31,7 +31,9 @@ class CountPageView
                 && ! preg_match('/bot|crawl|spider|slurp|preview/i', (string) $request->userAgent())
                 && Schema::hasTable('page_views')) {
                 $path = '/'.trim($request->path(), '/');
-                $key = ['path' => mb_substr($path, 0, 255), 'viewed_on' => now()->toDateString()];
+                // V102: Dhaka din — UTC te sokal 6 ghontar visit
+                // ager dine count hoto, BD 7/30d window bhul hoto.
+                $key = ['path' => mb_substr($path, 0, 255), 'viewed_on' => now('Asia/Dhaka')->toDateString()];
                 PageView::query()->insertOrIgnore($key + ['views' => 0]);
                 PageView::query()->where($key)->increment('views');
             }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\DateInput;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
@@ -30,6 +31,12 @@ class ConversationController extends Controller
                 'mimes:jpg,jpeg,png,gif,webp,pdf,mp3,wav,ogg,m4a,webm,mp4,aac,doc,docx,xls,xlsx,txt,zip'],
         ]);
 
+        // V97: access check er age file public disk e save hoto —
+        // non-participant POST korlei orphan file jome jeto.
+        if (! $conversations->canAccess($request->user(), $conversation)) {
+            return $this->fail($request, 'You do not have access to this conversation.', 403);
+        }
+
         $stored = [];
         foreach ($request->file('attachments', []) as $file) {
             $stored[] = [
@@ -45,6 +52,10 @@ class ConversationController extends Controller
                 $validated['body'] ?? null, $stored,
                 (bool) ($validated['is_urgent'] ?? false));
         } catch (\DomainException $e) {
+            foreach ($stored as $item) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($item['path']);
+            }
+
             return $this->fail($request, $e->getMessage(), 422);
         }
 
@@ -75,7 +86,16 @@ class ConversationController extends Controller
             return response()->json(['ok' => true, 'conversation_id' => $conversation->id]);
         }
 
-        return redirect(url('/operations/inbox?conversation='.$conversation->id));
+        // V100: Sales/BD inbox lives in their own panel; sending
+        // them to /operations was a 403 dead-end after tapping a
+        // colleague's name.
+        $base = match ($request->user()->role?->panelId()) {
+            'sales-manager' => '/sales',
+            'business-development' => '/business-development',
+            default => '/operations',
+        };
+
+        return redirect(url($base.'/inbox?conversation='.$conversation->id));
     }
 
     /** OM broadcast to all / one role / selected people. */
@@ -87,7 +107,7 @@ class ConversationController extends Controller
 
         $validated = $request->validate([
             'audience' => ['required', 'string', 'max:40'],
-            'user_ids' => ['nullable', 'array'],
+            'user_ids' => ['nullable', 'array', 'max:500'],
             'user_ids.*' => ['integer', 'exists:users,id'],
             'title' => ['nullable', 'string', 'max:255'],
             'body' => ['required', 'string', 'max:5000'],
@@ -127,7 +147,7 @@ class ConversationController extends Controller
     {
         $validated = $request->validate([
             'assigned_to' => ['required', 'integer', 'exists:users,id'],
-            'due_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', DateInput::moment()],
             'title' => ['nullable', 'string', 'max:255'],
         ]);
 

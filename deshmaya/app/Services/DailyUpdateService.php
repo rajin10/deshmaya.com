@@ -291,6 +291,18 @@ class DailyUpdateService
             throw new \DomainException('Needs correction requires a review note.');
         }
 
+        // V92: draft (submit e hoy nai) approve kora jeto — staff
+        // pore ar edit/submit korte parto na, half lekha lock hoto.
+        if ($update->status === 'draft') {
+            throw new \DomainException('Wait for the staff member to submit first.');
+        }
+        // V98: approved update stale page theke needs_correction
+        // hoye jeto, ar needs_correction resubmit charai approve
+        // hoto. Review sudhu submitted obostha thekei hobe.
+        if ($update->status !== 'submitted') {
+            throw new \DomainException('This update is already reviewed. Staff must resubmit first.');
+        }
+
         $before = ['status' => $update->status];
         $update->update([
             'status' => $decision,

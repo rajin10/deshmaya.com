@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -23,7 +24,15 @@ class ReportExportController extends Controller
     {
         $v = $request->validate([
             'from' => ['nullable', 'date_format:Y-m-d'],
-            'to' => ['nullable', 'date_format:Y-m-d'],
+            // V89: ulta range (from > to) silently faka CSV dito —
+            // mone hoto data nai. Ekhon clear error.
+            'to' => ['nullable', 'date_format:Y-m-d',
+                function ($attribute, $value, $fail) use ($request) {
+                    $from = $request->input('from');
+                    if (is_string($from) && $from !== '' && $value < $from) {
+                        $fail('End date must be on or after the start date.');
+                    }
+                }],
         ]);
 
         try {
@@ -37,6 +46,9 @@ class ReportExportController extends Controller
 
         return response()->streamDownload(function () use ($headers, $rows) {
             $out = fopen('php://output', 'w');
+            // V79: UTF-8 BOM, na hole Windows Excel Bangla naam/note
+            // garbled dekhay (charset header Excel pore na).
+            fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, $headers);
             foreach ($rows as $row) {
                 fputcsv($out, array_map(
@@ -57,6 +69,7 @@ class ReportExportController extends Controller
 
         return response()->streamDownload(function () use ($service, $type) {
             $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // V79: Excel e Bangla thik dekhabe
             fputcsv($out, $service->templateHeaders($type));
             fputcsv($out, $service->templateExample($type));
             fclose($out);
@@ -115,11 +128,14 @@ class ReportExportController extends Controller
         $v = $request->validate([
             'role' => ['nullable', 'in:'.implode(',', array_column(StaffRole::cases(), 'value'))],
             'designation' => ['nullable', 'string', 'max:120'],
-            'employee_code' => ['nullable', 'string', 'max:40'],
+            // V96: employee_code DB te unique, kintu validation e chilo
+            // na — duplicate code dile clear error er bodle 500 crash.
+            'employee_code' => ['nullable', 'string', 'max:40',
+                Rule::unique('users', 'employee_code')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:40'],
             'is_active' => ['nullable', 'boolean'],
             'reason' => ['nullable', 'string', 'max:500'],
-            'password' => ['nullable', 'string'],
+            'password' => ['nullable', 'string', 'max:1024'],
         ]);
         // OM78: role change needs OM password + reason (audit below).
         $roleChange = ! empty($v['role']) && $v['role'] !== $user->role?->value;
@@ -138,12 +154,38 @@ class ReportExportController extends Controller
         if (isset($data['role'])) {
             $data['role'] = StaffRole::from($data['role']);
         }
-        if (array_key_exists('is_active', $v)) {
+        // V97: is_active empty/null pathale (bool) null = false
+        // hoye employee deactivate hoye jeto. Null mane no change;
+        // value thakle bool baniye nao ('0' string o false).
+        if (array_key_exists('is_active', $v) && $v['is_active'] !== null) {
             $data['is_active'] = (bool) $v['is_active'];
         }
         // Never let OM deactivate themselves into a lock-out.
         if ($user->id === $request->user()->id && ($data['is_active'] ?? true) === false) {
             return $this->fail($request, 'You cannot deactivate your own account.');
+        }
+        // V98: non-admin OM owner/admin account deactivate kore
+        // recovery lock-out korte parto (V97 last-OM check admin
+        // target ke chere dito). Admin deactivate sudhu admin.
+        if ($user->is_admin && ! $request->user()->is_admin
+            && ($data['is_active'] ?? true) === false) {
+            return $this->fail($request, 'Only an admin can deactivate an admin account.');
+        }
+        // V97: sesh active OM ke demote/deactivate korle dashboard
+        // e ar OM thakto na (self-demote o hoto).
+        $losesManager = $user->role === StaffRole::OperationManager
+            && ! $user->is_admin
+            && (($roleChange && ($data['role'] ?? null) !== StaffRole::OperationManager)
+                || ($data['is_active'] ?? true) === false);
+        if ($losesManager) {
+            $others = User::query()->whereKeyNot($user->id)
+                ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))
+                ->where(fn ($q) => $q->where('role', StaffRole::OperationManager->value)
+                    ->orWhere('is_admin', true))
+                ->exists();
+            if (! $others) {
+                return $this->fail($request, 'Last Operation Manager cannot be removed. Add another OM first.');
+            }
         }
 
         $user->forceFill($data)->save();
@@ -161,11 +203,18 @@ class ReportExportController extends Controller
             return $this->fail($request, 'Dashboard options control is Operation Manager only.', 403);
         }
         $v = $request->validate([
-            'sidebar' => ['nullable', 'array'],
-            'sidebar.*' => ['nullable', 'array'],
+            'sidebar' => ['nullable', 'array', 'max:20'],
+            'sidebar.*' => ['nullable', 'array', 'max:50'],
             'sidebar.*.*' => ['string', 'max:60'],
             'reset' => ['nullable', 'boolean'],
         ]);
+
+        // V96: sidebar field na pathale (stale/partial form) sob group
+        // hidden hoye jeto. Absent mane no change; hide korte hole
+        // empty group pathate hobe, reset alada button.
+        if (empty($v['reset']) && ! array_key_exists('sidebar', $v)) {
+            return $this->fail($request, 'No sidebar change sent. Nothing changed.');
+        }
 
         $options = $user->dashboard_options ?? [];
         $before = $options['sidebar'] ?? null;
@@ -249,6 +298,12 @@ class ReportExportController extends Controller
             fclose($handle);
             throw new \DomainException('CSV file is empty.');
         }
+        // V79: Excel/Sheets theke save kora CSV te UTF-8 BOM thake;
+        // trim seta soray na, tai prothom header "\xEF\xBB\xBFname"
+        // hoye "Missing column(s): name" error asto. BOM bad dao.
+        if (isset($headers[0]) && str_starts_with((string) $headers[0], "\xEF\xBB\xBF")) {
+            $headers[0] = substr((string) $headers[0], 3);
+        }
         $headers = array_map(fn ($h) => strtolower(trim((string) $h)), $headers);
         $missing = array_diff($expectedHeaders, $headers);
         if ($missing) {
@@ -258,13 +313,22 @@ class ReportExportController extends Controller
         }
 
         $rows = [];
-        while (($line = fgetcsv($handle)) !== false && count($rows) < 1000) {
+        while (($line = fgetcsv($handle)) !== false) {
             if ($line === [null] || implode('', array_map(fn ($c) => trim((string) $c), $line)) === '') {
                 continue;
             }
+            // V97: 1000 row er porer gula chupchap bad jeto —
+            // dry-run "ready" bolto, data hariye jeto.
+            if (count($rows) >= 1000) {
+                fclose($handle);
+                throw new \DomainException('CSV has more than 1000 rows. Split the file and import again.');
+            }
             $row = [];
             foreach ($headers as $i => $header) {
-                $row[$header] = $line[$i] ?? '';
+                // V97: whitespace cell (" ") validation e trim hoye
+                // pass korto, import e midnight check-in / faka
+                // status / role crash hoto. Ekbare trim.
+                $row[$header] = trim((string) ($line[$i] ?? ''));
             }
             $rows[] = $row;
         }

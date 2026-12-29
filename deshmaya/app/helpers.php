@@ -20,6 +20,31 @@ if (! function_exists('setting_group')) {
     }
 }
 
+if (! function_exists('safe_web_url')) {
+    /**
+     * Return a user-supplied link only when it is an absolute http/https
+     * URL with a host. javascript:, data:, file: and scheme-relative
+     * values return null, so old stored values cannot become clickable.
+     */
+    function safe_web_url(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+        $value = trim($value);
+        if ($value === '' || preg_match('/[\x00-\x20\x7F]/', $value)) {
+            return null;
+        }
+
+        $parts = parse_url($value);
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+
+        return in_array($scheme, ['http', 'https'], true) && filled($parts['host'] ?? null)
+            ? $value
+            : null;
+    }
+}
+
 if (! function_exists('setting_url')) {
     /** Public URL for an uploaded file stored in settings (logo, favicon, loader image). */
     function setting_url(string $path, ?string $default = null): ?string

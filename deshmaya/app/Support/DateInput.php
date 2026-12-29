@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Support;
+
+use Closure;
+
+/**
+ * Strict date validation for dashboard forms (V87).
+ *
+ * Laravel's plain `date` rule accepts anything strtotime() can
+ * read, so "2026-02-31" silently rolls over to 3 March and
+ * free text like "tomorrow" or "next friday" is stored as a
+ * different day than the one typed. The browser date and
+ * datetime-local inputs always send Y-m-d / Y-m-d\TH:i, so
+ * accept exactly that shape and require a real calendar day
+ * (checkdate) and a real clock time.
+ */
+class DateInput
+{
+    /** Validation rule for a date-only input (type="date"). */
+    public static function day(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (! is_string($value)
+                || ! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m)
+                || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                $fail('The :attribute must be a real date.');
+            }
+        };
+    }
+
+    /** Validation rule for a datetime-local input. */
+    public static function moment(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (! is_string($value)
+                || ! preg_match('/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/', $value, $m)
+                || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])
+                || (int) $m[4] > 23 || (int) $m[5] > 59
+                || (isset($m[6]) && (int) $m[6] > 59)) {
+                $fail('The :attribute must be a real date and time.');
+            }
+        };
+    }
+}

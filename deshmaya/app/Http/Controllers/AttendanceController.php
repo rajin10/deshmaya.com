@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\DateInput;
 use App\Models\AttendanceSession;
 use App\Models\User;
 use Carbon\Carbon;
@@ -63,11 +64,17 @@ class AttendanceController extends Controller
         $v = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'work_date' => ['required', 'date_format:Y-m-d'],
-            'check_in_at' => ['nullable', 'date'],
-            'check_out_at' => ['nullable', 'date'],
+            'check_in_at' => ['nullable', DateInput::moment()],
+            'check_out_at' => ['nullable', DateInput::moment()],
             'status' => ['nullable', 'in:present,late,absent,leave,half_day'],
             'reason' => ['required', 'string', 'max:500'],
         ]);
+        // V93: future date e correction dile future present row
+        // banto, payroll month e dhukte parto.
+        if ($v['work_date'] > now($attendance->timezone())->toDateString()) {
+            return back()->withInput()->with('attendance_error',
+                'Work date cannot be in the future.');
+        }
         $tz = $attendance->timezone();
         $changes = [];
         foreach (['check_in_at', 'check_out_at'] as $field) {
@@ -75,16 +82,46 @@ class AttendanceController extends Controller
                 $changes[$field] = Carbon::parse($v[$field], $tz);
             }
         }
-        if (isset($changes['check_in_at'], $changes['check_out_at'])
-            && $changes['check_out_at']->lte($changes['check_in_at'])) {
-            return back()->withInput()->with('attendance_error', 'Check-out must be after check-in.');
-        }
         if (! empty($v['status'])) {
             $changes['status'] = $v['status'];
         }
-        $session = AttendanceSession::query()->firstOrCreate(
-            ['user_id' => $v['user_id'], 'work_date' => $v['work_date']],
-            ['status' => 'absent']);
+        // V102: kono change field chara correction dile khali
+        // absent row banto. Age change lagbe, row pore.
+        if ($changes === []) {
+            return back()->withInput()->with('attendance_error',
+                'Give at least one change: check-in, check-out or status.');
+        }
+        // V102: time er date work_date er sathe milte hobe
+        // (check-out porer din hote pare), future time na.
+        $nextDay = Carbon::parse($v['work_date'], $tz)->addDay()->toDateString();
+        foreach ($changes as $field => $moment) {
+            if (! $moment instanceof Carbon) {
+                continue;
+            }
+            $allowed = $field === 'check_out_at'
+                ? [$v['work_date'], $nextDay] : [$v['work_date']];
+            if (! in_array($moment->toDateString(), $allowed, true)) {
+                return back()->withInput()->with('attendance_error',
+                    'Check-in/out date must match the work date.');
+            }
+            if ($moment->gt(now($tz))) {
+                return back()->withInput()->with('attendance_error',
+                    'Check-in/out cannot be in the future.');
+            }
+        }
+        // Reject hobe emon correction e notun row banano jabe na:
+        // existing time er sathe merged check agei kore nao.
+        $session = AttendanceSession::query()
+            ->where('user_id', $v['user_id'])
+            ->whereDate('work_date', $v['work_date'])->first();
+        $mergedIn = $changes['check_in_at'] ?? $session?->check_in_at;
+        $mergedOut = $changes['check_out_at'] ?? $session?->check_out_at;
+        if ($mergedIn && $mergedOut && $mergedOut->lte($mergedIn)) {
+            return back()->withInput()->with('attendance_error', 'Check-out must be after check-in.');
+        }
+        $session ??= AttendanceSession::query()->create([
+            'user_id' => $v['user_id'], 'work_date' => $v['work_date'],
+            'status' => 'absent']);
         $corrected = $attendance->correct($session, $actor, $changes, $v['reason']);
         if (! $corrected) {
             return back()->withInput()->with('attendance_error', 'Correction failed. Check times and reason.');

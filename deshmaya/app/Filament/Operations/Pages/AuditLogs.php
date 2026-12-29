@@ -8,6 +8,8 @@ use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Support\LikeSearch;
+use App\Support\QueryParam;
 
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -48,18 +50,20 @@ class AuditLogs extends Page
 
     public function mount(): void
     {
-        $this->actionFilter = trim((string) request()->query('action', ''));
-        $this->actorFilter = trim((string) request()->query('actor', ''));
-        $requested = (string) request()->query('date', '');
+        // Cap matches the filter input maxlength; a crafted long URL
+        // must not reach the LIKE query or bounce back into the page.
+        $this->actionFilter = mb_substr(trim(QueryParam::string(request()->query('action'))), 0, 80);
+        $this->actorFilter = trim(QueryParam::string(request()->query('actor')));
+        $requested = QueryParam::string(request()->query('date'));
         $valid = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $requested, $m)
             && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
         $this->dateFilter = $valid ? $requested : '';
-        $this->page = max(1, (int) request()->query('page', 1));
+        $this->page = max(1, QueryParam::int(request()->query('page'), 1));
         try {
             $this->actors = User::query()->whereNotNull('role')->orderBy('name')->limit(100)
                 ->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all();
             $q = AuditLog::query()->with('actor:id,name')->orderByDesc('id');
-            if ($this->actionFilter !== '') $q->where('action', 'like', '%'.$this->actionFilter.'%');
+            if ($this->actionFilter !== '') LikeSearch::apply($q, 'action', $this->actionFilter);
             if ($this->actorFilter !== '') $q->where('actor_id', (int) $this->actorFilter);
             if ($this->dateFilter !== '') $q->whereDate('created_at', $this->dateFilter);
             $tz = config('dashboard.attendance.timezone', 'Asia/Dhaka');

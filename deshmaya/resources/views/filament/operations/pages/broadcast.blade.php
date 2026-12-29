@@ -2,13 +2,13 @@
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
-                @if (session('conversation_status'))<p class="dm-note">{{ session('conversation_status') }}</p>@endif
-        @if (session('conversation_error'))<p class="dm-note dm-note-error">{{ session('conversation_error') }}</p>@endif
+                @if (session('conversation_status'))<p class="dm-note" role="status">{{ session('conversation_status') }}</p>@endif
+        @if (session('conversation_error'))<p class="dm-note dm-note-error" role="alert">{{ session('conversation_error') }}</p>@endif
         @if (! $available)
             <div class="dm-empty">Broadcast is starting. It will appear after the next deploy migration.</div>
         @else
             <section class="dm-section">
-                <h3>Send broadcast</h3>
+                <h2>Send broadcast</h2>
                 <form method="POST" action="{{ route('conversations.broadcast') }}" class="dm-form" onsubmit="return confirm('Send broadcast to selected people?')">
                     @csrf
                     <label>Audience
@@ -38,7 +38,7 @@
             </section>
 
             <section class="dm-section">
-                <h3>Recent broadcasts · read receipts</h3>
+                <h2>Recent broadcasts · read receipts</h2>
                 @forelse ($recent as $b)
                     <div class="dm-action-row">
                         <span class="dm-pill">{{ $b['read_count'] }}/{{ $b['total'] }} read</span>

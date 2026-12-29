@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Controllers;
 
+use App\Support\DateInput;
 use App\Models\Payment;
 use App\Models\SalaryAdvance;
 use App\Models\PayrollRun;
@@ -19,12 +20,12 @@ class MoneyController extends Controller
     {
         $v = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
-            'basic' => ['required', 'numeric', 'min:0'],
-            'allowances_total' => ['nullable', 'numeric', 'min:0'],
-            'overtime_rate_per_hour' => ['nullable', 'numeric', 'min:0'],
-            'deductions_total' => ['nullable', 'numeric', 'min:0'],
+            'basic' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
+            'allowances_total' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'overtime_rate_per_hour' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'deductions_total' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'mode' => ['nullable', 'in:fixed,attendance'],
-            'effective_from' => ['nullable', 'date'],
+            'effective_from' => ['nullable', DateInput::day()],
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
         try {
@@ -51,7 +52,7 @@ class MoneyController extends Controller
 
     public function releasePayroll(Request $request, PayrollRun $run, PayrollService $payroll): JsonResponse|RedirectResponse
     {
-        $v = $request->validate(['password' => ['required', 'string']]);
+        $v = $request->validate(['password' => ['required', 'string', 'max:1024']]);
         try { $payroll->releaseRun($request->user(), $run, $v['password']); }
         catch (\DomainException $e) { return $this->fail($request, $e->getMessage()); }
         return $this->ok($request, 'Salary released.', ['run_id' => $run->id, 'status' => 'released']);
@@ -61,7 +62,7 @@ class MoneyController extends Controller
     {
         $v = $request->validate([
             'type' => ['required', 'in:bonus,deduction,commission'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
             'reason' => ['required', 'string', 'max:500'],
         ]);
         try { $payroll->adjustPayslip($request->user(), $payslip, $v['type'], $v['amount'], $v['reason']); }
@@ -81,7 +82,7 @@ class MoneyController extends Controller
     {
         $v = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
             'reason' => ['required', 'string', 'max:500'],
         ]);
         try { $a = $payroll->createAdvance($request->user(), User::findOrFail($v['user_id']), $v['amount'], $v['reason']); }
@@ -94,7 +95,7 @@ class MoneyController extends Controller
     {
         $v = $request->validate([
             'action' => ['required', 'in:cancel,adjust'],
-            'amount' => ['nullable', 'numeric', 'min:0.01'],
+            'amount' => ['nullable', 'numeric', 'min:0.01', 'max:9999999999.99'],
             'reason' => ['required', 'string', 'max:500'],
         ]);
         try {
@@ -116,11 +117,19 @@ class MoneyController extends Controller
             'type' => ['required', 'in:buyer,supplier,expense,salary,other'],
             'direction' => ['required', 'in:in,out'],
             'party_name' => ['required', 'string', 'max:255'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
+            // V102: sudhu config currency (BDT) — onno currency
+            // hole total e BDT hishebe jog hoye jeto.
+            'currency' => ['nullable', 'string', 'size:3',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $allowed = strtoupper((string) config('dashboard.payment.currency', 'BDT'));
+                    if (strtoupper(trim((string) $value)) !== $allowed) {
+                        $fail('Currency must be '.$allowed.'.');
+                    }
+                }],
             'method' => ['nullable', 'in:cash,bank,bkash,nagad,other'],
             'reference' => ['nullable', 'string', 'max:255'],
-            'due_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', DateInput::day()],
             'note' => ['nullable', 'string', 'max:2000'],
         ]);
         try { $p = $payments->create($request->user(), $v); }
@@ -132,7 +141,7 @@ class MoneyController extends Controller
     {
         $v = $request->validate([
             'action' => ['required', 'in:approve,release,hold,refund,cancel'],
-            'password' => ['nullable', 'string'],
+            'password' => ['nullable', 'string', 'max:1024'],
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
         if (in_array($v['action'], ['release', 'refund'], true) && empty($v['password'])) {

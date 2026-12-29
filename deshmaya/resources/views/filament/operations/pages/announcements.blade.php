@@ -8,16 +8,16 @@
             @forelse ($items as $item)
                 <article class="dm-section">
                     <div class="dm-live-head">
-                        <h3>{{ $item['title'] ?: 'Announcement' }}</h3>
+                        <h2>{{ $item['title'] ?: 'Announcement' }}</h2>
                         @if ($item['urgent'])<span class="dm-pill dm-pill-late">Urgent</span>@endif
                     </div>
                     <p>{{ $item['body'] }}</p>
                     <p class="dm-note">{{ $item['sender'] }} · {{ $item['at'] }} ·
-                        <a href="{{ url('/operations/inbox?conversation='.$item['conversation_id']) }}">Open thread</a></p>
+                        <a href="{{ url('/operations/inbox?conversation='.$item['conversation_id']) }}" aria-label="Open thread: {{ $item['title'] ?: 'Announcement' }}">Open thread</a></p>
                     @if ($isManager)
                         <form method="POST" action="{{ route('messages.pin', $item['id']) }}">
                             @csrf
-                            <button class="dm-btn" type="submit" onclick="return confirm('Unpin this announcement?')">Unpin</button>
+                            <button class="dm-btn" type="submit" aria-label="Unpin announcement: {{ $item['title'] ?: 'Announcement' }}" onclick="return confirm('Unpin this announcement?')">Unpin</button>
                         </form>
                     @endif
                 </article>

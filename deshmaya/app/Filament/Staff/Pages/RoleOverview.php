@@ -82,21 +82,27 @@ class RoleOverview extends Dashboard
                 'checklist' => $t->checklist->map(fn ($c) => [
                     'id' => $c->id, 'label' => $c->label, 'is_done' => (bool) $c->is_done,
                 ])->all(),
+                'progress' => (int) $t->progress_percent,
                 'overdue' => $t->due_at !== null && $t->due_at->isPast()
                     && ! in_array($t->status, ['submitted', 'qa_review'], true),
             ])->all();
-            $this->nextDue = $tasks
-                ->firstWhere(fn ($t) => $t->due_at !== null
-                    && ! in_array($t->status, ['submitted', 'qa_review'], true))
-                ?->due_at?->format('d M, h:i A');
+            // V101: 12 ta waiting task list bhore dile actionable
+            // task er deadline hariye jeto. Alada query, limit nai.
+            $nextDueAt = (clone $actionable)
+                ->whereNotNull('due_at')->orderBy('due_at')
+                ->value('due_at');
+            $this->nextDue = $nextDueAt
+                ? \Carbon\Carbon::parse((string) $nextDueAt)->format('d M, h:i A')
+                : null;
         }
 
         $session = app(AttendanceService::class)->todayFor($user);
         $this->attendance = [
             'checked_in' => (bool) ($session?->isCheckedIn()),
             'checked_out' => (bool) ($session?->check_out_at),
-            'in_at' => $session?->check_in_at?->format('h:i A'),
-            'out_at' => $session?->check_out_at?->format('h:i A'),
+            // V100: stored UTC; Dhaka 9 AM showed as 03:00 AM.
+            'in_at' => $session?->check_in_at?->copy()->setTimezone('Asia/Dhaka')->format('h:i A'),
+            'out_at' => $session?->check_out_at?->copy()->setTimezone('Asia/Dhaka')->format('h:i A'),
         ];
 
         $this->focus = $this->overdueTasks > 0

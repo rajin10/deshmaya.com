@@ -8,6 +8,7 @@ use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 use App\Models\AttendanceSession;
 use App\Services\ReportService;
+use App\Support\QueryParam;
 
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -39,9 +40,9 @@ class Reports extends Page
     public function mount(ReportService $reports): void
     {
         $user = Auth::user();
-        $period = (string) request()->query('period', 'monthly');
+        $period = QueryParam::string(request()->query('period'), 'monthly');
         $this->period = in_array($period, ReportService::PERIODS, true) ? $period : 'monthly';
-        $requested = (string) request()->query('date', '');
+        $requested = QueryParam::string(request()->query('date'));
         $valid = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $requested, $m)
             && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
         $this->date = $valid ? $requested : now($reports->timezone())->toDateString();

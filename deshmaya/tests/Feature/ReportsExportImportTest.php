@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\ExportImportService;
 use App\Services\ReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -82,6 +83,31 @@ class ReportsExportImportTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'export.tasks', 'actor_id' => $om->id]);
     }
 
+    public function test_v79_csv_utf8_bom_export_template_and_import(): void
+    {
+        // V79: BOM chara Excel Bangla naam/note garbled dekhay, ar
+        // Excel theke save kora (BOM shoho) CSV import e prothom
+        // header mile na bole "Missing column(s): name" error asto.
+        $om = $this->om();
+
+        $export = $this->actingAs($om)->get(route('exports.download', 'tasks'));
+        $export->assertOk();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $export->streamedContent());
+
+        $template = $this->actingAs($om)->get(route('imports.template', 'employees'));
+        $template->assertOk();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $template->streamedContent());
+
+        $csv = "\xEF\xBB\xBFname,email,role,employee_code,designation,phone\n"
+            ."New Person,new.person@example.com,creative,DM-010,Creative,01\n";
+        $this->actingAs($om)->post(route('imports.store', 'employees'), [
+            'file' => UploadedFile::fake()->createWithContent('employees.csv', $csv),
+        ])->assertSessionHas('import_status')
+            ->assertSessionMissing('control_error');
+        // Dry run only: kichu create hoy nai.
+        $this->assertDatabaseMissing('users', ['email' => 'new.person@example.com']);
+    }
+
     public function test_export_permissions(): void
     {
         $worker = $this->staff(StaffRole::ContentLead);
@@ -143,6 +169,59 @@ class ReportsExportImportTest extends TestCase
         $this->assertDatabaseHas('attendance_sessions', [
             'user_id' => $worker->id, 'worked_minutes' => 540,
         ]);
+    }
+
+    public function test_v86_import_dry_run_catches_impossible_date_time_long_field_duplicate_code(): void
+    {
+        $om = $this->om();
+        $worker = $this->staff(StaffRole::ContentLead);
+        $worker->forceFill(['employee_code' => 'DM-001'])->save();
+        $service = app(ExportImportService::class);
+
+        // Attendance: 2026-02-31 does not exist, 99:99 is not a time;
+        // both used to pass dry run and roll over / error at confirm.
+        $dry = $service->importDryRun($om, 'attendance', [
+            ['email' => $worker->email, 'date' => '2026-02-31',
+                'check_in' => '09:05', 'check_out' => '18:05', 'status' => 'present'],
+            ['email' => $worker->email, 'date' => '2026-12-28',
+                'check_in' => '99:99', 'check_out' => '18:05', 'status' => 'present'],
+            ['email' => $worker->email, 'date' => '2026-12-28',
+                'check_in' => '09:05', 'check_out' => '18:05', 'status' => 'present'],
+        ]);
+        $this->assertSame(1, $dry['ok']);
+        $this->assertStringContainsString('real YYYY-MM-DD', implode(' ', $dry['errors']));
+        $this->assertStringContainsString('00:00-23:59', implode(' ', $dry['errors']));
+
+        // Employees: >255 field, another person's code, and the same
+        // code for two people in one file all fail the dry run now.
+        $dry = $service->importDryRun($om, 'employees', [
+            ['name' => str_repeat('A', 256), 'email' => 'long@example.com', 'role' => 'social',
+                'employee_code' => '', 'designation' => '', 'phone' => ''],
+            ['name' => 'Code Thief', 'email' => 'thief@example.com', 'role' => 'social',
+                'employee_code' => 'DM-001', 'designation' => '', 'phone' => ''],
+            ['name' => 'First', 'email' => 'first@example.com', 'role' => 'social',
+                'employee_code' => 'DM-777', 'designation' => '', 'phone' => ''],
+            ['name' => 'Second', 'email' => 'second@example.com', 'role' => 'social',
+                'employee_code' => 'DM-777', 'designation' => '', 'phone' => ''],
+            // Same person keeping their own code is still fine.
+            ['name' => $worker->name, 'email' => $worker->email, 'role' => 'content_lead',
+                'employee_code' => 'DM-001', 'designation' => '', 'phone' => ''],
+        ]);
+        $this->assertSame(2, $dry['ok']);
+        $errors = implode(' ', $dry['errors']);
+        $this->assertStringContainsString('name is too long', $errors);
+        $this->assertStringContainsString('already belongs to another employee', $errors);
+        $this->assertStringContainsString('used for two people in this file', $errors);
+
+        // Tasks: impossible due date + over-long title fail dry run.
+        $dry = $service->importDryRun($om, 'tasks', [
+            ['title' => 'Bad due', 'assignee_email' => $worker->email,
+                'due_at' => '2026-02-31 18:00', 'priority' => 'normal', 'brief' => ''],
+            ['title' => str_repeat('T', 256), 'assignee_email' => $worker->email,
+                'due_at' => '', 'priority' => 'normal', 'brief' => ''],
+        ]);
+        $this->assertSame(0, $dry['ok']);
+        $this->assertStringContainsString('due_at date does not exist', implode(' ', $dry['errors']));
     }
 
     public function test_employees_edit_om_only_and_audit_page_om_only(): void

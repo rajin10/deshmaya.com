@@ -28,14 +28,14 @@
         @endphp
         <section class="dm-graphs" aria-label="Important graphs">
             <article class="dm-card dm-graph" data-tooltip="Live work flow">
-                <h3><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Work flow graph</h3>
+                <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Work flow graph</h2>
                 <p class="dm-note">Where work is now, intake to quality @if ($demoGraph) · <strong>Demo data — animation check</strong> @endif</p>
                 @foreach ($demoGraph ? [['Intake', 7, ''], ['Moving', 5, ''], ['Quality', 3, ''], ['Blocked', 2, 'dm-bar-warn'], ['Overdue', 1, 'dm-bar-alert']] : [['Intake', $taskCounts['intake_open'] ?? 0, ''], ['Moving', $taskCounts['moving'] ?? 0, ''], ['Quality', $taskCounts['qa'] ?? 0, ''], ['Blocked', $taskCounts['blocked'] ?? 0, 'dm-bar-warn'], ['Overdue', $taskCounts['overdue'] ?? 0, 'dm-bar-alert']] as [$label, $value, $tone])
                     <div class="dm-bar-row"><span>{{ $label }}</span><span class="dm-bar"><i class="{{ $tone }}" style="width: {{ (int) round($value * 100 / $graphMax) }}%"></i></span><strong>{{ $value }}</strong></div>
                 @endforeach
             </article>
             <article class="dm-card dm-graph" data-tooltip="Team activity">
-                <h3><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>Team activity</h3>
+                <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>Team activity</h2>
                 <p class="dm-note">{{ count($team) }} team member · heartbeat every 5 minutes</p>
                 <div class="dm-donut-wrap">
                     <div class="dm-donut" style="background: conic-gradient(#22b573 0 {{ $onlinePct }}%, #cdeeda {{ $onlinePct }}% 100%)"><b>{{ $onlinePct }}%</b></div>
@@ -47,7 +47,7 @@
                 </div>
             </article>
             <article class="dm-card dm-graph" data-tooltip="Decision queue">
-                <h3><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>Decision graph</h3>
+                <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>Decision graph</h2>
                 <p class="dm-note">Approvals, quality, missing updates</p>
                 @foreach ([['Approvals', $actionCounts['approval'] ?? 0, ''], ['Quality', $actionCounts['quality'] ?? 0, ''], ['Missing update', $actionCounts['missing_daily_update'] ?? 0, 'dm-bar-warn'], ['Urgent msg', $actionCounts['urgent_message'] ?? 0, 'dm-bar-alert']] as [$label, $value, $tone])
                     <div class="dm-bar-row"><span>{{ $label }}</span><span class="dm-bar"><i class="{{ $tone }}" style="width: {{ (int) round($value * 100 / $actionMax) }}%"></i></span><strong>{{ $value }}</strong></div>
@@ -57,7 +57,7 @@
 
         {{-- Gold money strip (Step 8): OM all money; others own payslip --}}
         <section class="dm-section dm-money-strip" aria-label="Money">
-            <div class="dm-live-head"><h3><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3zM3 10h18M7 15h4"/></svg>Money</h3><span class="dm-pill dm-pill-gold">{{ $moneyStrip['is_manager'] ? 'Manager' : 'My salary' }}</span></div>
+            <div class="dm-live-head"><h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3zM3 10h18M7 15h4"/></svg>Money</h2><span class="dm-pill dm-pill-gold">{{ $moneyStrip['is_manager'] ? 'Manager' : 'My salary' }}</span></div>
             <div class="dm-grid">
                 @if ($moneyStrip['is_manager'])
                     <a class="dm-card dm-money-card" href="{{ url('/operations/payments') }}">
@@ -88,7 +88,7 @@
         {{-- Own attendance --}}
         <section class="dm-section dm-attendance-strip" aria-label="My attendance today">
             <div class="dm-live-head">
-                <h3><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 7v5l3 2"/></svg>My day</h3>
+                <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 7v5l3 2"/></svg>My day</h2>
                 <span class="dm-live-actions">
                     @if (! $ownAttendance['available'])
                         <span class="dm-note">Attendance is starting</span>
@@ -119,19 +119,19 @@
                 @endif
                 @if ($ownAttendance['on_break']) · On break @endif
             </p>
-            @if (session('attendance_status'))<p class="dm-note">{{ session('attendance_status') }}</p>@endif
-            @if (session('attendance_error'))<p class="dm-note dm-note-error">{{ session('attendance_error') }}</p>@endif
-            @if (session('task_status'))<p class="dm-note">{{ session('task_status') }}</p>@endif
-            @if (session('task_error'))<p class="dm-note dm-note-error">{{ session('task_error') }}</p>@endif
-            @if (session('daily_update_status'))<p class="dm-note">{{ session('daily_update_status') }}</p>@endif
-            @if (session('approval_status'))<p class="dm-note">{{ session('approval_status') }}</p>@endif
-            @if (session('quality_status'))<p class="dm-note">{{ session('quality_status') }}</p>@endif
+            @if (session('attendance_status'))<p class="dm-note" role="status">{{ session('attendance_status') }}</p>@endif
+            @if (session('attendance_error'))<p class="dm-note dm-note-error" role="alert">{{ session('attendance_error') }}</p>@endif
+            @if (session('task_status'))<p class="dm-note" role="status">{{ session('task_status') }}</p>@endif
+            @if (session('task_error'))<p class="dm-note dm-note-error" role="alert">{{ session('task_error') }}</p>@endif
+            @if (session('daily_update_status'))<p class="dm-note" role="status">{{ session('daily_update_status') }}</p>@endif
+            @if (session('approval_status'))<p class="dm-note" role="status">{{ session('approval_status') }}</p>@endif
+            @if (session('quality_status'))<p class="dm-note" role="status">{{ session('quality_status') }}</p>@endif
         </section>
 
         {{-- Team constellation --}}
         <section class="dm-section" aria-label="Live team">
             <div class="dm-live-head">
-                <h3><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Live team now</h3>
+                <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Live team now</h2>
                 <span class="dm-note">{{ $onlineCount }} online · heartbeat every 5 minutes</span>
             </div>
             @if (empty($team))
@@ -142,20 +142,21 @@
                         <article class="dm-person dm-constellation dm-presence-card-{{ $member['presence_status'] }}">
                             <span class="dm-avatar" style="background: {{ $member['role_color'] }}; --dm-role: {{ $member['role_color'] }}">
                                 @if ($member['photo_url'])
-                                    <img src="{{ $member['photo_url'] }}" alt="{{ $member['name'] }}">
+                                    <img src="{{ $member['photo_url'] }}" alt="{{ $member['name'] }}" loading="lazy" decoding="async">
                                 @else
                                     {{ $member['initials'] }}
                                 @endif
-                                <span class="dm-avatar-dot dm-dot-{{ $member['presence_status'] }}"></span>
+                                <span class="dm-avatar-dot dm-dot-{{ $member['presence_status'] }}" aria-hidden="true"></span>
                             </span>
                             <span class="dm-person-body">
                                 <strong>{{ $member['name'] }}</strong>
                                 <small>{{ $member['designation'] }}</small>
-                                <small><span class="dm-dot dm-dot-{{ $member['presence_status'] }}"></span>{{ $member['presence_label'] }} · {{ $member['last_seen'] }}</small>
+                                <small><span class="dm-dot dm-dot-{{ $member['presence_status'] }}" aria-hidden="true"></span>{{ $member['presence_label'] }} · {{ $member['last_seen'] }}</small>
                                 @if ($member['current_task'])
                                     <small class="dm-current-task">{{ $member['current_task'] }}
                                         @if ($member['task_due_label']) · due {{ $member['task_due_label'] }} @endif</small>
-                                    <span class="dm-progress"><i style="width: {{ $member['task_progress'] }}%"></i></span>
+                                    <span class="dm-progress" role="progressbar" aria-valuenow="{{ $member['task_progress'] }}" aria-valuemin="0" aria-valuemax="100" aria-label="Task progress: {{ $member['current_task'] }} ({{ $member['name'] }})"><i style="width: {{ $member['task_progress'] }}%"></i></span>
+                                    <small>Progress {{ $member['task_progress'] }}%</small>
                                 @else
                                     <small>No current task</small>
                                 @endif
@@ -172,7 +173,7 @@
         <div class="dm-columns">
             <section class="dm-section" aria-label="Work needed">
                 <div class="dm-live-head">
-                    <h3><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2M5 5h14l3 7v7H2v-7z"/></svg>Intake river</h3>
+                    <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2M5 5h14l3 7v7H2v-7z"/></svg>Intake river</h2>
                     <a class="dm-btn" href="{{ url('/operations/work-intake') }}">Assign work</a>
                 </div>
                 @forelse ($intakeRiver as $group)
@@ -190,7 +191,7 @@
             </section>
 
             <section class="dm-section" aria-label="Today timeline">
-                <h3><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>Today timeline</h3>
+                <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>Today timeline</h2>
                 @forelse ($timeline as $entry)
                     <div class="dm-timeline-row {{ $entry['overdue'] ? 'dm-overdue' : '' }}">
                         <span class="dm-timeline-time">{{ $entry['time'] }}</span>
@@ -208,14 +209,14 @@
         <div class="dm-columns">
             <section class="dm-section" aria-label="Action queue">
                 <div class="dm-live-head">
-                    <h3><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg>Action queue</h3>
+                    <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg>Action queue</h2>
                     <a class="dm-btn" href="{{ url('/operations/action-centre') }}">All {{ $actionTotal }} actions</a>
                 </div>
                 @forelse ($actionQueue as $action)
                     <div class="dm-action-row dm-action-{{ $action['tone'] }}">
                         <span class="dm-pill">{{ $action['kind'] }}</span>
                         <span class="dm-action-body"><strong>{{ $action['text'] }}</strong><small>{{ $action['meta'] }}</small></span>
-                        <a class="dm-btn" href="{{ $action['link'] }}">{{ $action['action_label'] }} →</a>
+                        <a class="dm-btn" href="{{ $action['link'] }}" aria-label="{{ $action['action_label'] }}: {{ $action['text'] }}">{{ $action['action_label'] }} →</a>
                     </div>
                 @empty
                     <div class="dm-empty">All clear. Approvals, quality, overdue work, missing updates and urgent messages will surface here first.</div>
@@ -224,7 +225,7 @@
 
             <section class="dm-section dm-conversation-shell" aria-label="Conversation">
                 <div class="dm-live-head">
-                    <h3><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Conversation</h3>
+                    <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Conversation</h2>
                     <a class="dm-btn" href="{{ url('/operations/inbox') }}">Open inbox</a>
                 </div>
                 <p class="dm-note"><strong>{{ $unreadMessages }}</strong> unread
@@ -235,7 +236,7 @@
                         <span><strong>{{ $item['title'] }}</strong>
                         <small>{{ $item['last_sender'] }}: {{ $item['last_body'] }}</small></span>
                         @if ($item['urgent'])<span class="dm-pill dm-pill-late">Urgent</span>@endif
-                        <span class="dm-pill dm-pill-present">{{ $item['unread'] }}</span>
+                        <span class="dm-pill dm-pill-present"><span aria-hidden="true">{{ $item['unread'] }}</span><span class="dm-sr-only">{{ $item['unread'] }} unread</span></span>
                     </a>
                 @empty
                     <div class="dm-empty">Inbox clear. Task threads, 1:1, team channel and broadcast live here.</div>

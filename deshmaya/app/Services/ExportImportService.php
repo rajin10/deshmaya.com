@@ -116,9 +116,10 @@ class ExportImportService
         $this->assertImporter($actor, $type);
         $errors = [];
         $ok = 0;
+        $seenCodes = [];
 
         foreach ($rows as $i => $row) {
-            $rowErrors = $this->validateImportRow($type, $row);
+            $rowErrors = $this->validateImportRow($type, $row, $seenCodes);
             if ($rowErrors) {
                 foreach ($rowErrors as $error) {
                     $errors[] = 'Row '.($i + 2).': '.$error;
@@ -141,9 +142,10 @@ class ExportImportService
     {
         $this->assertImporter($actor, $type);
         $result = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => [], 'notes' => []];
+        $seenCodes = [];
 
         foreach ($rows as $i => $row) {
-            $rowErrors = $this->validateImportRow($type, $row);
+            $rowErrors = $this->validateImportRow($type, $row, $seenCodes);
             if ($rowErrors) {
                 $result['skipped']++;
                 foreach ($rowErrors as $error) {
@@ -184,11 +186,26 @@ class ExportImportService
         }
     }
 
-    /** @return array<int, string> */
-    protected function validateImportRow(string $type, array $row): array
+    /**
+     * $seenCodes tracks employee_code => email inside one file, so a
+     * code repeated for two people is caught in the dry run instead
+     * of failing on the unique index mid-confirm.
+     *
+     * @param  array<string, string>  $seenCodes
+     * @return array<int, string>
+     */
+    protected function validateImportRow(string $type, array $row, array &$seenCodes = []): array
     {
         $errors = [];
         $get = fn (string $key) => trim((string) ($row[$key] ?? ''));
+        // Dry run must catch what the database would reject at
+        // confirm: varchar(255) overflow, impossible dates/times
+        // that Carbon silently rolls over, duplicate codes.
+        $tooLong = function (string $field) use ($get, &$errors): void {
+            if (mb_strlen($get($field)) > 255) {
+                $errors[] = $field.' is too long (max 255 characters).';
+            }
+        };
 
         if (array_key_exists('password', $row) && $get('password') !== '') {
             $errors[] = 'password column is not accepted; remove it (passwords are never imported).';
@@ -204,10 +221,28 @@ class ExportImportService
             if ($get('role') !== '' && ! StaffRole::tryFrom($get('role'))) {
                 $errors[] = 'role must be one of: '.implode(', ', array_column(StaffRole::cases(), 'value')).'.';
             }
+            foreach (['name', 'email', 'employee_code', 'designation', 'phone'] as $field) {
+                $tooLong($field);
+            }
+            $code = $get('employee_code');
+            if ($code !== '') {
+                $email = strtolower($get('email'));
+                $key = strtolower($code);
+                if (isset($seenCodes[$key]) && $seenCodes[$key] !== $email) {
+                    $errors[] = 'employee_code '.$code.' is used for two people in this file.';
+                } elseif ($this->employeeCodeTaken($code, $email)) {
+                    $errors[] = 'employee_code '.$code.' already belongs to another employee.';
+                } elseif ($errors === []) {
+                    // Only a row that will actually import claims the
+                    // code; a skipped row must not block a later one.
+                    $seenCodes[$key] = $email;
+                }
+            }
         } elseif ($type === 'tasks') {
             if ($get('title') === '') {
                 $errors[] = 'title is required.';
             }
+            $tooLong('title');
             if (! filter_var($get('assignee_email'), FILTER_VALIDATE_EMAIL)) {
                 $errors[] = 'valid assignee_email is required.';
             } elseif (! $this->userByEmail($get('assignee_email'))) {
@@ -215,6 +250,11 @@ class ExportImportService
             }
             if ($get('due_at') !== '' && ! strtotime($get('due_at'))) {
                 $errors[] = 'due_at is not a readable date/time.';
+            } elseif (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $get('due_at'), $m)
+                && ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                // strtotime rolls 2026-02-31 over to 3 March; the
+                // task would land on a day nobody typed.
+                $errors[] = 'due_at date does not exist (check the day/month).';
             }
             if ($get('priority') !== '' && ! in_array($get('priority'), Task::PRIORITIES, true)) {
                 $errors[] = 'priority must be low, normal, high or urgent.';
@@ -225,12 +265,19 @@ class ExportImportService
             } elseif (! $this->userByEmail($get('email'))) {
                 $errors[] = 'employee not found for email '.$get('email').'.';
             }
-            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $get('date'))) {
-                $errors[] = 'date must be YYYY-MM-DD.';
+            if (! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $get('date'), $m)
+                || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                $errors[] = 'date must be a real YYYY-MM-DD date.';
             }
             foreach (['check_in', 'check_out'] as $field) {
-                if ($get($field) !== '' && ! preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', $get($field))) {
-                    $errors[] = $field.' must be HH:MM.';
+                if ($get($field) === '') {
+                    continue;
+                }
+                // 99:99 matched the old pattern and Carbon rolled it
+                // days forward, so worked minutes came out wrong.
+                if (! preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $get($field), $t)
+                    || (int) $t[1] > 23 || (int) $t[2] > 59 || (int) ($t[3] ?? 0) > 59) {
+                    $errors[] = $field.' must be HH:MM (00:00-23:59).';
                 }
             }
             $statuses = ['present', 'late', 'absent', 'leave', 'half_day'];
@@ -255,6 +302,13 @@ class ExportImportService
         ];
 
         if ($user) {
+            // V97: CSV import diye existing employee role bodle
+            // jeto password/reason charai (OM78 bypass). Role
+            // change Employee page thekei hobe.
+            if ($data['role'] !== null && $data['role'] !== $user->role) {
+                $data['role'] = $user->role;
+                $result['notes'][] = $email.': role not changed by import — use Employee page with password and reason.';
+            }
             $user->forceFill($data)->save();
 
             return 'updated';
@@ -330,6 +384,20 @@ class ExportImportService
             report($e);
 
             return null;
+        }
+    }
+
+    /** employee_code is unique; another person's code must fail dry run. */
+    protected function employeeCodeTaken(string $code, string $email): bool
+    {
+        try {
+            $owner = User::query()->where('employee_code', $code)->first(['email']);
+
+            return $owner !== null && strtolower((string) $owner->email) !== $email;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
         }
     }
 

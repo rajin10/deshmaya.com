@@ -8,6 +8,7 @@ use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 use App\Enums\StaffRole;
 use App\Models\User;
+use App\Support\QueryParam;
 
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -56,7 +57,7 @@ class DashboardOptions extends Page
             $users = User::query()->whereNotNull('role')->orderBy('name')->limit(100)->get();
             $this->users = $users->map(fn (User $u) => ['id' => $u->id,
                 'name' => $u->name, 'role' => $u->role?->label() ?? '—'])->all();
-            $requested = (int) request()->query('user', 0);
+            $requested = QueryParam::int(request()->query('user'));
             $selected = $users->firstWhere('id', $requested) ?: $users->first();
             if ($selected) {
                 $this->selectedUserId = $selected->id;

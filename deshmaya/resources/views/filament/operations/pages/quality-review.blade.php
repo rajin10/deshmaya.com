@@ -2,15 +2,15 @@
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
-                @if (session('quality_status'))<p class="dm-note">{{ session('quality_status') }}</p>@endif
-        @if (session('quality_error'))<p class="dm-note dm-note-error">{{ session('quality_error') }}</p>@endif
+                @if (session('quality_status'))<p class="dm-note" role="status">{{ session('quality_status') }}</p>@endif
+        @if (session('quality_error'))<p class="dm-note dm-note-error" role="alert">{{ session('quality_error') }}</p>@endif
 
         @if (! $available)
             <div class="dm-empty">Quality review is starting. It will appear here once the database update runs.</div>
         @elseif ($isManager)
             <section class="dm-section" aria-label="Quality queue">
                 <div class="dm-live-head">
-                    <h3>Quality queue</h3>
+                    <h2>Quality queue</h2>
                     <span class="dm-note">{{ count($queue) }} submitted proof waiting, oldest first</span>
                 </div>
                 @forelse ($queue as $task)
@@ -23,7 +23,7 @@
                         @if ($task['brief'])<p>{{ $task['brief'] }}</p>@endif
                         <p class="dm-note">Proof:
                             @if ($task['proof_url'])
-                                <a href="{{ $task['proof_url'] }}" target="_blank" rel="noopener">{{ $task['proof_url'] }}</a>
+                                <a href="{{ $task['proof_url'] }}" target="_blank" rel="noopener" aria-label="Proof link for {{ $task['title'] }} (opens in new tab)">{{ $task['proof_url'] }}</a>
                             @endif
                             @if ($task['proof_note']) · {{ $task['proof_note'] }} @endif
                             @if (! $task['proof_url'] && ! $task['proof_note']) — @endif
@@ -32,7 +32,7 @@
                             <ul class="dm-assets">
                                 @foreach ($task['assets'] as $asset)
                                     <li><span class="dm-pill">{{ ucwords(str_replace('_', ' ', $asset['type'])) }}</span>
-                                        @if ($asset['url'])<a href="{{ $asset['url'] }}" target="_blank" rel="noopener">{{ $asset['title'] }}</a>
+                                        @if ($asset['url'])<a href="{{ $asset['url'] }}" target="_blank" rel="noopener" aria-label="{{ $asset['title'] }} (opens in new tab)">{{ $asset['title'] }}</a>
                                         @else {{ $asset['title'] }} @endif
                                         @if ($asset['note'])<small>{{ $asset['note'] }}</small>@endif
                                     </li>
@@ -64,19 +64,19 @@
                             @endif
                             <span class="dm-form-inline">
                                 <label>Score
-                                    <select name="score" class="dm-input" aria-label="Score">
+                                    <select name="score" class="dm-input" aria-label="Score for {{ $task['title'] }}">
                                         <option value="">No score</option>
                                         @for ($score = 5; $score >= 1; $score--)
                                             <option value="{{ $score }}">{{ $score }} / 5</option>
                                         @endfor
                                     </select>
                                 </label>
-                                <input name="defect_reason" class="dm-input" placeholder="Defect reason (for rework)" maxlength="500" aria-label="Defect reason (for rework)">
-                                <input name="note" class="dm-input" placeholder="Review note" maxlength="1000" aria-label="Review note">
+                                <input name="defect_reason" class="dm-input" placeholder="Defect reason (for rework)" maxlength="500" aria-label="Defect reason for {{ $task['title'] }} (for rework)">
+                                <input name="note" class="dm-input" placeholder="Review note" maxlength="1000" aria-label="Review note for {{ $task['title'] }}">
                             </span>
                             <span class="dm-live-actions">
-                                <button type="submit" name="decision" value="approved" class="dm-btn dm-btn-primary">Approve quality</button>
-                                <button type="submit" name="decision" value="rework" class="dm-btn" onclick="if(!this.form.defect_reason.value.trim()){alert('Write defect reason first.');this.form.defect_reason.focus();return false}">Send rework</button>
+                                <button type="submit" name="decision" value="approved" class="dm-btn dm-btn-primary" aria-label="Approve quality: {{ $task['title'] }}">Approve quality</button>
+                                <button type="submit" name="decision" value="rework" class="dm-btn" aria-label="Send rework: {{ $task['title'] }}" onclick="if(!this.form.defect_reason.value.trim()){alert('Write defect reason first.');this.form.defect_reason.focus();return false}">Send rework</button>
                             </span>
                         </form>
                     </article>
@@ -86,9 +86,9 @@
             </section>
 
             <section class="dm-section" aria-label="Team quality stats">
-                <h3>Person quality</h3>
+                <h2>Person quality</h2>
                 <div class="dm-table-wrap">
-                    <table class="dm-table">
+                    <table class="dm-table"><caption class="dm-sr-only">Person quality summary</caption>
                         <thead><tr><th scope="col">Person</th><th scope="col">Reviewed tasks</th><th scope="col">First-time-right</th><th scope="col">Rework</th><th scope="col">Average score</th></tr></thead>
                         <tbody>
                             @foreach ($teamStats as $row)
@@ -106,7 +106,7 @@
             </section>
         @else
             <section class="dm-section" aria-label="My quality">
-                <h3>My quality</h3>
+                <h2>My quality</h2>
                 <div class="dm-grid">
                     <div class="dm-card"><span class="dm-label">Reviewed tasks</span><div class="dm-kpi">{{ $ownStats['reviewed_tasks'] ?? 0 }}</div></div>
                     <div class="dm-card"><span class="dm-label">First-time-right</span><div class="dm-kpi">{{ ($ownStats['first_time_right_percent'] ?? null) !== null ? $ownStats['first_time_right_percent'].'%' : '—' }}</div></div>

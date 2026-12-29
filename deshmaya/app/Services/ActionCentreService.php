@@ -330,7 +330,12 @@ class ActionCentreService
         return [
             // Stable key so notification swipe read/working state
             // survives reloads for the same underlying item.
-            'key' => $type.'-'.md5($title.'|'.$meta.'|'.($at?->timestamp ?? 0)),
+            // V100: meta carries diffForHumans ("59 minutes ago"
+            // -> "1 hour ago"); key changed and read state was
+            // lost. Relative time is not part of identity.
+            'key' => $type.'-'.md5($title.'|'.preg_replace(
+                '/\b(?:in\s+)?\d+\s+(?:second|minute|hour|day|week|month|year)s?(?:\s+ago)?\b/i',
+                '', $meta).'|'.($at?->timestamp ?? 0)),
             'type' => $type,
             'title' => $title,
             'meta' => trim($meta, " ·"),

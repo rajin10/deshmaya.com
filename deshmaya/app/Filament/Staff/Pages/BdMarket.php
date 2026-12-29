@@ -14,6 +14,7 @@ use App\Models\QuoteRequest;
 use App\Models\Shipment;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\QueryParam;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -134,38 +135,71 @@ class BdMarket extends Page
             || $createdBy === $user->id);
     }
 
+    /**
+     * V97: buyer country/product field e email/phone likhle BD
+     * page + CSV te beriye jeto (company/email field hidden
+     * thakleo). Contact moto hole "Hidden" dekhabe.
+     */
+    private function maskContact(?string $value): ?string
+    {
+        // V100: shared guard with the write side, so display
+        // mask and save check can never drift apart again.
+        return \App\Support\ContactGuard::mask($value);
+    }
+
+    /** Long note text: hide only the contact part. */
+    private function maskText(?string $value): ?string
+    {
+        return \App\Support\ContactGuard::maskText($value);
+    }
+
     public function mount(): void
     {
         $user = Auth::user();
-        $days = (int) request()->query('days', 90);
+        $days = QueryParam::int(request()->query('days'), 90);
         $this->days = in_array($days, [7, 30, 90], true) ? $days : 90;
-        $this->thisMonth = now()->format('Y-m');
+        // V97: Dhaka date — UTC te maser prothom 6 ghonta ager
+        // month default asto.
+        $this->thisMonth = now('Asia/Dhaka')->format('Y-m');
 
         // Custom date range (92) overrides the day chips when valid.
-        $from = (string) request()->query('from', '');
-        $to = (string) request()->query('to', '');
-        $validDate = fn (string $d) => (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)
-            && Carbon::createFromFormat('Y-m-d', $d) !== false;
+        $from = QueryParam::string(request()->query('from'));
+        $to = QueryParam::string(request()->query('to'));
+        // checkdate, not createFromFormat: 2026-02-31 must be
+        // rejected, not silently rolled over to 3 March.
+        $validDate = fn (string $d) => preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $d, $m) === 1
+            && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
         if ($validDate($from) && $validDate($to) && $from <= $to) {
             $this->from = $from;
             $this->to = $to;
         }
-        $since = $this->from !== '' ? Carbon::parse($this->from)->startOfDay() : now()->subDays($this->days);
-        $until = $this->to !== '' ? Carbon::parse($this->to)->endOfDay() : now();
-        $spanDays = max(1, (int) $since->diffInDays($until));
+        // V99: custom range Dhaka din hishebe; age UTC din chilo,
+        // sokal 6 ghontar enquiry bhul dine porto.
+        $since = $this->from !== '' ? Carbon::parse($this->from, 'Asia/Dhaka')->startOfDay()->utc() : now()->subDays($this->days);
+        $until = $this->to !== '' ? Carbon::parse($this->to, 'Asia/Dhaka')->endOfDay()->utc() : now();
+        // V98: custom range e until endOfDay, tai inclusive din
+        // diff+1; age prev window 1 din kom hoto, "vs before"
+        // delta boro dekhato. Day chip e diff tai thik.
+        $spanDays = max(1, (int) $since->diffInDays($until)
+            + ($this->from !== '' ? 1 : 0));
         $prevSince = $since->copy()->subDays($spanDays);
 
-        $this->source = in_array(request()->query('source'), ['all', 'quote', 'contact'], true)
-            ? (string) request()->query('source') : 'all';
-        $this->buyerType = in_array(request()->query('buyer_type'), BdPartner::TYPES, true)
-            ? (string) request()->query('buyer_type') : '';
-        $this->country = mb_substr(trim((string) request()->query('country', '')), 0, 80);
+        $source = QueryParam::string(request()->query('source'), 'all');
+        $this->source = in_array($source, ['all', 'quote', 'contact'], true) ? $source : 'all';
+        $buyerType = QueryParam::string(request()->query('buyer_type'));
+        $this->buyerType = in_array($buyerType, BdPartner::TYPES, true) ? $buyerType : '';
+        $this->country = mb_substr(trim(QueryParam::string(request()->query('country'))), 0, 80);
 
         $hasQuotes = Schema::hasTable('quote_requests');
         $hasAssign = $hasQuotes && Schema::hasColumn('quote_requests', 'assigned_to');
         $hasContacts = Schema::hasTable('contact_messages');
 
-        $quoteStats = $hasQuotes ? QuoteRequest::query()
+        // V100: cards filter follow korto na — UK filter koreo
+        // global number dekhato. Graph/latest er motoi filter.
+        $quoteStats = $hasQuotes && $this->source !== 'contact'
+            ? QuoteRequest::query()
+            ->when($this->country !== '', fn ($q) => $q->where('country', $this->country))
+            ->when($this->buyerType !== '' && $hasAssign, fn ($q) => $q->where('buyer_type', $this->buyerType))
             ->where('created_at', '>=', $prevSince)->where('created_at', '<=', $until)
             ->selectRaw(
                 'SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) as current_total, '
@@ -176,9 +210,17 @@ class BdMarket extends Page
             )->first() : null;
         $quoteCount = (int) ($quoteStats->current_total ?? 0);
         $newCount = (int) ($quoteStats->new_total ?? 0);
-        $contacts = $hasContacts
-            ? ContactMessage::whereBetween('created_at', [$since, $until])->count() : 0;
-        $this->socialCount = $contacts;
+        $contacts = $hasContacts && $this->source !== 'quote'
+            && $this->buyerType === ''
+            ? ContactMessage::query()
+                ->when($this->country !== '', fn ($q) => $q->where('country', $this->country))
+                ->whereBetween('created_at', [$since, $until])->count() : 0;
+        // V102: website messages filter er baire, fixed last
+        // 30 din (visits er moto) — age source/buyer-type/
+        // country filter e fake 0 dekhaito.
+        $this->socialCount = $hasContacts ? ContactMessage::query()
+            ->where('created_at', '>=', now('Asia/Dhaka')->subDays(29)
+                ->startOfDay()->utc())->count() : 0;
         $wonCount = (int) ($quoteStats->won_total ?? 0);
         $conversion = $quoteCount > 0 ? (int) round($wonCount * 100 / $quoteCount) : 0;
         $delta = $quoteCount - (int) ($quoteStats->prev_total ?? 0);
@@ -201,15 +243,19 @@ class BdMarket extends Page
             ->when($this->buyerType !== '' && $hasAssign, fn ($q) => $q->where('buyer_type', $this->buyerType))
             ->select($column)->selectRaw('COUNT(*) as total')
             ->groupBy($column)->orderByDesc('total')->limit(10)->get()
-            ->map(fn ($row) => ['label' => $row->{$column} ?: 'Unknown', 'value' => (int) $row->total])
+            ->map(fn ($row) => ['label' => $this->maskContact($row->{$column}) ?: 'Unknown', 'value' => (int) $row->total])
             ->all();
         $this->byCountry = $group('country');
         $this->byProduct = $group('product_name');
 
         // Buyer types actually present on enquiries (90, real field only).
+        // V102: purono row te contact-like buyer_type thakle
+        // filter option e raw beriye jeto — mask kore dao.
         $this->buyerTypes = $hasAssign
             ? QuoteRequest::query()->whereNotNull('buyer_type')->where('buyer_type', '!=', '')
-                ->distinct()->pluck('buyer_type')->all()
+                ->distinct()->pluck('buyer_type')
+                ->map(fn ($type) => $this->maskContact($type))
+                ->unique()->values()->all()
             : [];
 
         // Latest enquiries merged by source (91). No company/contact (81).
@@ -225,14 +271,17 @@ class BdMarket extends Page
             $rows = $rows->concat($q->latest()->limit(15)->get()->map(fn (QuoteRequest $r) => [
                 'id' => $r->id,
                 'source' => 'Quote',
-                'country' => $r->country,
-                'product' => $r->product_name,
+                'country' => $this->maskContact($r->country),
+                'product' => $this->maskContact($r->product_name),
                 'status' => $r->status,
                 'when' => $r->created_at?->diffForHumans(),
                 'at' => $r->created_at,
                 'assigned_to' => $hasAssign ? $r->assigned_to : null,
                 'follow_up_at' => $hasAssign ? $r->follow_up_at?->toDateString() : null,
-                'buyer_type' => $hasAssign ? $r->buyer_type : null,
+                // V102: latest row teo buyer_type raw chilo.
+                'buyer_type' => $hasAssign ? $this->maskContact($r->buyer_type) : null,
+                // V99: stale form lock er jonno render time stamp.
+                'updated_at' => $r->updated_at?->toDateTimeString(),
             ]));
         }
         if ($hasContacts && $this->source !== 'quote' && $this->buyerType === '') {
@@ -243,8 +292,8 @@ class BdMarket extends Page
             $rows = $rows->concat($c->latest()->limit(15)->get()->map(fn (ContactMessage $r) => [
                 'id' => null,
                 'source' => 'Message',
-                'country' => $r->country,
-                'product' => $r->products ?: $r->subject,
+                'country' => $this->maskContact($r->country),
+                'product' => $this->maskContact($r->products ?: $r->subject),
                 'status' => $r->status,
                 'when' => $r->created_at?->diffForHumans(),
                 'at' => $r->created_at,
@@ -261,15 +310,21 @@ class BdMarket extends Page
         // Demand trend: real quote count per week, last 8 weeks (45).
         $this->trend = [];
         if ($hasQuotes) {
-            $start = now()->startOfWeek()->subWeeks(7);
-            $dates = QuoteRequest::query()->where('created_at', '>=', $start)
+            // V100: Dhaka week; age UTC Monday sokal 6ta theke
+            // week suru hoto, prothom 6 ghontar quote bhul week e.
+            $start = now('Asia/Dhaka')->startOfWeek()->subWeeks(7);
+            $dates = QuoteRequest::query()
+                ->where('created_at', '>=', $start->copy()->utc())
                 ->pluck('created_at');
             for ($i = 0; $i < 8; $i++) {
                 $weekStart = $start->copy()->addWeeks($i);
                 $weekEnd = $weekStart->copy()->addWeek();
+                $utcStart = $weekStart->copy()->utc();
+                $utcEnd = $weekEnd->copy()->utc();
                 $this->trend[] = [
                     'label' => $weekStart->format('d M'),
-                    'value' => $dates->filter(fn ($d) => $d >= $weekStart && $d < $weekEnd)->count(),
+                    'value' => $dates->filter(
+                        fn ($d) => $d >= $utcStart && $d < $utcEnd)->count(),
                 ];
             }
         }
@@ -281,7 +336,7 @@ class BdMarket extends Page
             ->selectRaw("SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) as closed_total")
             ->groupBy('country')->having('closed_total', '=', 0)
             ->orderByDesc('total')->limit(8)->get()
-            ->map(fn ($r) => ['label' => $r->country, 'value' => (int) $r->total])->all();
+            ->map(fn ($r) => ['label' => $this->maskContact($r->country), 'value' => (int) $r->total])->all();
 
         // Product gap + season calendar (83, 87).
         if (Schema::hasTable('products')) {
@@ -319,11 +374,19 @@ class BdMarket extends Page
         if ($this->shipmentsReady) {
             $cols = collect(['product_name', 'product', 'origin', 'destination', 'country', 'status', 'departure_date', 'arrival_date', 'eta'])
                 ->filter(fn ($c) => Schema::hasColumn('shipments', $c))->all();
-            $this->shipments = Shipment::query()->latest()->limit(10)->get($cols ?: ['id'])
+            // V101: latest 10 e purono in-transit hariye jeto
+            // (Sales e V98 active-first hoise, BD te na).
+            $this->shipments = Shipment::query()
+                ->when(Schema::hasColumn('shipments', 'status'),
+                    fn ($q) => $q->orderByRaw(
+                        "CASE WHEN status = 'delivered' THEN 1 ELSE 0 END"))
+                ->latest()->limit(10)->get($cols ?: ['id'])
+                // V102: shipment product/origin/destination raw
+                // chilo — contact-like text BD page e beriye jeto.
                 ->map(fn (Shipment $s) => [
-                    'product' => $s->product_name ?? $s->product ?? null,
-                    'origin' => $s->origin ?? null,
-                    'destination' => $s->destination ?? $s->country ?? null,
+                    'product' => $this->maskContact($s->product_name ?? $s->product ?? null),
+                    'origin' => $this->maskContact($s->origin ?? null),
+                    'destination' => $this->maskContact($s->destination ?? $s->country ?? null),
                     'status' => $s->status ?? null,
                     'departure' => isset($s->departure_date) ? Carbon::parse($s->departure_date)->format('d M Y') : null,
                     'arrival' => isset($s->arrival_date) ? Carbon::parse($s->arrival_date)->format('d M Y') : (isset($s->eta) ? Carbon::parse($s->eta)->format('d M Y') : null),
@@ -332,48 +395,74 @@ class BdMarket extends Page
 
         // Partners (42/43), notes by type (41/48/49/86/95-100), targets (44/94).
         if (Schema::hasTable('bd_partners')) {
-            $this->partners = BdPartner::query()->latest()->limit(30)->get()
+            // V99: closed partner age ele active purono partner
+            // 30 er baire hariye jeto, status/delete dead end.
+            $this->partners = BdPartner::query()
+                ->orderByRaw("CASE WHEN status = 'closed' THEN 1 ELSE 0 END")
+                ->latest()->limit(50)->get()
+                // V100: partner/note/calendar raw display hoto —
+                // purono row te contact thakle sob BD dekhto.
                 ->map(fn (BdPartner $p) => [
-                    'id' => $p->id, 'name' => $p->name, 'country' => $p->country,
+                    'id' => $p->id, 'name' => $this->maskText($p->name),
+                    'country' => $this->maskContact($p->country),
                     'type' => $p->type, 'status' => $p->status,
-                    'note' => $p->contact_note, 'mine' => $this->mine($p->created_by),
+                    'note' => $this->maskText($p->contact_note),
+                    'mine' => $this->mine($p->created_by),
                 ])->all();
         }
         if (Schema::hasTable('bd_notes')) {
-            $notes = BdNote::query()->latest()->limit(200)->get();
+            // V99: sob type mile latest 200 nile ek type er 200
+            // note onno type (fair/sample) pura lukiye dito.
             foreach (BdNote::TYPES as $type => $label) {
-                $this->notesByType[$type] = $notes->where('type', $type)->take(10)
+                $this->notesByType[$type] = BdNote::query()
+                    ->where('type', $type)->latest()->limit(10)->get()
                     ->map(fn (BdNote $n) => [
-                        'id' => $n->id, 'title' => $n->title, 'body' => $n->body,
-                        'country' => $n->country, 'status' => $n->status,
+                        'id' => $n->id, 'title' => $this->maskText($n->title),
+                        'body' => $this->maskText($n->body),
+                        'country' => $this->maskContact($n->country),
+                        'status' => $n->status,
                         'date' => $n->event_date?->format('d M Y'),
                         'mine' => $this->mine($n->created_by),
                     ])->values()->all();
             }
             // Calendar: upcoming dated notes (75).
             $this->calendar = BdNote::query()->whereNotNull('event_date')
-                ->where('event_date', '>=', now()->toDateString())
+                ->where('event_date', '>=', now('Asia/Dhaka')->toDateString())
                 ->orderBy('event_date')->limit(10)->get()
                 ->map(fn (BdNote $n) => [
                     'date' => $n->event_date->format('d M Y'),
-                    'label' => $n->typeLabel().': '.$n->title,
-                    'country' => $n->country,
+                    'label' => $n->typeLabel().': '.$this->maskText($n->title),
+                    'country' => $this->maskContact($n->country),
                 ])->all();
         }
         if (Schema::hasTable('bd_targets')) {
+            // V99: Dhaka month + cholti month er target age;
+            // age ager month er row 20 slot kheye cholti month
+            // er target lukiye dito.
             $this->targets = BdTarget::query()
-                ->where('month', '>=', now()->subMonth()->format('Y-m'))
-                ->orderBy('month')->orderBy('country')->limit(20)->get()
-                ->map(function (BdTarget $t) use ($hasQuotes) {
+                ->where('month', '>=', now('Asia/Dhaka')->subMonth()->format('Y-m'))
+                ->orderByRaw('CASE WHEN month >= ? THEN 0 ELSE 1 END', [$this->thisMonth])
+                ->orderBy('month')->orderBy('country')->limit(30)->get()
+                ->map(function (BdTarget $t) use ($hasQuotes, $hasContacts) {
+                    // V100: buyer free-text country ("united kingdom ",
+                    // "UK" bad diye case/space) exact match e actual
+                    // 0 dekhato; message enquiry o count hoto na.
+                    $from = Carbon::createFromFormat('Y-m', $t->month, 'Asia/Dhaka')->startOfMonth()->utc();
+                    $to = Carbon::createFromFormat('Y-m', $t->month, 'Asia/Dhaka')->endOfMonth()->utc();
+                    $countryKey = mb_strtolower(preg_replace(
+                        '/\s+/', ' ', trim($t->country)));
                     $actual = $hasQuotes ? QuoteRequest::query()
-                        ->where('country', $t->country)
-                        ->whereBetween('created_at', [
-                            Carbon::createFromFormat('Y-m', $t->month)->startOfMonth(),
-                            Carbon::createFromFormat('Y-m', $t->month)->endOfMonth(),
-                        ])->count() : 0;
+                        ->whereRaw('LOWER(TRIM(country)) = ?', [$countryKey])
+                        ->whereBetween('created_at', [$from, $to])->count() : 0;
+                    if ($hasContacts) {
+                        $actual += ContactMessage::query()
+                            ->whereRaw('LOWER(TRIM(country)) = ?', [$countryKey])
+                            ->whereBetween('created_at', [$from, $to])->count();
+                    }
 
                     return [
-                        'id' => $t->id, 'country' => $t->country, 'month' => $t->month,
+                        // V102: target country raw chilo, mask dao.
+                        'id' => $t->id, 'country' => $this->maskContact($t->country), 'month' => $t->month,
                         'target' => (int) $t->target_enquiries, 'actual' => $actual,
                         'percent' => $t->target_enquiries > 0
                             ? min(100, (int) round($actual * 100 / $t->target_enquiries)) : 0,
@@ -387,14 +476,33 @@ class BdMarket extends Page
             $names = User::query()->pluck('name', 'id');
             $this->followUps = QuoteRequest::query()
                 ->whereNotNull('follow_up_at')
-                ->where('follow_up_at', '<=', now()->addDays(7)->toDateString())
+                ->where('follow_up_at', '<=', now('Asia/Dhaka')->addDays(7)->toDateString())
                 ->where('status', '!=', 'closed')
-                ->orderBy('follow_up_at')->limit(15)->get()
+                // V100: onek purono overdue 15 slot kheye kalke
+                // due follow-up lukiye dito. Due-soon age,
+                // tarpor overdue (notun overdue age).
+                ->orderByRaw(
+                    'CASE WHEN follow_up_at >= ? THEN 0 ELSE 1 END',
+                    [now('Asia/Dhaka')->toDateString()])
+                ->orderByRaw(
+                    'CASE WHEN follow_up_at >= ? THEN follow_up_at END ASC',
+                    [now('Asia/Dhaka')->toDateString()])
+                ->orderByDesc('follow_up_at')->limit(15)->get()
                 ->map(fn (QuoteRequest $r) => [
-                    'product' => $r->product_name, 'country' => $r->country,
+                    // V102: row thekei assign/clear kora jabe —
+                    // id + stale stamp + current owner/date dao.
+                    'id' => $r->id,
+                    'updated_at' => $r->updated_at?->toDateTimeString(),
+                    'assigned_to' => $r->assigned_to,
+                    'follow_up_at' => $r->follow_up_at->toDateString(),
+                    'product' => $this->maskContact($r->product_name),
+                    'country' => $this->maskContact($r->country),
                     'status' => $r->status,
                     'date' => $r->follow_up_at->format('d M Y'),
-                    'overdue' => $r->follow_up_at->isPast(),
+                    // V97: due today mane overdue na (date cast
+                    // midnight, isPast sokal thekei true hoto).
+                    'overdue' => $r->follow_up_at->toDateString()
+                        < now('Asia/Dhaka')->toDateString(),
                     'assignee' => $r->assigned_to ? ($names[$r->assigned_to] ?? null) : null,
                 ])->all();
         }
@@ -414,7 +522,9 @@ class BdMarket extends Page
             ['label' => 'Notes added', 'now' => $countBetween(BdNote::class, $week, now()),
                 'before' => $countBetween(BdNote::class, $prevWeek, $week)],
         ];
-        $monthStart = now()->startOfMonth();
+        // V99: monthly/scorecard Dhaka month; age maser prothom
+        // 6 ghonta ager month dekhaito.
+        $monthStart = now('Asia/Dhaka')->startOfMonth()->utc();
         $filterActive = $this->from !== '' || $this->source !== 'all'
             || $this->buyerType !== '' || $this->country !== '';
         $topOf = fn (string $column) => ! $hasQuotes || $this->source === 'contact' ? null
@@ -427,24 +537,24 @@ class BdMarket extends Page
                 ->select($column)->selectRaw('COUNT(*) as total')
                 ->groupBy($column)->orderByDesc('total')->first()?->{$column};
         $this->monthly = [
-            'month' => now()->format('F Y'),
+            'month' => now('Asia/Dhaka')->format('F Y'),
             'quotes' => $countBetween(QuoteRequest::class, $monthStart, now()),
             'messages' => $countBetween(ContactMessage::class, $monthStart, now()),
             'partners' => $countBetween(BdPartner::class, $monthStart, now()),
             'notes' => $countBetween(BdNote::class, $monthStart, now()),
             // Top country/product follow active filters/range, else this month.
-            'top_country' => $topOf('country'),
-            'top_product' => $topOf('product_name'),
+            'top_country' => $this->maskContact($topOf('country')),
+            'top_product' => $this->maskContact($topOf('product_name')),
         ];
 
         // Website visits 7/30 days (84).
         if (Schema::hasTable('page_views')) {
             $this->visits = [
-                'd7' => (int) PageView::where('viewed_on', '>=', now()->subDays(6)->toDateString())->sum('views'),
-                'd30' => (int) PageView::where('viewed_on', '>=', now()->subDays(29)->toDateString())->sum('views'),
+                'd7' => (int) PageView::where('viewed_on', '>=', now('Asia/Dhaka')->subDays(6)->toDateString())->sum('views'),
+                'd30' => (int) PageView::where('viewed_on', '>=', now('Asia/Dhaka')->subDays(29)->toDateString())->sum('views'),
             ];
             $this->topPaths = PageView::query()
-                ->where('viewed_on', '>=', now()->subDays(29)->toDateString())
+                ->where('viewed_on', '>=', now('Asia/Dhaka')->subDays(29)->toDateString())
                 ->select('path')->selectRaw('SUM(views) as total')
                 ->groupBy('path')->orderByDesc('total')->limit(5)->get()
                 ->map(fn ($r) => ['label' => $r->path, 'value' => (int) $r->total])->all();
@@ -474,12 +584,21 @@ class BdMarket extends Page
                     ? Task::where('assigned_to', $user->id)->whereIn('status', Task::OPEN_STATUSES)->count() : 0],
                 ['label' => 'My done tasks', 'value' => Schema::hasTable('tasks')
                     ? Task::where('assigned_to', $user->id)->where('status', 'approved')
-                        ->where('updated_at', '>=', $monthStart)->count() : 0],
+                        // V101: updated_at diye count hoto — pore row
+                        // update hole ager month er done kaj ei
+                        // month e count hoto. completed_at asol.
+                        ->where(fn ($q) => $q->where('completed_at', '>=', $monthStart)
+                            ->orWhere(fn ($q2) => $q2->whereNull('completed_at')
+                                ->where('updated_at', '>=', $monthStart)))
+                        ->count() : 0],
             ];
         }
 
         // People for assign/task selects (no contact details).
+        // V97: role-less user select e asto, server sobsomoy
+        // reject korto. Staff/admin sudhu.
         $people = User::query()
+            ->where(fn ($q) => $q->whereNotNull('role')->orWhere('is_admin', true))
             ->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))
             ->orderBy('name')->get(['id', 'name', 'role', 'is_admin']);
         $this->people = $people->map(fn (User $p) => [

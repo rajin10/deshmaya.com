@@ -48,9 +48,15 @@ class SopAssets extends Page
                 ->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'role' => $t->role,
                     'brief' => $t->brief, 'checklist' => $t->checklist ?? [],
                     'assets' => $t->assets ?? [], 'is_active' => (bool) $t->is_active])->all();
-            $this->assets = TaskAsset::query()->latest('id')->limit(50)->get()
+            // V100: recent task assets (buyer link/note/price)
+            // showed to every staff role. Non-manager sees only
+            // assets of own tasks, like My Tasks.
+            $this->assets = TaskAsset::query()
+                ->when(! $this->isManager && $user, fn ($q) => $q->whereHas(
+                    'task', fn ($t) => $t->where('assigned_to', $user->id)))
+                ->latest('id')->limit(50)->get()
                 ->map(fn ($a) => ['id' => $a->id, 'type' => $a->type, 'title' => $a->title,
-                    'url' => $a->url, 'note' => $a->note, 'task_id' => $a->task_id])->all();
+                    'url' => safe_web_url($a->url), 'note' => $a->note, 'task_id' => $a->task_id])->all();
         } catch (\Throwable $e) { report($e); }
     }
 }

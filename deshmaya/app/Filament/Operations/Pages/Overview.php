@@ -176,16 +176,21 @@ class Overview extends Dashboard
                 ])->all();
         }
         // Step 8 gold money strip: OM sees all; others own payslip status.
+        // V99: moneyStrip public Livewire property — blade e hide
+        // korleo snapshot e total chole jeto staff er browser e.
+        // Manager na hole total server ei banano hobe na.
         $isManager = $payroll->isManager($user);
-        $totals = $payments->totals();
-        $run = $payroll->currentRun();
+        $totals = $isManager ? $payments->totals() : null;
+        $run = $isManager ? $payroll->currentRun() : null;
         $ownPayslip = $user ? $payroll->ownPayslips($user)->first() : null;
         $this->moneyStrip = [
             'is_manager' => $isManager,
-            'due_total' => \App\Support\Money::format($totals['due_total']),
-            'due_count' => $totals['due_count'],
-            'payroll_status' => $run ? ucfirst($run->status).' · '.$run->month : 'Not generated · '.now()->format('Y-m'),
-            'advance_outstanding' => \App\Support\Money::format($payroll->advanceOutstandingTotal()),
+            'due_total' => $isManager ? \App\Support\Money::format($totals['due_total']) : null,
+            'due_count' => $isManager ? $totals['due_count'] : null,
+            'payroll_status' => $isManager
+                ? ($run ? ucfirst($run->status).' · '.$run->month : 'Not generated · '.now()->format('Y-m'))
+                : null,
+            'advance_outstanding' => $isManager ? \App\Support\Money::format($payroll->advanceOutstandingTotal()) : null,
             'own_payslip' => $ownPayslip ? ucfirst($ownPayslip->status).' · '.\App\Support\Money::format($ownPayslip->net) : 'No payslip yet',
         ];
         $this->checkedInCount = collect($this->team)

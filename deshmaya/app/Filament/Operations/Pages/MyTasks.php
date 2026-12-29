@@ -68,7 +68,7 @@ class MyTasks extends Page
             'blocked_reason' => $task->blocked_reason,
             'assets' => $task->assets->map(fn ($a) => [
                 'type' => $a->type, 'title' => $a->title,
-                'url' => $a->url, 'note' => $a->note,
+                'url' => safe_web_url($a->url), 'note' => $a->note,
                 'is_required' => (bool) $a->is_required,
             ])->all(),
             'thread_url' => ($thread = $conversations->ensureTaskThread($task))

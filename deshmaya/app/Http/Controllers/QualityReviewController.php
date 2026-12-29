@@ -20,8 +20,8 @@ class QualityReviewController extends Controller
         $validated = $request->validate([
             'decision' => ['required', 'string', 'in:approved,rework'],
             'score' => ['nullable', 'integer', 'min:1', 'max:5'],
-            'checklist' => ['nullable', 'array'],
-            'checklist.*' => ['nullable'],
+            'checklist' => ['nullable', 'array', 'max:100'],
+            'checklist.*' => ['nullable', 'string', 'max:255'],
             'defect_reason' => ['nullable', 'string', 'max:500'],
             'note' => ['nullable', 'string', 'max:2000'],
         ]);

@@ -2,8 +2,8 @@
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
-        @if (session('quote_status'))<p class="dm-note">{{ session('quote_status') }}</p>@endif
-        @if (session('quote_error'))<p class="dm-note dm-note-error">{{ session('quote_error') }}</p>@endif
+        @if (session('quote_status'))<p class="dm-note" role="status">{{ session('quote_status') }}</p>@endif
+        @if (session('quote_error'))<p class="dm-note dm-note-error" role="alert">{{ session('quote_error') }}</p>@endif
 
         <p class="dm-note">Last 30 days. Tap a status to update. Closed asks first.</p>
         <div class="dm-pulse">
@@ -15,7 +15,8 @@
 
         @if (! empty($dueFollowUps))
             <section class="dm-card" aria-label="Follow-up due" style="border-left: 4px solid #d97706">
-                <h3>Follow-up due</h3>
+                <h2>Follow-up due</h2>
+                @if ($followUpTotal > count($dueFollowUps))<p class="dm-note">Showing {{ count($dueFollowUps) }} of {{ $followUpTotal }}. Due soon first.</p>@endif
                 @foreach ($dueFollowUps as $due)
                     <article class="dm-row">
                         <div>
@@ -29,9 +30,9 @@
         @endif
 
         <section class="dm-card" aria-label="Quote requests">
-            <h3>Buyer quotes</h3>
+            <h2>Buyer quotes</h2>
             <form method="GET" class="dm-form dm-form-inline" role="search">
-                <input name="q" maxlength="120" value="{{ old('q', $search) }}" placeholder="Search company, product, country" class="dm-input" aria-label="Search quotes">
+                <input name="q" type="search" autocomplete="off" maxlength="120" value="{{ old('q', $search) }}" placeholder="Search company, product, country" class="dm-input" aria-label="Search quotes">
                 <select name="status" class="dm-input" aria-label="Status">
                     <option value="">All status</option>
                     @foreach (['new','reviewing','quoted','closed'] as $st)
@@ -51,16 +52,17 @@
                             · {{ $quote['country'] ?? 'Country?' }} · {{ $quote['when'] }}</p>
                         @if ($quote['message'])<p class="dm-clamp">{{ $quote['message'] }}</p>@endif
                         @if (! empty($quote['note']))<p class="dm-note">Note: {{ $quote['note'] }}</p>@endif
-                        @if (! empty($quote['amount']))<p class="dm-note">Amount: {{ $quote['currency'] }} {{ number_format((float) $quote['amount'], 2) }}</p>@endif
+                        @if (($quote['amount'] ?? null) !== null && $quote['amount'] !== '')<p class="dm-note">Amount: {{ $quote['currency'] }} {{ number_format((float) $quote['amount'], 2) }}</p>@endif
                         <div class="dm-task-actions">
-                            @if ($quote['email'])<a class="dm-btn dm-reply-email" href="mailto:{{ $quote['email'] }}">Email</a>@endif
-                            @if ($quote['phone'])<a class="dm-btn" href="tel:{{ $quote['phone'] }}">Call</a>@endif
-                            @if ($quote['whatsapp'])<a class="dm-btn dm-reply-wa" href="https://wa.me/{{ $quote['whatsapp'] }}" target="_blank" rel="noopener">WhatsApp</a>@endif
-                            <form method="POST" action="{{ route('quotes.status', $quote['id']) }}" class="dm-chip-row" aria-label="Set status, one tap">
+                            @if ($quote['email'])<a class="dm-btn dm-reply-email" href="mailto:{{ $quote['email'] }}" aria-label="Email {{ $quote['company'] }}">Email</a>@endif
+                            @if ($quote['phone'])<a class="dm-btn" href="tel:{{ $quote['phone'] }}" aria-label="Call {{ $quote['company'] }}">Call</a>@endif
+                            @if ($quote['whatsapp'])<a class="dm-btn dm-reply-wa" href="https://wa.me/{{ $quote['whatsapp'] }}" target="_blank" rel="noopener" aria-label="WhatsApp {{ $quote['company'] }} (opens in new tab)">WhatsApp</a>@endif
+                            <form method="POST" action="{{ route('quotes.status', $quote['id']) }}" class="dm-chip-row" aria-label="Set status for {{ $quote['company'] }}, one tap">
                                 @csrf
+                                <input type="hidden" name="expected_updated_at" value="{{ $quote['updated_at'] ?? '' }}">
                                 @foreach (['new','reviewing','quoted','closed'] as $status)
                                     <button type="submit" name="status" value="{{ $status }}"
-                                        class="dm-chip {{ $status === $quote['status'] ? 'dm-chip-on' : '' }}" aria-pressed="{{ $status === $quote['status'] ? 'true' : 'false' }}"
+                                        class="dm-chip {{ $status === $quote['status'] ? 'dm-chip-on' : '' }}" aria-label="Set {{ $quote['company'] }} quote status: {{ ucfirst($status) }}" aria-pressed="{{ $status === $quote['status'] ? 'true' : 'false' }}"
                                         @if ($status === 'closed' && $quote['status'] !== 'closed') onclick="return confirm('Close this quote?')" @endif>{{ ucfirst($status) }}</button>
                                 @endforeach
                             </form>
@@ -82,32 +84,34 @@
                             @php $dmOldQuote = (int) session('quote_form_id', 0) === (int) $quote['id']; @endphp
                             <form method="POST" action="{{ route('quotes.assign', $quote['id']) }}" class="dm-form dm-form-inline" style="margin-top: 8px">
                                 @csrf
+                                <input type="hidden" name="expected_updated_at" value="{{ $quote['updated_at'] ?? '' }}">
                                 <label class="dm-note">Owner
-                                    <select name="assigned_to" class="dm-input" aria-label="Quote owner">
+                                    <select name="assigned_to" class="dm-input" aria-label="Quote owner for {{ $quote['company'] }}">
                                         <option value="">No owner</option>
                                         @foreach ($owners as $owner)
                                             <option value="{{ $owner['id'] }}" @selected((string) ($dmOldQuote ? old('assigned_to', $quote['owner_id']) : $quote['owner_id']) === (string) $owner['id'])>{{ $owner['name'] }}</option>
                                         @endforeach
                                     </select>
                                 </label>
-                                <button type="submit" class="dm-btn">Set owner</button>
+                                <button type="submit" class="dm-btn" aria-label="Set owner for {{ $quote['company'] }} quote">Set owner</button>
                             </form>
                             <form method="POST" action="{{ route('quotes.details', $quote['id']) }}" class="dm-form dm-form-inline" style="margin-top: 8px">
                                 @csrf
-                                <input name="note" maxlength="2000" class="dm-input" placeholder="Short note" aria-label="Quote note"
+                                <input type="hidden" name="expected_updated_at" value="{{ $quote['updated_at'] ?? '' }}">
+                                <input name="note" maxlength="2000" class="dm-input" placeholder="Short note" aria-label="Quote note for {{ $quote['company'] }}"
                                     value="{{ $dmOldQuote ? old('note', $quote['note']) : $quote['note'] }}">
-                                <input name="amount" type="number" step="0.01" min="0" class="dm-input" placeholder="Amount" aria-label="Quote amount"
+                                <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" max="9999999999.99" class="dm-input" placeholder="Amount" aria-label="Quote amount for {{ $quote['company'] }}"
                                     value="{{ $dmOldQuote ? old('amount', $quote['amount']) : $quote['amount'] }}" style="max-width: 130px">
-                                <select name="currency" class="dm-input" aria-label="Currency" style="max-width: 100px">
+                                <select name="currency" class="dm-input" aria-label="Currency for {{ $quote['company'] }} quote" style="max-width: 100px">
                                     @foreach (['BDT', 'USD'] as $currency)
                                         <option value="{{ $currency }}" @selected(($dmOldQuote ? old('currency', $quote['currency']) : $quote['currency']) === $currency)>{{ $currency }}</option>
                                     @endforeach
                                 </select>
                                 <label class="dm-note">Follow-up
-                                    <input name="follow_up_at" type="date" class="dm-input" aria-label="Follow-up date"
+                                    <input name="follow_up_at" type="date" class="dm-input" aria-label="Follow-up date for {{ $quote['company'] }} quote"
                                         value="{{ $dmOldQuote ? old('follow_up_at', $quote['follow_up_at']) : $quote['follow_up_at'] }}">
                                 </label>
-                                <button type="submit" class="dm-btn dm-btn-primary">Save note</button>
+                                <button type="submit" class="dm-btn dm-btn-primary" aria-label="Save note for {{ $quote['company'] }} quote">Save note</button>
                             </form>
                         @endif
                     </div>
@@ -117,13 +121,14 @@
             @endforelse
             <p class="dm-note">{{ $total }} quotes · page {{ $page }} of {{ $lastPage }}</p>
             @if ($lastPage > 1)<nav class="dm-chip-row" aria-label="Quote pages">
-                @if ($page > 1)<a class="dm-chip" href="{{ request()->fullUrlWithQuery(['page' => $page - 1]) }}">← Prev</a>@endif
-                @if ($page < $lastPage)<a class="dm-chip" href="{{ request()->fullUrlWithQuery(['page' => $page + 1]) }}">Next →</a>@endif
+                @if ($page > 1)<a class="dm-chip" rel="prev" aria-label="Previous page, page {{ $page - 1 }} of {{ $lastPage }}" href="{{ request()->fullUrlWithQuery(['page' => $page - 1]) }}">← Prev</a>@endif
+                @if ($page < $lastPage)<a class="dm-chip" rel="next" aria-label="Next page, page {{ $page + 1 }} of {{ $lastPage }}" href="{{ request()->fullUrlWithQuery(['page' => $page + 1]) }}">Next →</a>@endif
             </nav>@endif
         </section>
 
         <section class="dm-card" aria-label="Contact messages">
-            <h3>Contact messages</h3>
+            <h2>Contact messages</h2>
+            @if ($contactTotal > count($contacts))<p class="dm-note">Showing {{ count($contacts) }} of {{ $contactTotal }}. New first.</p>@endif
             @forelse ($contacts as $contact)
                 <article class="dm-row">
                     <div>
@@ -132,14 +137,14 @@
                         <p class="dm-note">{{ $contact['subject'] ?? 'Message' }} · {{ $contact['country'] ?? '' }} · {{ $contact['when'] }}</p>
                         @if (! empty($contact['message']))<p class="dm-clamp">{{ $contact['message'] }}</p>@endif
                         <div class="dm-task-actions">
-                            @if ($contact['email'])<a class="dm-btn" href="mailto:{{ $contact['email'] }}">Email</a>@endif
-                            @if ($contact['phone'])<a class="dm-btn" href="tel:{{ $contact['phone'] }}">Call</a>@endif
-                            @if (! empty($contact['whatsapp']))<a class="dm-btn" href="https://wa.me/{{ $contact['whatsapp'] }}" target="_blank" rel="noopener">WhatsApp</a>@endif
-                            <form method="POST" action="{{ route('contacts.status', $contact['id']) }}" class="dm-chip-row" aria-label="Set message status, one tap">
+                            @if ($contact['email'])<a class="dm-btn" href="mailto:{{ $contact['email'] }}" aria-label="Email {{ $contact['company'] }}">Email</a>@endif
+                            @if ($contact['phone'])<a class="dm-btn" href="tel:{{ $contact['phone'] }}" aria-label="Call {{ $contact['company'] }}">Call</a>@endif
+                            @if (! empty($contact['whatsapp']))<a class="dm-btn" href="https://wa.me/{{ $contact['whatsapp'] }}" target="_blank" rel="noopener" aria-label="WhatsApp {{ $contact['company'] }} (opens in new tab)">WhatsApp</a>@endif
+                            <form method="POST" action="{{ route('contacts.status', $contact['id']) }}" class="dm-chip-row" aria-label="Set message status for {{ $contact['company'] }}, one tap">
                                 @csrf
                                 @foreach (['new','read','replied'] as $status)
                                     <button type="submit" name="status" value="{{ $status }}"
-                                        class="dm-chip {{ $status === ($contact['status'] ?? 'new') ? 'dm-chip-on' : '' }}" aria-pressed="{{ $status === ($contact['status'] ?? 'new') ? 'true' : 'false' }}">{{ ucfirst($status) }}</button>
+                                        class="dm-chip {{ $status === ($contact['status'] ?? 'new') ? 'dm-chip-on' : '' }}" aria-label="Set {{ $contact['company'] }} message status: {{ ucfirst($status) }}" aria-pressed="{{ $status === ($contact['status'] ?? 'new') ? 'true' : 'false' }}">{{ ucfirst($status) }}</button>
                                 @endforeach
                             </form>
                         </div>
@@ -167,17 +172,36 @@
                 select.addEventListener('change', function () {
                     var row = select.closest('[data-quote-row]');
                     var preview = row ? row.querySelector('.dm-reply-preview') : null;
+                    var email = row ? row.querySelector('.dm-reply-email') : null;
+                    var wa = row ? row.querySelector('.dm-reply-wa') : null;
+                    // V102: prothom change e asol link save
+                    // rakho; template clear korle ager
+                    // mailto/WhatsApp link fire asbe, purono
+                    // template text theke jabe na.
+                    if (email && !email.dataset.originalHref) {
+                        email.dataset.originalHref = email.href;
+                    }
+                    if (wa && !wa.dataset.originalHref) {
+                        wa.dataset.originalHref = wa.href;
+                    }
                     var make = templates[select.value];
-                    if (!make) { if (preview) { preview.hidden = true; } return; }
+                    if (!make) {
+                        if (preview) { preview.hidden = true; }
+                        if (email && email.dataset.originalHref) {
+                            email.href = email.dataset.originalHref;
+                        }
+                        if (wa && wa.dataset.originalHref) {
+                            wa.href = wa.dataset.originalHref;
+                        }
+                        return;
+                    }
                     var text = make(select.dataset.name || 'there', select.dataset.product || 'your product');
                     if (preview) { preview.textContent = text; preview.hidden = false; }
-                    var email = row ? row.querySelector('.dm-reply-email') : null;
                     if (email && select.dataset.email) {
                         email.href = 'mailto:' + select.dataset.email
                             + '?subject=' + encodeURIComponent('Desh Maya quote reply')
                             + '&body=' + encodeURIComponent(text);
                     }
-                    var wa = row ? row.querySelector('.dm-reply-wa') : null;
                     if (wa && select.dataset.whatsapp) {
                         wa.href = 'https://wa.me/' + select.dataset.whatsapp
                             + '?text=' + encodeURIComponent(text);

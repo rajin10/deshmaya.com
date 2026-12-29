@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\DateInput;
 use App\Models\DailyUpdate;
 use App\Services\DailyUpdateService;
 use Illuminate\Http\JsonResponse;
@@ -19,7 +20,7 @@ class DailyUpdateController extends Controller
             'blockers' => ['nullable', 'string', 'max:5000'],
             'tomorrow' => ['nullable', 'string', 'max:5000'],
             'status' => ['nullable', 'string', 'in:draft,submitted'],
-            'work_date' => ['nullable', 'date'],
+            'work_date' => ['nullable', DateInput::day()],
         ]);
 
         try {

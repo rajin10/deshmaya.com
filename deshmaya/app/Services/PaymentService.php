@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\Audit;
 use App\Support\Money;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 
@@ -73,39 +74,46 @@ class PaymentService
     public function transition(User $actor, Payment $payment, string $action, ?string $password = null, ?string $reason = null): Payment
     {
         $this->guardManager($actor);
-        $before = $payment->toArray();
-        switch ($action) {
-            case 'approve':
-                if (! in_array($payment->status, ['pending', 'held'], true)) {
-                    throw new \DomainException('Payment cannot be approved from '.$payment->status.'.');
-                }
-                $payment->update(['status' => 'approved', 'approved_by' => $actor->id]);
-                break;
-            case 'release':
-                $this->reauth($actor, $password);
-                if (! in_array($payment->status, ['pending', 'approved', 'held'], true)) {
-                    throw new \DomainException('Payment cannot be released from '.$payment->status.'.');
-                }
-                $payment->update(['status' => 'released', 'released_by' => $actor->id, 'paid_at' => now()]);
-                break;
-            case 'hold':
-                if (! in_array($payment->status, ['pending', 'approved'], true)) throw new \DomainException('Payment cannot be held from '.$payment->status.'.');
-                $payment->update(['status' => 'held']);
-                break;
-            case 'refund':
-                $this->reauth($actor, $password);
-                if ($payment->status !== 'released') throw new \DomainException('Only released payment can be refunded.');
-                $payment->update(['status' => 'refunded']);
-                break;
-            case 'cancel':
-                if (! in_array($payment->status, ['pending', 'approved', 'held'], true)) throw new \DomainException('Payment cannot be cancelled from '.$payment->status.'.');
-                $payment->update(['status' => 'cancelled']);
-                break;
-            default:
-                throw new \DomainException('Unknown payment action.');
-        }
-        Audit::log('payment.'.$action, $payment, $before, $payment->fresh()->toArray(), $reason, $actor);
-        return $payment;
+
+        return DB::transaction(function () use ($actor, $payment, $action, $password, $reason) {
+            // V102: stale model diye released/refunded payment abar
+            // transition hoto. Lock kore fresh status ei switch.
+            $payment = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            $before = $payment->toArray();
+            switch ($action) {
+                case 'approve':
+                    if (! in_array($payment->status, ['pending', 'held'], true)) {
+                        throw new \DomainException('Payment cannot be approved from '.$payment->status.'.');
+                    }
+                    $payment->update(['status' => 'approved', 'approved_by' => $actor->id]);
+                    break;
+                case 'release':
+                    $this->reauth($actor, $password);
+                    if (! in_array($payment->status, ['pending', 'approved', 'held'], true)) {
+                        throw new \DomainException('Payment cannot be released from '.$payment->status.'.');
+                    }
+                    $payment->update(['status' => 'released', 'released_by' => $actor->id, 'paid_at' => now()]);
+                    break;
+                case 'hold':
+                    if (! in_array($payment->status, ['pending', 'approved'], true)) throw new \DomainException('Payment cannot be held from '.$payment->status.'.');
+                    $payment->update(['status' => 'held']);
+                    break;
+                case 'refund':
+                    $this->reauth($actor, $password);
+                    if ($payment->status !== 'released') throw new \DomainException('Only released payment can be refunded.');
+                    $payment->update(['status' => 'refunded']);
+                    break;
+                case 'cancel':
+                    if (! in_array($payment->status, ['pending', 'approved', 'held'], true)) throw new \DomainException('Payment cannot be cancelled from '.$payment->status.'.');
+                    $payment->update(['status' => 'cancelled']);
+                    break;
+                default:
+                    throw new \DomainException('Unknown payment action.');
+            }
+            Audit::log('payment.'.$action, $payment, $before, $payment->fresh()->toArray(), $reason, $actor);
+
+            return $payment;
+        });
     }
 
     public function listFor(?User $viewer): Collection

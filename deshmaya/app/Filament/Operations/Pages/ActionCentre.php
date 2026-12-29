@@ -8,6 +8,7 @@ use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
 use App\Services\ActionCentreService;
+use App\Support\QueryParam;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
 
@@ -62,7 +63,7 @@ class ActionCentre extends Page
         }
 
         $result = $actions->forUser($user);
-        $type = (string) request()->query('type', '');
+        $type = QueryParam::string(request()->query('type'));
         $this->typeFilter = in_array($type, ['approval', 'quality', 'overdue', 'blocked', 'not_started', 'missing_check_in', 'missing_daily_update', 'urgent_message', 'intake'], true) ? $type : '';
         $this->items = $this->typeFilter === ''
             ? $result['items']->all()

@@ -130,10 +130,41 @@ class AttendanceService
         }
     }
 
+    /**
+     * V102: moddho-rater pore check-out/end-break ajker session
+     * khujto, gotokal er open session khola thakto. Aj check-in
+     * na thakle latest open session (gotokal theke) nao.
+     */
+    protected function openSessionFor(User $user): ?AttendanceSession
+    {
+        $today = $this->todayFor($user);
+        if ($today?->check_in_at || ! $this->available()) {
+            return $today;
+        }
+
+        try {
+            $open = AttendanceSession::query()
+                ->where('user_id', $user->id)
+                ->whereNotNull('check_in_at')
+                ->whereNull('check_out_at')
+                ->whereDate('work_date', '>=',
+                    $this->localNow()->subDay()->toDateString())
+                ->with('breaks')
+                ->orderByDesc('work_date')->orderByDesc('id')
+                ->first();
+
+            return $open ?: $today;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $today;
+        }
+    }
+
     /** Check out: closes any open break, finalises worked/overtime. */
     public function checkOut(User $user): ?AttendanceSession
     {
-        $session = $this->todayFor($user);
+        $session = $this->openSessionFor($user);
         if (! $session?->check_in_at) {
             return $session;
         }
@@ -183,7 +214,7 @@ class AttendanceService
 
     public function endBreak(User $user): ?AttendanceSession
     {
-        $session = $this->todayFor($user);
+        $session = $this->openSessionFor($user);
         if (! $session?->isCheckedIn()) {
             return $session;
         }
@@ -231,6 +262,14 @@ class AttendanceService
                     }
                     $session->{$field} = $value;
                 }
+            }
+
+            // V93: sudhu ekta time bodlale onno existing time er sathe
+            // ulta hote parto (out age, in pore) — worked 0 holeo
+            // shift-end theke overtime jog hoto. Merged time check.
+            if ($session->check_in_at && $session->check_out_at
+                && $session->check_out_at->lte($session->check_in_at)) {
+                return null;
             }
 
             $session->corrected_by = $actor->id;
@@ -450,6 +489,15 @@ class AttendanceService
 
         if (! $session->check_in_at || ! $session->check_out_at) {
             $session->worked_minutes = $this->liveWorkedMinutes($session);
+            $session->overtime_minutes = 0;
+
+            return;
+        }
+
+        // V93: ulta time (out <= in) hole overtime o 0, shift-end
+        // theke jog hobe na.
+        if ($session->check_out_at->lte($session->check_in_at)) {
+            $session->worked_minutes = 0;
             $session->overtime_minutes = 0;
 
             return;

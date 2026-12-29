@@ -22,6 +22,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\QuoteRequestController;
 use App\Http\Controllers\SeoController;
 use App\Http\Middleware\DiscardHoneypotSubmission;
+use App\Http\Middleware\EnsureActiveAccount;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/robots.txt', [SeoController::class, 'robots'])->name('robots');
@@ -61,7 +62,9 @@ Route::post('/request-a-quote', [QuoteRequestController::class, 'store'])
 
 // Dashboard presence heartbeat (Step 3): authenticated staff only.
 // Passive active-now signal every 5 minutes; presence != attendance.
-Route::middleware('auth')->group(function () {
+// V95: deactivated account purono session diyeo dashboard
+// write/export parbe na (3 dashboard ei).
+Route::middleware(['auth', EnsureActiveAccount::class])->group(function () {
     Route::post('/presence/heartbeat', [PresenceController::class, 'heartbeat'])
         ->middleware('throttle:30,1')
         ->name('presence.heartbeat');
@@ -197,6 +200,8 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:20,1')->name('sales-target.store');
     Route::post('/shipments', [SalesToolsController::class, 'storeShipment'])
         ->middleware('throttle:20,1')->name('shipments.store');
+    Route::post('/shipments/{shipment}/update', [SalesToolsController::class, 'updateShipment'])
+        ->middleware('throttle:20,1')->name('shipments.update');
     Route::post('/greeting-reminders', [SalesToolsController::class, 'storeGreeting'])
         ->middleware('throttle:20,1')->name('greeting-reminders.store');
     Route::post('/greeting-reminders/{reminder}/delete', [SalesToolsController::class, 'deleteGreeting'])
@@ -208,6 +213,8 @@ Route::middleware('auth')->group(function () {
     // Business Development market workspace (BD/OM/admin in controller).
     Route::post('/bd/notes', [BdMarketController::class, 'storeNote'])
         ->middleware('throttle:30,1')->name('bd.notes.store');
+    Route::post('/bd/notes/{note}/status', [BdMarketController::class, 'updateNoteStatus'])
+        ->middleware('throttle:30,1')->name('bd.notes.status');
     Route::post('/bd/notes/{note}/delete', [BdMarketController::class, 'deleteNote'])
         ->middleware('throttle:30,1')->name('bd.notes.delete');
     Route::post('/bd/partners', [BdMarketController::class, 'storePartner'])

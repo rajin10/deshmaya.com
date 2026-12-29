@@ -21,12 +21,51 @@ class StaffQuoteController extends Controller
             return back()->with('quote_error', 'Only Sales can update quotes.');
         }
 
+        // V94: closed quote Sales abar khulte parbe na, OM/admin parbe.
+        if ($quote->status === QuoteRequest::STATUS_CLOSED
+            && ! $user->is_admin
+            && $user->role !== StaffRole::OperationManager) {
+            return back()->with('quote_error', 'Closed quote is locked; ask OM.');
+        }
+
+        // V100: onner owned quote status bodlano jabe na
+        // (target gaming); owner na thakle claim/status khola.
+        if ($quote->assigned_to !== null
+            && (int) $quote->assigned_to !== (int) $user->id
+            && ! $user->is_admin
+            && $user->role !== StaffRole::OperationManager) {
+            return back()->with('quote_error',
+                'This quote has another owner. Ask OM to reassign.');
+        }
+
         $validated = $request->validate([
             'status' => ['required', 'in:new,reviewing,quoted,closed'],
+            'expected_updated_at' => ['nullable', 'string', 'max:30'],
         ]);
 
+        // V102: stale page theke status save korle onner
+        // notun change chupchap muche jeto. Field na pathale
+        // purono form/test ager motoi cholbe.
+        if (! empty($validated['expected_updated_at'])
+            && $validated['expected_updated_at']
+                !== $quote->updated_at?->toDateTimeString()) {
+            $message = 'This quote changed. Refresh the page, then save again.';
+
+            return back()->withInput()
+                ->with('quote_error', $message)
+                ->with('sales_error', $message);
+        }
+
         $before = $quote->status;
-        $quote->update(['status' => $validated['status']]);
+        // V100: closed_at real close time; reopen hole clear.
+        $changes = ['status' => $validated['status']];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('quote_requests', 'closed_at')) {
+            $changes['closed_at'] = $validated['status'] === QuoteRequest::STATUS_CLOSED
+                ? ($quote->status === QuoteRequest::STATUS_CLOSED
+                    ? $quote->closed_at : now())
+                : null;
+        }
+        $quote->update($changes);
         Audit::log('quote.status_updated', $quote,
             before: ['status' => $before],
             after: ['status' => $quote->status], actor: $user);
@@ -46,6 +85,17 @@ class StaffQuoteController extends Controller
         $validated = $request->validate([
             'status' => ['required', 'in:new,read,replied'],
         ]);
+
+        // V101: replied message ek tap e new hoye jeto, read_at
+        // o muche jeto — duplicate reply ba keu reply na korar
+        // risk. Reopen sudhu OM/admin (closed quote lock er moto).
+        if ($contact->status === ContactMessage::STATUS_REPLIED
+            && $validated['status'] !== ContactMessage::STATUS_REPLIED
+            && ! $user->is_admin
+            && $user->role !== StaffRole::OperationManager) {
+            return back()->with('quote_error',
+                'Already replied; ask OM to reopen.');
+        }
 
         $before = $contact->status;
         $contact->update([

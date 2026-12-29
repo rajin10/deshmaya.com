@@ -46,6 +46,8 @@ class SalesTools extends Page
 
     public array $shipments = [];
 
+    public bool $isManager = false;
+
     public array $target = [];
 
     public array $weekly = [];
@@ -74,6 +76,8 @@ class SalesTools extends Page
             return;
         }
         $today = now('Asia/Dhaka')->startOfDay();
+        $this->isManager = (bool) $user->is_admin
+            || $user->role === StaffRole::OperationManager;
 
         $this->loadProducts();
         $this->loadShipments();
@@ -103,6 +107,16 @@ class SalesTools extends Page
             ])->all();
             foreach ($notes as $note) {
                 $latestNotes[$note->product_id] ??= $note->note;
+            }
+            // V99: product row er price note global latest 20
+            // theke asto — onno product e 20 note ele ei
+            // product er note hariye jeto. Protita product er
+            // nijer latest note alada kore nao.
+            foreach (PriceNote::query()
+                ->whereIn('id', PriceNote::query()
+                    ->selectRaw('MAX(id)')->groupBy('product_id'))
+                ->get() as $note) {
+                $latestNotes[$note->product_id] = $note->note;
             }
             $newest = $notes->first();
             if ($newest && $newest->created_at?->gte(now()->subDays(7))) {
@@ -135,13 +149,19 @@ class SalesTools extends Page
         if (! Schema::hasTable('shipments')) {
             return;
         }
+        // V98: purono delivered shipment 50 ta hole notun active
+        // shipment list theke hariye jeto. Active age, delivered pore.
         $this->shipments = Shipment::query()
+            ->orderByRaw("CASE WHEN status = 'delivered' THEN 1 ELSE 0 END")
             ->orderByRaw('eta is null')->orderBy('eta')->limit(50)->get()
             ->map(fn (Shipment $shipment) => [
+                'id' => $shipment->id,
                 'product' => $shipment->product,
                 'country' => $shipment->country,
                 'status' => $shipment->statusLabel(),
+                'status_raw' => $shipment->status,
                 'eta' => $shipment->eta?->format('d M Y'),
+                'eta_raw' => $shipment->eta?->format('Y-m-d'),
                 'note' => $shipment->note,
             ])->all();
     }
@@ -161,8 +181,13 @@ class SalesTools extends Page
         if (Schema::hasTable('quote_requests')
             && Schema::hasColumn('quote_requests', 'assigned_to')) {
             $mine = QuoteRequest::query()->where('assigned_to', $user->id);
+            // V100: closed_at diye count (note edit e purono close
+            // abar count hoto), Dhaka month boundary UTC te.
+            $closedColumn = Schema::hasColumn('quote_requests', 'closed_at')
+                ? 'closed_at' : 'updated_at';
             $closed = (clone $mine)->where('status', 'closed')
-                ->where('updated_at', '>=', $today->copy()->startOfMonth())
+                ->where($closedColumn, '>=',
+                    $today->copy()->startOfMonth()->utc())
                 ->count();
             $quoted = (clone $mine)->where('status', 'quoted')->count();
         }
@@ -201,12 +226,19 @@ class SalesTools extends Page
                 ->where('created_at', '>=', $since)->count();
             $weekly['quotes_closed'] = (clone $mine)
                 ->where('status', 'closed')
-                ->where('updated_at', '>=', $since)->count();
+                ->where(Schema::hasColumn('quote_requests', 'closed_at')
+                    ? 'closed_at' : 'updated_at', '>=', $since)->count();
         }
         if (Schema::hasTable('attendance_sessions')) {
+            // V102: "last 7 days" age 8 din count korto
+            // (subDays(7) theke aj) ar future work_date o
+            // dhukto. Dhaka aj shoho sesh 7 din.
             $weekly['attendance_days'] = AttendanceSession::query()
                 ->where('user_id', $user->id)
-                ->where('work_date', '>=', $since->toDateString())
+                ->whereBetween('work_date', [
+                    now('Asia/Dhaka')->subDays(6)->toDateString(),
+                    now('Asia/Dhaka')->toDateString(),
+                ])
                 ->whereNotNull('check_in_at')->count();
         }
         if (Schema::hasTable('daily_updates')) {
@@ -267,7 +299,8 @@ class SalesTools extends Page
         $approved = (clone $mine)->where('status', 'approved');
         $score['done_total'] = (clone $approved)->count();
         $score['done_month'] = (clone $approved)
-            ->where('completed_at', '>=', $today->copy()->startOfMonth())
+            ->where('completed_at', '>=',
+                $today->copy()->startOfMonth()->utc())
             ->count();
         $score['waiting'] = (clone $mine)
             ->whereIn('status', ['submitted', 'qa_review'])->count();
@@ -299,16 +332,25 @@ class SalesTools extends Page
         if (! Schema::hasTable('greeting_reminders')) {
             return;
         }
-        $rows = GreetingReminder::query()->where('user_id', $user->id)
-            ->orderBy('remind_on')->limit(100)->get()
+        // V98: past reminder 100 ta hole samner due reminder
+        // window er baire pore list/Due soon theke hariye jeto.
+        // Upcoming age (100), tarpor recent past (20).
+        $upcoming = GreetingReminder::query()->where('user_id', $user->id)
+            ->where('remind_on', '>=', $today->toDateString())
+            ->orderBy('remind_on')->limit(100)->get();
+        $past = GreetingReminder::query()->where('user_id', $user->id)
+            ->where('remind_on', '<', $today->toDateString())
+            ->orderByDesc('remind_on')->limit(20)->get();
+        $rows = $upcoming->concat($past)
             ->map(fn (GreetingReminder $reminder) => [
                 'id' => $reminder->id,
                 'name' => $reminder->name,
                 'type' => ucwords(str_replace('_', ' ', $reminder->type)),
                 'date' => $reminder->remind_on->format('d M Y'),
                 'note' => $reminder->note,
-                'due_soon' => $reminder->remind_on
-                    ->lte($today->copy()->addDays(30)),
+                // V97: past reminder "Due soon" na.
+                'due_soon' => $reminder->remind_on->gte($today)
+                    && $reminder->remind_on->lte($today->copy()->addDays(30)),
             ])->all();
 
         $this->greetings = $rows;

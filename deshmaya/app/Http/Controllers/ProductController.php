@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use App\Support\LikeSearch;
 use App\Models\Product;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -34,7 +35,8 @@ class ProductController extends Controller
 
     private function listing(?string $requestedCategory, ?string $requestedSearch): View
     {
-        $searchQuery = trim($requestedSearch ?? '');
+        // V89: lomba search cap; %/_ wildcard na, literal khujbe.
+        $searchQuery = mb_substr(trim($requestedSearch ?? ''), 0, 100);
         $searchQuery = $searchQuery !== '' ? $searchQuery : null;
 
         $categories = Category::query()
@@ -59,12 +61,10 @@ class ProductController extends Controller
                 fn ($categoryQuery) => $categoryQuery->where('slug', $selectedCategory),
             ))
             ->when($searchQuery !== null, function ($query) use ($searchQuery): void {
-                $pattern = '%'.$searchQuery.'%';
-                $query->where(function ($searchQueryBuilder) use ($pattern): void {
-                    $searchQueryBuilder
-                        ->where('name', 'like', $pattern)
-                        ->orWhere('short_description', 'like', $pattern)
-                        ->orWhere('description', 'like', $pattern);
+                $query->where(function ($searchQueryBuilder) use ($searchQuery): void {
+                    LikeSearch::apply($searchQueryBuilder, 'name', $searchQuery);
+                    LikeSearch::apply($searchQueryBuilder, 'short_description', $searchQuery, 'or');
+                    LikeSearch::apply($searchQueryBuilder, 'description', $searchQuery, 'or');
                 });
             })
             ->ordered()
