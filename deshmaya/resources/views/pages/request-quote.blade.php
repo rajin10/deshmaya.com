@@ -63,8 +63,10 @@
                     <label for="quote-product">Product <span class="field-optional">(Optional)</span></label>
                     <select id="quote-product" name="product_id" @error('product_id') aria-invalid="true" @enderror>
                         <option value="">Select a product</option>
+                        @php $dmNameCounts = $products->countBy('name'); @endphp
                         @foreach ($products as $product)
-                            <option value="{{ $product->id }}" @selected((string) old('product_id', $selectedProductId) === (string) $product->id)>{{ $product->name }}</option>
+                            {{-- V134: ek naam er dui product alada bujha jeto na. --}}
+                            <option value="{{ $product->id }}" @selected((string) old('product_id', $selectedProductId) === (string) $product->id)>{{ $product->name }}@if (($dmNameCounts[$product->name] ?? 0) > 1) #{{ $product->id }}@endif</option>
                         @endforeach
                     </select>
                     @error('product_id')<p class="field-error">{{ $message }}</p>@enderror

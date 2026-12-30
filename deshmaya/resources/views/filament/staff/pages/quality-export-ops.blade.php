@@ -169,7 +169,7 @@
                                     <input type="hidden" name="kind" value="step">
                                     <input type="hidden" name="item_key" value="{{ $step['key'] }}">
                                     <input type="hidden" name="expected_updated_at" value="{{ $dmOldTickNote ? old('expected_updated_at', $step['note_updated_at'] ?? '') : ($step['note_updated_at'] ?? '') }}">
-                                    {{-- V121: note form e is_done na — stale page er purono tick note save e ferot asto; controller current tick rakhe. --}
+                                    {{-- V121: note form e is_done na — stale page er purono tick note save e ferot asto; controller current tick rakhe. --}}
                                     <input name="note" maxlength="500" class="dm-input" placeholder="Short note. No phone or email." aria-label="Note for {{ $step['label'] }}" value="{{ $dmOldTickNote ? old('note') : ($step['note_input'] ?? '') }}">
                                     <button type="submit" class="dm-btn dm-btn-ghost" aria-label="Save note for {{ $step['label'] }}">Save note</button>
                                 </form>
@@ -203,7 +203,7 @@
                                     <input type="hidden" name="kind" value="document">
                                     <input type="hidden" name="item_key" value="{{ $doc['key'] }}">
                                     <input type="hidden" name="expected_updated_at" value="{{ $dmOldTickNote ? old('expected_updated_at', $doc['note_updated_at'] ?? '') : ($doc['note_updated_at'] ?? '') }}">
-                                    {{-- V121: note form e is_done na — stale page er purono tick note save e ferot asto; controller current tick rakhe. --}
+                                    {{-- V121: note form e is_done na — stale page er purono tick note save e ferot asto; controller current tick rakhe. --}}
                                     <input name="note" maxlength="500" class="dm-input" placeholder="Short note. No phone or email." aria-label="Note for {{ $doc['label'] }}" value="{{ $dmOldTickNote ? old('note') : ($doc['note_input'] ?? '') }}">
                                     <button type="submit" class="dm-btn dm-btn-ghost" aria-label="Save note for {{ $doc['label'] }}">Save note</button>
                                 </form>

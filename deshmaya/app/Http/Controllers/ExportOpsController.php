@@ -132,7 +132,10 @@ class ExportOpsController extends Controller
         // Held theke ber hote Release hold button (packing);
         // same status rekhe baki field edit cholbe.
         $newStatus = $data['status'] ?? $shipment->status;
-        if ($newStatus !== $shipment->status) {
+        // V133: form canonical 'held', DB legacy 'Held' — note-only edit
+        // 'Use Release hold first' e atke jeto.
+        if (strtolower(trim((string) $newStatus))
+            !== strtolower(trim((string) $shipment->status))) {
             // V115: pipeline pichone jabe na (in_transit ->
             // planned hole ticks abar editable hoye jeto).
             $order = ['planned' => 0, 'packing' => 1, 'shipped' => 2,

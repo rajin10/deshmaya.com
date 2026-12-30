@@ -40,9 +40,19 @@ class ConversationController extends Controller
 
         $stored = [];
         foreach ($request->file('attachments', []) as $file) {
+            // V134: store() false hole file hariye faka
+            // message "sent" hoto — agei fail, baki cleanup.
+            $path = $file->store('conversations/'.$conversation->id, 'local');
+            if (! is_string($path) || $path === '') {
+                foreach ($stored as $item) {
+                    \Illuminate\Support\Facades\Storage::disk('local')->delete($item['path']);
+                }
+
+                return $this->fail($request, 'File could not be saved. Try again.', 500);
+            }
             $stored[] = [
                 // V118: private local disk, public link na.
-                'path' => $file->store('conversations/'.$conversation->id, 'local'),
+                'path' => $path,
                 'original_name' => mb_substr((string) $file->getClientOriginalName(), 0, 255), // V108: lomba naam varchar(255) overflow 500 + orphan file
                 'mime' => mb_substr((string) $file->getMimeType(), 0, 100),
                 'size' => $file->getSize(),
@@ -80,7 +90,7 @@ class ConversationController extends Controller
         }
 
         $validated = $request->validate([
-            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'user_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')], // V134: soft-deleted id raw 404 na
         ]);
 
         // V120: role soriye neya / non-staff actor nijeo
@@ -146,7 +156,7 @@ class ConversationController extends Controller
         if (! empty($validated['pin'])) {
             // V110: broadcast er nijer message pin hobe,
             // latest reply na.
-            $pinId = $conversation->getAttribute('_broadcast_message_id');
+            $pinId = $conversation->broadcastMessageId;
             $conversation->messages()
                 ->when($pinId, fn ($q) => $q->whereKey($pinId))
                 ->latest()->first()?->update(['is_pinned' => true]);

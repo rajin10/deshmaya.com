@@ -172,7 +172,7 @@ class SalesToolsController extends Controller
 
             try {
                 $validated = $request->validate([
-                    'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
+                    'assigned_to' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')], // V134: trashed id owner clear kore dito
                     'expected_updated_at' => ['nullable', 'string', 'max:60'],
                 ]);
             } catch (ValidationException $e) {
@@ -206,8 +206,10 @@ class SalesToolsController extends Controller
             // ache, stale stamp/lock error na diye success
             // (audit row o na).
             if ($sameOwnerSubmit) {
+                // V134: owner trashed holeo naam dekhabe,
+                // "already clear" false success na.
                 $sameOwner = $quote->assigned_to
-                    ? User::find($quote->assigned_to) : null;
+                    ? User::withTrashed()->find($quote->assigned_to) : null;
 
                 return back()->with('quote_status', $sameOwner
                     ? 'Owner already set: '.$sameOwner->name.'.'
@@ -272,7 +274,27 @@ class SalesToolsController extends Controller
             $quote = QuoteRequest::query()->whereKey($quote->id)
                 ->lockForUpdate()->firstOrFail();
 
+            // V134: owner/future check validation er age —
+            // currency rule e legacy currency guess kore
+            // non-owner hidden currency jene jeto (oracle).
+            if ($quote->created_at && $quote->created_at->gt(now())) {
+                return back()->withInput()->with('quote_form_id', $quote->id)
+                    ->with('quote_error', 'This quote is not available yet.');
+            }
+            if ($this->otherOwnersQuote($user, $quote)) {
+                return back()->withInput()->with('quote_form_id', $quote->id)
+                    ->with('quote_error', 'This quote has another owner. Ask OM to reassign.');
+            }
             $this->cleanNumber($request, 'amount');
+            // TrimStrings is skipped for this endpoint (see
+            // bootstrap/app.php) so the invisible-note guard
+            // below can see NBSP/ZWSP-only input; trim the
+            // other fields the way the middleware used to.
+            foreach (['currency', 'follow_up_at', 'expected_updated_at'] as $field) {
+                if (is_string($request->input($field))) {
+                    $request->merge([$field => trim($request->input($field))]);
+                }
+            }
             try {
                 $validated = $request->validate([
                     'note' => ['nullable', 'string', 'max:2000'],
@@ -285,7 +307,7 @@ class SalesToolsController extends Controller
                     'currency' => ['nullable', 'string', 'max:10',
                         \Illuminate\Validation\Rule::in(array_merge(
                             ['BDT', 'USD'], [$quote->currency]))],
-                    'follow_up_at' => ['nullable', DateInput::day()],
+                    'follow_up_at' => ['nullable', DateInput::dayOrSame($quote->follow_up_at?->toDateString())], // V134
                     'expected_updated_at' => ['nullable', 'string', 'max:60'],
                 ]);
             } catch (ValidationException $e) {
@@ -293,20 +315,8 @@ class SalesToolsController extends Controller
                     ->with('quote_form_id', $quote->id);
             }
 
-            // V124: future quote direct POST e edit na.
-            if ($quote->created_at && $quote->created_at->gt(now())) {
-                return back()->withInput()->with('quote_form_id', $quote->id)
-                    ->with('quote_error', 'This quote is not available yet.');
-            }
-
-            // V123: already-saved age check hole onner quote
-            // e exact note guess kore oracle hoto (success
-            // mane guess thik). Owner check sob age; closed
-            // non-owner er jonno already-saved er agei.
-            if ($this->otherOwnersQuote($user, $quote)) {
-                return back()->withInput()->with('quote_form_id', $quote->id)
-                    ->with('quote_error', 'This quote has another owner. Ask OM to reassign.');
-            }
+            // V123/V134: future + other-owner check upore,
+            // validation er agei (oracle bondho).
             $isQuoteOwner = $quote->assigned_to !== null
                 && (int) $quote->assigned_to === (int) $user->id;
             if ($this->closedQuoteLocked($user, $quote) && ! $isQuoteOwner) {
@@ -340,6 +350,11 @@ class SalesToolsController extends Controller
                 && $this->invisibleOnly($validated['note'])) {
                 return back()->withInput()->with('quote_form_id', $quote->id)
                     ->with('quote_error', 'Write the note or leave it empty.');
+            }
+            if (is_string($validated['note'] ?? null)) {
+                $validated['note'] = preg_replace(
+                    '/^[\s\p{Z}\p{Cf}]+|[\s\p{Z}\p{Cf}]+$/u', '',
+                    $validated['note']);
             }
 
             // V119: quote note sob Sales dekhe, kintu
@@ -474,8 +489,10 @@ class SalesToolsController extends Controller
             // porto na — ek-i kaj duibar banto.
             $duplicate = Task::where('assigned_to', $assignee->id)
                 ->where('assigned_by', $user->id)
-                ->whereIn('status', array_merge(Task::OPEN_STATUSES,
-                    ['submitted', 'qa_review']))
+                // V133: legacy 'New'/'Submitted' casing duplicate guard faki dito.
+                ->whereRaw('LOWER(TRIM(status)) IN ('.implode(',', array_fill(0,
+                    count(Task::OPEN_STATUSES) + 2, '?')).')',
+                    array_merge(Task::OPEN_STATUSES, ['submitted', 'qa_review']))
                 ->get()
                 ->contains(fn ($t) => \App\Support\TextGuard::normKey($t->title)
                     === $titleKey);
@@ -562,6 +579,12 @@ class SalesToolsController extends Controller
         if ($request->hasFile('proof_photo')) {
             $proofPath = $request->file('proof_photo')
                 ->store('task-proofs/'.$task->id, 'public');
+            // V134: store false hole bogus /storage proof URL
+            // diye submit hoto, photo hariye.
+            if (! is_string($proofPath) || $proofPath === '') {
+                return back()->withInput()->with('task_error',
+                    'Photo could not be saved. Try again.');
+            }
             $proofUrl = asset('storage/'.$proofPath);
             $proofType = 'photo';
         }
@@ -614,9 +637,17 @@ class SalesToolsController extends Controller
             return back()->with('conversation_error', 'You do not have access to this conversation.');
         }
 
-        $validated = $request->validate([
-            'body' => ['required', 'string', 'max:5000'],
-        ]);
+        try {
+            $validated = $request->validate([
+                'body' => ['required', 'string', 'max:5000'],
+            ]);
+        } catch (ValidationException $e) {
+            // TrimStrings strips NBSP/ZWSP, so an invisible-only
+            // edit arrives empty and fails 'required' before the
+            // guard below; inbox only shows conversation_error.
+            return back()->withInput()->with('conversation_error',
+                $e->validator->errors()->first() ?: 'Write the message.');
+        }
         // V112: invisible char diye edit korle message faka
         // hoye jeto (delete na korei history muche jeto).
         if ($this->invisibleOnly($validated['body'])) {
@@ -719,7 +750,7 @@ class SalesToolsController extends Controller
             'country' => ['nullable', 'string', 'max:100',
                 \App\Support\TextGuard::letterOrDigit()],
             'status' => ['required', 'in:'.implode(',', Shipment::STATUSES)],
-            'eta' => ['nullable', DateInput::day()],
+            'eta' => ['nullable', DateInput::dayOrSame($shipment->eta?->format('Y-m-d'))], // V134
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -742,7 +773,7 @@ class SalesToolsController extends Controller
                 // V117: shipped/in-transit overdue ETA sothik
                 // record — past ETA sudhu planned/packing e badha.
                 || ($validated['eta'] < now('Asia/Dhaka')->toDateString()
-                    && in_array($validated['status'], ['planned', 'packing'], true))
+                    && in_array($validated['status'], ['planned', 'packing', 'held'], true)) // V133: held eo past ETA na
                 // V112: delivered shipment er ETA bhabishyate
                 // hote pare na (year typo list e bhul dekhaito).
                 || ($validated['eta'] > now('Asia/Dhaka')->toDateString()
@@ -779,7 +810,7 @@ class SalesToolsController extends Controller
         $duplicate = Shipment::query()
             ->where(fn ($w) => $w->whereNull('created_at')
                 ->orWhere('created_at', '<=', now()))
-            ->whereRaw('LOWER(TRIM(status)) = ?', [$validated['status']])
+            // V133: status alada holeo ek-i consignment duplicate (ExportOps er moto).
             ->get()
             ->contains(fn ($s) => $key($s->product ?: $s->product_name) === $key($validated['product'])
                 && $key($s->country ?: $s->destination) === $key($validated['country'] ?? '')
@@ -918,7 +949,7 @@ class SalesToolsController extends Controller
             && ((($validated['eta'] > now('Asia/Dhaka')->addYears(2)->toDateString())
                     && $validated['eta'] !== $shipment->eta?->format('Y-m-d'))
                 || ($validated['eta'] < now('Asia/Dhaka')->toDateString()
-                    && in_array($validated['status'], ['planned', 'packing'], true)
+                    && in_array($validated['status'], ['planned', 'packing', 'held'], true) // V133
                     && $validated['eta'] !== $shipment->eta?->format('Y-m-d'))
                 || ($validated['eta'] > now('Asia/Dhaka')->toDateString()
                     && $validated['status'] === 'delivered'
@@ -947,9 +978,12 @@ class SalesToolsController extends Controller
         $duplicate = Shipment::query()
             ->where(fn ($w) => $w->whereNull('created_at')
                 ->orWhere('created_at', '<=', now()))
-            ->whereRaw('LOWER(TRIM(status)) = ?',
-                [mb_strtolower(trim((string) $validated['status']))])
-            ->where('id', '!=', $shipment->id)->get()
+            // V133: status charai duplicate; ETA unchanged hole legacy
+            // duplicate pair status-only edit atkabe na.
+            ->where('id', '!=', $shipment->id)
+            ->when($eta === $shipment->eta?->format('Y-m-d'),
+                fn ($q) => $q->whereRaw('1 = 0'))
+            ->get()
             ->contains(fn ($s) => $key($s->product ?: $s->product_name)
                     === $key($shipment->product ?: $shipment->product_name)
                 && $key($s->country ?: $s->destination)
@@ -1045,7 +1079,8 @@ class SalesToolsController extends Controller
         $nameKey = \App\Support\TextGuard::normKey($validated['name']);
         // V114: note alada hole notun reminder (note hariye jeto).
         $duplicate = GreetingReminder::where('user_id', $user->id)
-            ->where('type', $validated['type'])
+            // V133: legacy 'Birthday' casing duplicate guard faki dito.
+            ->whereRaw('LOWER(TRIM(type)) = ?', [$validated['type']])
             ->whereDate('remind_on', $validated['remind_on'])
             ->get()
             ->contains(fn ($r) => \App\Support\TextGuard::normKey($r->name) === $nameKey

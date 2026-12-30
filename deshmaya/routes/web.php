@@ -74,7 +74,9 @@ Route::post('/request-a-quote', [QuoteRequestController::class, 'store'])
 // Passive active-now signal every 5 minutes; presence != attendance.
 // V95: deactivated account purono session diyeo dashboard
 // write/export parbe na (3 dashboard ei).
-Route::middleware(['auth', EnsureActiveAccount::class])->group(function () {
+// V134: auth.session — password bodlale purono session
+// direct POST/CSV route eo bondho hobe, sudhu panel e na.
+Route::middleware(['auth', 'auth.session', EnsureActiveAccount::class])->group(function () {
     // Own personal information + password (any staff role, own record).
     Route::post('/profile/update', [ProfileController::class, 'update'])
         ->middleware('throttle:20,1')->name('profile.update');

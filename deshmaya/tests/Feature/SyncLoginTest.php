@@ -30,6 +30,7 @@ class SyncLoginTest extends TestCase
             StaffRole::SalesManager->value => '/sales',
             StaffRole::BusinessDevelopment->value => '/business-development',
             StaffRole::QualityExport->value => '/quality-export',
+            StaffRole::TeamMember->value => '/team',
             StaffRole::ContentLead->value => '/operations',
         ];
 
@@ -69,7 +70,7 @@ class SyncLoginTest extends TestCase
 
     public function test_old_panel_logins_redirect_to_sync(): void
     {
-        foreach (['/operations/login', '/sales/login', '/business-development/login', '/quality-export/login', '/admin/login'] as $path) {
+        foreach (['/operations/login', '/sales/login', '/business-development/login', '/quality-export/login', '/team/login', '/admin/login'] as $path) {
             $this->get($path)->assertRedirect('/sync');
         }
     }

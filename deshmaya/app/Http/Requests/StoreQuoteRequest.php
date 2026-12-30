@@ -16,6 +16,19 @@ class StoreQuoteRequest extends FormRequest
     {
         // V122: Bangla/fullwidth digit phone ASCII kore nao —
         // na hole niche regex e asol buyer o atke jeto.
+        // V134: product page kholar pore product deactivate
+        // hole form dead-end hoto (selector nai, lead hariye
+        // jeto). Naam snapshot rekhe product_id baad dao.
+        if (is_numeric($this->input('product_id'))) {
+            $product = \App\Models\Product::withTrashed()
+                ->find((int) $this->input('product_id'));
+            if (! $product || $product->trashed() || ! $product->is_active) {
+                $this->merge([
+                    'product_id' => null,
+                    'product_name' => $product?->name,
+                ]);
+            }
+        }
         if (is_string($this->input('phone'))) {
             $this->merge(['phone' => trim(
                 \App\Support\ContactGuard::normalize($this->input('phone')))]);

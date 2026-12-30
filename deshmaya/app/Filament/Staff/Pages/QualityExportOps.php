@@ -134,6 +134,9 @@ class QualityExportOps extends Page
             // Limit 100; er beshi hole blade e "showing X of Y".
             ? Shipment::query()->tap($notFuture)
                 ->orderByRaw("CASE WHEN LOWER(TRIM(status)) = 'delivered' THEN 1 ELSE 0 END")
+                // V134: held shipment age — cap-100 te pore
+                // release-i kora jeto na.
+                ->orderByRaw("CASE WHEN LOWER(TRIM(status)) = 'held' THEN 0 ELSE 1 END")
                 // V115: overdue ETA age — age newest first e
                 // 10 din overdue in-transit niche lukiye thakto.
                 // V119: arrival-only overdue sob ETA row er
@@ -330,10 +333,12 @@ class QualityExportOps extends Page
             // asto (shipment/QC te bad chilo, task e na).
             'qa_waiting' => Schema::hasTable('tasks')
                 ? Task::query()->tap($notFuture)
-                    ->whereIn('status', ['submitted', 'qa_review'])->count() : 0,
+                    // V133: legacy 'Submitted' pulse e asto na.
+                    ->whereRaw("LOWER(TRIM(status)) IN ('submitted','qa_review')")->count() : 0,
             'my_open' => Schema::hasTable('tasks')
                 ? Task::query()->tap($notFuture)->where('assigned_to', $user->id)
-                    ->whereIn('status', Task::OPEN_STATUSES)->count() : 0,
+                    ->whereRaw('LOWER(TRIM(status)) IN ('.implode(',', array_fill(0,
+                        count(Task::OPEN_STATUSES), '?')).')', Task::OPEN_STATUSES)->count() : 0,
             'products' => Schema::hasTable('products') ? Product::active()->count() : 0,
         ];
 
@@ -510,7 +515,11 @@ class QualityExportOps extends Page
             }
             // V108: stale page e hold click ulta hoye release kore
             // dito. Page jeta dekheche seta na mille kichu hobe na.
+            // V133: page canonical 'held' pathay, DB te legacy 'Held' thakle
+            // exact/token match milto na — hold button atke jeto.
             if ($expected !== null && $shipment->status !== $expected
+                && strtolower(trim((string) $shipment->status))
+                    !== strtolower(trim((string) $expected))
                 && ! \App\Support\ContactGuard::statusMatches(
                     $expected, $shipment->status, Shipment::STATUSES)) {
                 return ['quality_error', 'Shipment changed just now — please check the new status.'];
@@ -547,6 +556,8 @@ class QualityExportOps extends Page
                 } catch (\Throwable $e) {
                     report($e);
                 }
+                // V133: audit e legacy 'Planned ' thakle release packing e jeto.
+                $preHold = strtolower(trim((string) $preHold));
                 $shipment->status = in_array($preHold, ['planned', 'packing'], true)
                     ? $preHold : 'packing';
                 $message = 'Hold released — shipment back to '.$shipment->status.'.';

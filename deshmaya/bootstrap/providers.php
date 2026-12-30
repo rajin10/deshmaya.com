@@ -6,6 +6,7 @@ use App\Providers\Filament\BusinessDevelopmentPanelProvider;
 use App\Providers\Filament\OperationManagerPanelProvider;
 use App\Providers\Filament\QualityExportPanelProvider;
 use App\Providers\Filament\SalesManagerPanelProvider;
+use App\Providers\Filament\TeamPanelProvider;
 use App\Providers\SiteServiceProvider;
 
 return [
@@ -15,5 +16,6 @@ return [
     SalesManagerPanelProvider::class,
     BusinessDevelopmentPanelProvider::class,
     QualityExportPanelProvider::class,
+    TeamPanelProvider::class,
     SiteServiceProvider::class,
 ];

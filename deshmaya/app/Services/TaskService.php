@@ -451,13 +451,15 @@ class TaskService
             if (! $task || ($task->assigned_to !== $actor->id && ! $this->isManager($actor))) {
                 throw new \DomainException('You can only update your own checklist.');
             }
-            if (in_array($task->status, ['approved', 'cancelled'], true)) {
+            // V133: legacy 'Submitted'/'Approved' casing lock bypass korto.
+            $status = strtolower(trim((string) $task->status));
+            if (in_array($status, ['approved', 'cancelled'], true)) {
                 throw new \DomainException('This task is closed.');
             }
             // V98: submitted/QA review cholakale assignee checklist
             // tick/untick kore reviewer er evidence bodle dite parto
             // (V96 sudhu status move atkato). Review e sudhu OM.
-            if (in_array($task->status, ['submitted', 'qa_review'], true)
+            if (in_array($status, ['submitted', 'qa_review'], true)
                 && ! $this->isManager($actor)) {
                 throw new \DomainException('Checklist is locked during review. Ask OM.');
             }
@@ -476,7 +478,7 @@ class TaskService
                 ]);
             }
             $total = $task->checklist()->count();
-            if ($total > 0 && ! in_array($task->status, ['submitted', 'qa_review'], true)) {
+            if ($total > 0 && ! in_array($status, ['submitted', 'qa_review'], true)) {
                 $task->update(['progress_percent' => (int) round(
                     $task->checklist()->where('is_done', true)->count() * 100 / $total)]);
             }
@@ -526,13 +528,14 @@ class TaskService
             // V96: closed task reassign kore assignee/due/priority bodlano
             // jeto — approved kaj onno jon er name e chole jeto, quality
             // history ulta-palta hoto.
-            if (in_array($task->status, ['approved', 'cancelled'], true)) {
+            $status = strtolower(trim((string) $task->status)); // V133
+            if (in_array($status, ['approved', 'cancelled'], true)) {
                 throw new \DomainException('This task is closed.');
             }
 
             // V102: submitted/qa_review obosthay reassign hole quality
             // credit onno jon er name e chole jeto.
-            if (in_array($task->status, ['submitted', 'qa_review'], true)) {
+            if (in_array($status, ['submitted', 'qa_review'], true)) {
                 throw new \DomainException('Finish quality review first, then reassign.');
             }
 

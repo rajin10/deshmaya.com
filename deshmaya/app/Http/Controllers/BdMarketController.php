@@ -148,7 +148,8 @@ class BdMarketController extends Controller
                 && $norm($n->country) === $countryKey
                 && $norm($n->body) === $norm($validated['body'] ?? '')
                 // V131: legacy 'Done' terminal dhora hoto na.
-                && (! in_array(strtolower(trim((string) $n->status)), ['done', 'closed'], true)
+                // V133: 'received' sample terminal — abar same sample deya jabe.
+                && (! in_array(strtolower(trim((string) $n->status)), ['done', 'closed', 'received'], true)
                     || strtolower(trim((string) $n->status)) === $newStatus));
         if ($duplicate) {
             return back()->withInput()
@@ -224,8 +225,8 @@ class BdMarketController extends Controller
         // V120: done/closed note reopen e create er duplicate
         // guard bypass hoto (partner reopen er motoi check).
         // V131: legacy 'Done' reopen duplicate guard bypass korto.
-        if (in_array(strtolower(trim((string) $note->status)), ['done', 'closed'], true)
-            && ! in_array($validated['status'], ['done', 'closed'], true)) {
+        if (in_array(strtolower(trim((string) $note->status)), ['done', 'closed', 'received'], true)
+            && ! in_array($validated['status'], ['done', 'closed', 'received'], true)) {
             $norm = fn ($v) => \App\Support\TextGuard::normKey($v);
             $duplicate = BdNote::where('type', $note->type)
                 // V130: future note reopen atkato (create e V129 bad chilo).
@@ -239,7 +240,7 @@ class BdMarketController extends Controller
                     && $norm($n->title) === $norm($note->title)
                     && $norm($n->country) === $norm($note->country)
                     && $norm($n->body) === $norm($note->body)
-                    && ! in_array(strtolower(trim((string) $n->status)), ['done', 'closed'], true));
+                    && ! in_array(strtolower(trim((string) $n->status)), ['done', 'closed', 'received'], true));
             if ($duplicate) {
                 return back()->withInput()
                     ->with('bd_error', 'This note is already saved.');
@@ -324,7 +325,7 @@ class BdMarketController extends Controller
         $newStatus = $validated['status'] ?? 'lead';
         $duplicate = BdPartner::all()
             ->reject(fn ($p) => ($p->created_at && $p->created_at->gt(now()))
-                || ($p->status === 'closed' && $newStatus !== 'closed'))
+                || (strtolower(trim((string) $p->status)) === 'closed' && $newStatus !== 'closed')) // V133 legacy 'Closed'
             ->contains(fn ($p) => $key($p->name) === $key($validated['name'])
                 && $key($p->country) === $key($validated['country'] ?? '')
                 && (empty($p->type) || empty($validated['type'] ?? null)

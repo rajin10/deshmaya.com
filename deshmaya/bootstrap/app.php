@@ -15,6 +15,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // TrimStrings strips NBSP/ZWSP too, so an invisible-only
+        // quote note became an empty clear before the controller
+        // guard could reject it. That endpoint trims itself.
+        $middleware->trimStrings(except: [
+            fn (Request $request): bool => $request->is('quotes/*/details'),
+        ]);
         $middleware->append(SecurityHeaders::class);
         $middleware->append(CountPageView::class);
         // V120: web group er seshe (StartSession er pore) —

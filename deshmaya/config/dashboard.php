@@ -64,6 +64,7 @@ return [
             'social' => 0,
             'quality_export' => 0,
             'viewer' => 0,
+            'team_member' => 0,
         ],
     ],
 
@@ -259,6 +260,15 @@ return [
                 'command' => ['overview'],
                 'people' => ['attendance'],
                 'reports' => ['reports'],
+            ],
+        ],
+        'team_member' => [
+            'sidebar' => [
+                'command' => ['overview'],
+                'people' => ['attendance'],
+                'work' => ['my_tasks', 'daily_updates'],
+                'conversation' => ['inbox', 'team_channel', 'announcements'],
+                'money' => ['salary_payroll'],
             ],
         ],
     ],

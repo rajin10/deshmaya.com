@@ -44,7 +44,7 @@
 
         <section class="dm-card" aria-label="Follow-up due">
             <h2>Follow-up due</h2>
-            <p class="dm-note">Overdue + next 7 days. Date range above does not change this list.</p>
+            <p class="dm-note">Overdue + next 7 days. Date range above does not change this list.@if (($source ?? 'all') !== 'all' || ($buyerType ?? '') !== '' || ($country ?? '') !== '') Source/type/country filter above does change it — clear the filter to see all follow-ups.@endif</p>
             @if (($followUpsTotal ?? 0) > count($followUps))
                 <p class="dm-note">Showing {{ count($followUps) }} of {{ $followUpsTotal }} follow-ups.</p>
             @endif
@@ -95,7 +95,7 @@
                     <button type="submit" class="dm-btn dm-btn-ghost" aria-label="Clear follow-up: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}">Clear follow-up</button>
                 </form>
             @empty
-                <p class="dm-note">No follow-up due in next 7 days.</p>
+                <p class="dm-note">@if (($source ?? 'all') !== 'all' || ($buyerType ?? '') !== '' || ($country ?? '') !== '')No follow-up due for this filter. Clear the filter to check all.@else No follow-up due in next 7 days.@endif</p>
             @endforelse
         </section>
 
@@ -589,7 +589,10 @@ else if(!f.el.value){f.el.value=saved;}});
 // browser e — phone/email-like hole save na, purono muche dao.
 // Draft 24 ghonta pore expire.
 var dmContactLike=function(v){return /[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(v)
-||(v.replace(/\D/g,'').length>=9&&/(?:^|\s)(?:\+|0)\d/.test(v));};
+// V134: + chara international number ar "at ... dot" email
+// o draft e theke jeto.
+||/\b\w+\s+at\s+\w+\s+dot\s+\w+/i.test(v)
+||v.replace(/\D/g,'').length>=9;};
 var dmSaveDraft=function(k,v){if(dmContactLike(v)){localStorage.removeItem(k);
 localStorage.removeItem(k+'-at');return;}
 localStorage.setItem(k,v);localStorage.setItem(k+'-at',String(Date.now()));};

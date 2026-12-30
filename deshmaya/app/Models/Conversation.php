@@ -15,6 +15,9 @@ class Conversation extends Model
 
     protected $fillable = ['type', 'title', 'task_id', 'created_by', 'last_message_at'];
 
+    /** Broadcast announcement message id (transient, not a column). */
+    public ?int $broadcastMessageId = null;
+
     protected function casts(): array
     {
         return ['last_message_at' => 'datetime'];

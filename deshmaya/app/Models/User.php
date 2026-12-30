@@ -58,7 +58,7 @@ class User extends Authenticatable implements FilamentUser
         // V123: admin er role sales/bd/quality ba null holeo
         // operation-manager panel khulbe — na hole owner nijer
         // dashboard thekei lock-out (role panelId-i ekmatro poth chilo).
-        if (in_array($panel->getId(), ['operation-manager', 'sales-manager', 'business-development', 'quality-export'], true)
+        if (in_array($panel->getId(), ['operation-manager', 'sales-manager', 'business-development', 'quality-export', 'team'], true)
             && ($this->is_admin || $this->isOperationManager())) {
             return true;
         }
@@ -73,6 +73,7 @@ class User extends Authenticatable implements FilamentUser
             'sales-manager' => '/sales',
             'business-development' => '/business-development',
             'quality-export' => '/quality-export',
+            'team' => '/team',
             'operation-manager' => '/operations',
             default => $this->is_admin ? '/admin' : '/operations',
         };

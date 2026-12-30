@@ -48,6 +48,23 @@ class DateInput
         };
     }
 
+    /**
+     * V134: legacy stored date (1999/2040) unchanged pathale
+     * cholbe — note/status-only save date validation e atke
+     * jeto. Bodlale strict day() rule-i cholbe.
+     */
+    public static function dayOrSame(?string $stored): Closure
+    {
+        $day = self::day();
+
+        return function (string $attribute, mixed $value, Closure $fail) use ($day, $stored): void {
+            if ($stored !== null && $value === $stored) {
+                return;
+            }
+            $day($attribute, $value, $fail);
+        };
+    }
+
     /** Validation rule for a datetime-local input. */
     public static function moment(): Closure
     {

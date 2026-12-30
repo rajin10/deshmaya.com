@@ -197,8 +197,10 @@ class PayrollService
                 if ($s->effective_from
                     && $s->effective_from->toDateString() > $capEnd->toDateString()) continue;
                 // V100: deactivated / non-staff account gets no payslip.
-                if ($s->user && (($s->user->role === null && ! $s->user->is_admin)
-                    || $s->user->is_active === false)) continue;
+                // V134: soft-deleted user relation e null — age
+                // guard bypass kore deleted loker payslip banto.
+                if (! $s->user || ($s->user->role === null && ! $s->user->is_admin)
+                    || $s->user->is_active === false) continue;
                 $uid = $s->user_id;
                 $absent = $late = $otMinutes = 0;
                 $absentDates = [];

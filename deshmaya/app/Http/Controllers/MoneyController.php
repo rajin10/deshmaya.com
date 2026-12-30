@@ -20,7 +20,7 @@ class MoneyController extends Controller
     public function saveStructure(Request $request, PayrollService $payroll): JsonResponse|RedirectResponse
     {
         $v = $request->validate([
-            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'user_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')], // V134: soft-deleted id raw 404 na
             'basic' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
             'allowances_total' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'overtime_rate_per_hour' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
@@ -123,7 +123,7 @@ class MoneyController extends Controller
     public function storeAdvance(Request $request, PayrollService $payroll): JsonResponse|RedirectResponse
     {
         $v = $request->validate([
-            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'user_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')], // V134: soft-deleted id raw 404 na
             'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
             'reason' => ['required', 'string', 'max:500', \App\Support\TextGuard::visible()], // V127: ZWSP reason na
             '_idem' => ['nullable', 'string', 'max:64'],
@@ -241,6 +241,6 @@ class MoneyController extends Controller
     {
         if ($request->expectsJson()) return response()->json(['ok' => false, 'message' => $message], 422);
         // V125: manual withInput password session e rekhe dito.
-        return back()->exceptInput(['password'])->with('money_error', $message);
+        return back()->exceptInput('password')->with('money_error', $message);
     }
 }

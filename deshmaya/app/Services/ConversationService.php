@@ -343,8 +343,9 @@ class ConversationService
                 if ($firstBody === $body && $participantIds === $wantedIds
                     && (bool) ($first?->is_urgent ?? false) === $urgent) {
                     $existing = $candidate->fresh(['participants', 'messages']);
-                    $existing->setAttribute('_broadcast_message_id',
-                        $candidate->messages()->orderBy('id')->value('id'));
+                    $firstId = $candidate->messages()->orderBy('id')->value('id');
+                    $existing->broadcastMessageId =
+                        $firstId !== null ? (int) $firstId : null;
 
                     return $existing;
                 }
@@ -362,13 +363,13 @@ class ConversationService
             // V110: pin er jonno created message id rakha —
             // latest() nile instant reply pin hoye jeto.
             $message = $this->send($actor, $conversation, $body, [], $urgent);
-            $conversation->setAttribute('_broadcast_message_id', $message->id);
+            $conversation->broadcastMessageId = $message->id;
             Audit::log('conversation.broadcast', $conversation, after: [
                 'recipients' => $recipients->count(), 'urgent' => $urgent,
             ], actor: $actor);
 
             $fresh = $conversation->fresh(['participants', 'messages']);
-            $fresh->setAttribute('_broadcast_message_id', $message->id);
+            $fresh->broadcastMessageId = $message->id;
 
             return $fresh;
         });
@@ -413,6 +414,10 @@ class ConversationService
                     // V118: private local disk — public link e
                     // keu file pabe na, route diye access check.
                     $path = $attachment->store('conversations/'.$conversation->id, 'local');
+                    // V134: store false hole faka message na.
+                    if (! is_string($path) || $path === '') {
+                        throw new \DomainException('File could not be saved. Try again.');
+                    }
                     $uploadedPaths[] = $path;
                     $stored[] = [
                         'path' => $path,

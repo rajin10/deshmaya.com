@@ -636,7 +636,7 @@ class ReportExportController extends Controller
 
         // V125: role-change password session e jabe na.
         // Create form er current/confirm password o na.
-        return back()->exceptInput(['password', 'password_confirmation', 'current_password'])
+        return back()->exceptInput('password', 'password_confirmation', 'current_password')
             ->with('control_error', $message);
     }
 }

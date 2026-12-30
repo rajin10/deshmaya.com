@@ -500,16 +500,19 @@ class BdMarket extends Page
         // list e thake na; naam ta row te dao jate form e
         // selected option dekhay, save e owner muche na jay.
         if ($hasAssign) {
-            $assigneeRows = User::query()
+            // V134: owner soft-deleted hole naam/inactive
+            // lukiye "unassigned" mone hoto, assign dead-end.
+            $assigneeRows = User::withTrashed()
                 ->whereIn('id', collect($this->latest)
                     ->pluck('assigned_to')->filter()->unique())
-                ->get(['id', 'name', 'is_active'])->keyBy('id');
+                ->get(['id', 'name', 'is_active', 'deleted_at'])->keyBy('id');
             $this->latest = collect($this->latest)->map(fn ($r) => [
                 ...$r,
                 'assignee_name' => ! empty($r['assigned_to'])
                     ? ($assigneeRows[$r['assigned_to']]->name ?? null) : null,
                 'assignee_inactive' => ! empty($r['assigned_to'])
-                    && ($assigneeRows[$r['assigned_to']]->is_active ?? true) === false,
+                    && (($assigneeRows[$r['assigned_to']]->is_active ?? true) === false
+                        || ! empty($assigneeRows[$r['assigned_to']]->deleted_at)),
             ])->all();
         }
         $this->csvRows = collect($this->latest)
@@ -714,7 +717,8 @@ class BdMarket extends Page
             // 30 er baire hariye jeto, status/delete dead end.
             $this->partners = BdPartner::query()->tap($notFuture)
                 ->orderByRaw("CASE WHEN LOWER(TRIM(status)) = 'closed' THEN 1 ELSE 0 END")
-                ->latest()->limit(50)->get()
+                // V134: purono active partner age (cap-50).
+                ->oldest()->limit(50)->get()
                 // V100: partner/note/calendar raw display hoto —
                 // purono row te contact thakle sob BD dekhto.
                 ->map(fn (BdPartner $p) => [
@@ -746,7 +750,9 @@ class BdMarket extends Page
                     ->where('type', $type)
                     // V131: received o terminal — cap-10 te open note lukato.
                     ->orderByRaw("CASE WHEN LOWER(TRIM(status)) IN ('done','closed','received') THEN 1 ELSE 0 END")
-                    ->latest()->limit(10)->get()
+                    // V134: purono open note age — cap-10 te
+                    // oldest open hariye unactionable hoto.
+                    ->oldest()->limit(10)->get()
                     ->map(fn (BdNote $n) => [
                         'id' => $n->id, 'title' => $this->maskText($n->title),
                         'body' => $this->maskText($n->body),
@@ -908,10 +914,11 @@ class BdMarket extends Page
 
         // Follow-up due list: overdue + next 7 days (52).
         if ($hasAssign) {
-            $names = User::query()->pluck('name', 'id');
+            // V134: trashed owner er naam/flag o dekhabe.
+            $names = User::withTrashed()->pluck('name', 'id');
             // V122: inactive owner er follow-up normal dekhaito
             // — BD bujhto na OM ke bolte hobe.
-            $activeFlags = User::query()->pluck('is_active', 'id');
+            $activeFlags = User::withTrashed()->pluck('is_active', 'id');
             // V109: cap 15 silent chilo — due list er total.
             // V115: country filter follow-up e lagto na — UK
             // filter koreo Malaysia row te assign form asto.
@@ -1118,9 +1125,12 @@ class BdMarket extends Page
                     ? BdPartner::where('created_by', $user->id)->whereBetween('created_at', [$monthStart, now()])->count() : 0],
                 ['label' => 'My open tasks', 'value' => Schema::hasTable('tasks')
                     ? Task::query()->tap($notFuture)->where('assigned_to', $user->id)
-                        ->whereIn('status', Task::OPEN_STATUSES)->count() : 0],
+                        // V133: legacy 'New' scorecard e asto na.
+                        ->whereRaw('LOWER(TRIM(status)) IN ('.implode(',', array_fill(0,
+                            count(Task::OPEN_STATUSES), '?')).')', Task::OPEN_STATUSES)->count() : 0],
                 ['label' => 'My done tasks', 'value' => Schema::hasTable('tasks')
-                    ? Task::where('assigned_to', $user->id)->where('status', 'approved')
+                    ? Task::where('assigned_to', $user->id)
+                        ->whereRaw("LOWER(TRIM(status)) = 'approved'")
                         // V101: updated_at diye count hoto — pore row
                         // update hole ager month er done kaj ei
                         // month e count hoto. completed_at asol.

@@ -141,7 +141,7 @@ class QuoteRequestController extends Controller
             }
 
             QuoteRequest::query()->create($data + [
-                'product_name' => $product?->name,
+                'product_name' => ($product?->name ?? $request->input('product_name')) /* V134 snapshot */,
                 'ip' => $request->ip(),
                 'user_agent' => $request->userAgent()
                     ? Str::limit($request->userAgent(), 1000, '')
@@ -153,7 +153,7 @@ class QuoteRequestController extends Controller
         } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
             report($e);
             QuoteRequest::query()->create($data + [
-                'product_name' => $product?->name,
+                'product_name' => ($product?->name ?? $request->input('product_name')) /* V134 snapshot */,
                 'ip' => $request->ip(),
                 'user_agent' => $request->userAgent()
                     ? Str::limit($request->userAgent(), 1000, '')
@@ -163,7 +163,7 @@ class QuoteRequestController extends Controller
         }
 
         if ($created) {
-            $data['product_name'] = $product?->name;
+            $data['product_name'] = ($product?->name ?? $request->input('product_name')) /* V134 snapshot */;
             unset($data['product_id']);
             // V128: notification email/queue fail hole buyer
             // 500 peto, lead o hariye jeto. Lead save-i asol,

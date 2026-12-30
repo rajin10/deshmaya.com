@@ -118,7 +118,7 @@
                                         <option value="">No owner</option>
                                         @if (! empty($quote['owner_id']) && empty($quote['owner_in_list']))
                                             {{-- V107: current owner list e nai (inactive/onno role) — selected option na thakle Set owner e muche jeto. --}}
-                                            <option value="{{ $quote['owner_id'] }}" @selected((string) ($dmOldQuote ? old('assigned_to', $quote['owner_id']) : $quote['owner_id']) === (string) $quote['owner_id'])>{{ $quote['owner'] }}@if (! empty($quote['owner_inactive'])) (inactive)@endif</option>
+                                            <option value="{{ $quote['owner_id'] }}" @selected((string) ($dmOldQuote ? old('assigned_to', $quote['owner_id']) : $quote['owner_id']) === (string) $quote['owner_id'])>{{ $quote['owner'].(! empty($quote['owner_inactive']) ? ' (inactive)' : '') }}</option>
                                         @endif
                                         @foreach ($owners as $owner)
                                             <option value="{{ $owner['id'] }}" @selected((string) ($dmOldQuote ? old('assigned_to', $quote['owner_id']) : $quote['owner_id']) === (string) $owner['id'])>{{ $owner['name'] }}</option>

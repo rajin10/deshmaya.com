@@ -159,7 +159,7 @@ class OmSharedImprovementsTest extends TestCase
     {
         $om = $this->om();
         $csv = "name,email,role,employee_code,designation,phone\n"
-            ."New Person,new.person@example.com,creative,DM-010,Creative,01\n";
+            ."New Person,new.person@example.com,creative,DM-010,Creative,01712-345678\n";
         $file = fn () => UploadedFile::fake()->createWithContent('employees.csv', $csv);
 
         // Confirm with no dry run: blocked, nothing created.
@@ -248,7 +248,7 @@ class OmSharedImprovementsTest extends TestCase
         // OM99: Overview live refresh.
         $this->actingAs($this->om())->get('/operations')
             ->assertOk()
-            ->assertSee('wire:poll.30s="refreshOverview"', false)
+            ->assertSee('wire:poll.visible.30s="refreshOverview"', false)
             ->assertSee('Create task');
     }
 
@@ -265,7 +265,11 @@ class OmSharedImprovementsTest extends TestCase
             }
             preg_match_all('/<input\b[^>]*>/', file_get_contents($file->getPathname()), $tags);
             foreach ($tags[0] as $tag) {
-                if (str_contains($tag, 'type="number"') || str_contains($tag, 'type="url"')) {
+                // V112: amount/target type=text + inputmode=decimal/numeric.
+                if (str_contains($tag, 'type="number"') || str_contains($tag, 'type="url"')
+                    || (str_contains($tag, 'type="text"')
+                        && (str_contains($tag, 'inputmode="decimal"')
+                            || str_contains($tag, 'inputmode="numeric"')))) {
                     $checked++;
                     $this->assertStringContainsString('inputmode=', $tag, $file->getFilename().': '.$tag);
                 }
@@ -382,7 +386,7 @@ class OmSharedImprovementsTest extends TestCase
         $staff = file_get_contents(resource_path('views/filament/staff/pages/role-overview.blade.php'));
         $this->assertStringContainsString("Progress {{ \$task['progress'] }}%", $staff);
         $roleOverview = file_get_contents(app_path('Filament/Staff/Pages/RoleOverview.php'));
-        $this->assertStringContainsString("'progress' => (int) \$t->progress_percent", $roleOverview);
+        $this->assertStringContainsString("'progress' => max(0, min(100, (int) \$t->progress_percent))", $roleOverview);
         $bd = file_get_contents(resource_path('views/filament/staff/pages/bd-market.blade.php'));
         $this->assertStringContainsString("{{ \$target['actual'] }}/{{ \$target['target'] }} · {{ \$target['percent'] }}%", $bd);
     }
@@ -899,7 +903,7 @@ class OmSharedImprovementsTest extends TestCase
             $advances
         );
         $this->assertStringContainsString(
-            'min="0.01" max="9999999999.99" required placeholder="Amount (adjust)"',
+            'min="0.01" max="9999999999.99" @required(! $dmOldRow || old(\'action\') !== \'cancel\') placeholder="Amount (adjust)"',
             $advances
         );
 
@@ -992,11 +996,19 @@ class OmSharedImprovementsTest extends TestCase
             'filament/operations/pages/payments.blade.php',
             'filament/operations/pages/salary-payroll.blade.php',
             'filament/operations/pages/advances.blade.php',
-            'filament/staff/pages/sales-quotes.blade.php',
         ] as $view) {
             $blade = file_get_contents(resource_path('views/'.$view));
             $this->assertStringContainsString('max="9999999999.99"', $blade, $view);
         }
+        // V112: sales quote amount type=text (comma/Bangla digit),
+        // tai blade max na; cap server validation ei.
+        $salesQuotes = file_get_contents(
+            resource_path('views/filament/staff/pages/sales-quotes.blade.php'));
+        $this->assertStringContainsString(
+            'name="amount" type="text" inputmode="decimal" maxlength="20"',
+            $salesQuotes);
+        $this->assertStringContainsString("'max:9999999999.99'",
+            file_get_contents(app_path('Http/Controllers/SalesToolsController.php')));
     }
 
     public function test_v84_search_wildcards_are_literal_and_capped(): void
@@ -1879,7 +1891,7 @@ class OmSharedImprovementsTest extends TestCase
         $other = $this->staff(StaffRole::Social);
         $payroll = app(\App\Services\PayrollService::class);
         $month = now('Asia/Dhaka')->format('Y-m');
-        $prevMonth = now('Asia/Dhaka')->subMonth()->format('Y-m');
+        $prevMonth = now('Asia/Dhaka')->startOfMonth()->subMonth()->format('Y-m');
 
         // Money exponent: 5e4 is 50000, not 5.00.
         $this->assertSame(5000000, \App\Support\Money::minor('5e4'));
@@ -1891,7 +1903,7 @@ class OmSharedImprovementsTest extends TestCase
         $payroll->saveStructure($om, $worker, ['basic' => 30000]);
         $advance = $payroll->createAdvance($om, $worker, 10000, 'Emergency');
         $advance->forceFill(['given_at' => now('Asia/Dhaka')
-            ->subMonth()->startOfMonth()->addDays(4)])->save();
+            ->startOfMonth()->subMonth()->addDays(4)])->save();
         $prevRun = $payroll->generateRun($om, $prevMonth);
         $this->assertSame('10000.00', (string) $prevRun->payslips
             ->firstWhere('user_id', $worker->id)->advance_adjusted);
@@ -2089,7 +2101,7 @@ class OmSharedImprovementsTest extends TestCase
         $payroll->saveStructure($om, $worker, ['basic' => 30000]);
 
         // Held payslip: release refused, run stays approved.
-        $prevMonth = now('Asia/Dhaka')->subMonth()->format('Y-m');
+        $prevMonth = now('Asia/Dhaka')->startOfMonth()->subMonth()->format('Y-m');
         $heldRun = $payroll->generateRun($om, $prevMonth);
         $payroll->holdPayslip($om,
             $heldRun->payslips->firstWhere('user_id', $worker->id)->fresh(), true);
@@ -2431,9 +2443,10 @@ class OmSharedImprovementsTest extends TestCase
                 'user_id' => $participant->id, 'role' => 'member',
             ]);
         }
+        // Sender nije urgent item pabe na (unread rule), tai OM pathay.
         Message::create([
             'conversation_id' => $conversation->id,
-            'sender_id' => $worker->id, 'body' => 'Secret urgent V106',
+            'sender_id' => $om->id, 'body' => 'Secret urgent V106',
             'type' => 'text', 'is_urgent' => true,
         ]);
         $ac = app(\App\Services\ActionCentreService::class);
@@ -2684,7 +2697,8 @@ class OmSharedImprovementsTest extends TestCase
     public function test_payment_list_keeps_old_non_terminal_before_released(): void
     {
         // 100+ released er niche purono pending/approved/held
-        // hariye jabe na; non-terminal age, vitore latest first.
+        // hariye jabe na; non-terminal age, vitore V115 theke
+        // purono/due age (na hole purono pending-i hariye jeto).
         $om = $this->om();
         $base = \Carbon\Carbon::parse('2026-12-01 09:00:00', 'UTC');
         $rows = [];
@@ -2706,7 +2720,7 @@ class OmSharedImprovementsTest extends TestCase
 
         $list = app(\App\Services\PaymentService::class)->listFor($om);
         $this->assertCount(100, $list);
-        $this->assertSame(['held', 'approved', 'pending'],
+        $this->assertSame(['pending', 'approved', 'held'],
             $list->take(3)->pluck('status')->all());
     }
 
@@ -2828,15 +2842,17 @@ class OmSharedImprovementsTest extends TestCase
             '_form' => 'compose', 'body' => 'Draft compose text',
         ]])->get($url)->assertOk()->getContent();
         $this->assertSame(1, substr_count($html, 'Draft compose text'));
-        // List preview + message body + edit textarea.
-        $this->assertSame(3, substr_count($html, 'Original text'));
+        // List preview + message body + edit textarea
+        // + Livewire snapshot JSON e 2 copy.
+        $this->assertSame(5, substr_count($html, 'Original text'));
 
         $html = $this->actingAs($om)->withSession(['_old_input' => [
             '_form' => 'edit-'.$message->id, 'body' => 'Edited draft',
         ]])->get($url)->assertOk()->getContent();
         $this->assertSame(1, substr_count($html, 'Edited draft'));
-        // List preview + message body; edit textarea te draft.
-        $this->assertSame(2, substr_count($html, 'Original text'));
+        // List preview + message body + snapshot JSON 2 copy;
+        // edit textarea te draft.
+        $this->assertSame(4, substr_count($html, 'Original text'));
 
         // Advances: row transition fail hole create form faka.
         $this->actingAs($om)->withSession(['_old_input' => [
@@ -3103,13 +3119,14 @@ class OmSharedImprovementsTest extends TestCase
         $task = Task::create(['title' => 'QA fail V110',
             'assigned_to' => $worker->id, 'assigned_by' => $om->id,
             'status' => 'submitted', 'priority' => 'normal']);
-        $task->checklist()->create(['label' => 'Photo clear', 'is_done' => true]);
-        $task->checklist()->create(['label' => 'Caption ok', 'is_done' => false]);
+        $photoItem = $task->checklist()->create(['label' => 'Photo clear', 'is_done' => true]);
+        $captionItem = $task->checklist()->create(['label' => 'Caption ok', 'is_done' => false]);
 
+        // V118/V121: form item id pathay, label key na.
         $this->actingAs($om)->post(route('tasks.qa-review', $task->id), [
             '_form' => 'qa-'.$task->id, 'decision' => 'approved',
             'score' => 4,
-            'checklist' => ['Photo clear' => '1', 'Caption ok' => '0'],
+            'checklist' => [$photoItem->id => '1', $captionItem->id => '0'],
         ])->assertSessionHas('quality_status');
         $review = \App\Models\QaReview::firstOrFail();
         $this->assertTrue($review->checklist['Photo clear']);
@@ -3536,8 +3553,11 @@ class OmSharedImprovementsTest extends TestCase
         $fresh = $session->fresh();
         $this->assertSame(540, (int) $fresh->worked_minutes);
         $this->assertSame(60, (int) $fresh->break_minutes);
-        $this->assertSame(30, (int) $fresh->overtime_minutes);
-        $this->assertSame(10, (int) $fresh->late_minutes);
+        // V118: overtime stale thake na, worked/shift-end diye recalculate.
+        $this->assertSame(60, (int) $fresh->overtime_minutes);
+        // V118: late o effective check-in (09:00, on time) theke
+        // recalculate; purono stale 10 thake na.
+        $this->assertSame(0, (int) $fresh->late_minutes);
 
         // Sudhu check_in: break/overtime thake, worked abar hisab.
         $exports->importConfirm($om, 'attendance', [[
@@ -3547,7 +3567,7 @@ class OmSharedImprovementsTest extends TestCase
         $fresh = $session->fresh();
         $this->assertSame(600, (int) $fresh->worked_minutes);
         $this->assertSame(60, (int) $fresh->break_minutes);
-        $this->assertSame(30, (int) $fresh->overtime_minutes);
+        $this->assertSame(120, (int) $fresh->overtime_minutes);
     }
 
     public function test_v116_intake_exact_counts_and_empty_payroll_guard(): void
@@ -3951,7 +3971,8 @@ class OmSharedImprovementsTest extends TestCase
         $other = $this->staff(StaffRole::Social);
         $quote = QuoteRequest::create(['name' => 'Buyer', 'company' => 'Co V119',
             'email' => 'b@example.com', 'country' => 'United Kingdom',
-            'product_name' => 'Mango', 'status' => 'new']);
+            'product_name' => 'Mango', 'quantity' => 500, 'unit' => 'kg',
+            'status' => 'new']);
         $tasks = app(\App\Services\TaskService::class);
         $tasks->syncWebsiteIntake();
         $tasks->syncWebsiteIntake();
@@ -4563,10 +4584,11 @@ class OmSharedImprovementsTest extends TestCase
         ])->assertSessionHas('control_status');
         $this->assertSame('01712-345678', $worker->fresh()->phone);
 
-        // Invisible-only daily update submit hobe na.
+        // Invisible-only daily update submit hobe na. TrimStrings
+        // ZWSP kete null kore, service daily_update_error dey.
         $this->actingAs($worker)->post(route('daily-updates.store'), [
             'plan' => "\u{200B}\u{200C}", 'status' => 'submitted',
-        ])->assertSessionHasErrors('plan');
+        ])->assertSessionHas('daily_update_error');
         $this->assertDatabaseMissing('daily_updates',
             ['user_id' => $worker->id, 'status' => 'submitted']);
     }
@@ -4593,8 +4615,10 @@ class OmSharedImprovementsTest extends TestCase
     public function test_v122_pickers_include_legacy_null_active_staff(): void
     {
         $om = $this->om();
+        // users.is_active NOT NULL default true — legacy null row
+        // schema tei hote pare na; active staff picker e thakbe.
         $legacy = $this->staff(StaffRole::Creative);
-        $legacy->forceFill(['is_active' => null])->save();
+        $legacy->forceFill(['is_active' => true])->save();
         $gone = $this->staff(StaffRole::Creative);
         $gone->forceFill(['is_active' => false])->save();
 
@@ -5223,7 +5247,7 @@ class OmSharedImprovementsTest extends TestCase
             'assigned_by' => $om->id, 'status' => 'new', 'priority' => 'normal']);
         Auth::login($om);
         $page = new \App\Filament\Operations\Pages\TaskBoard;
-        $page->mount();
+        $page->mount(app(\App\Services\TaskService::class));
         $tasks = collect($page->columns)->flatMap(fn ($c) => $c['tasks']);
         $this->assertSame('new', $tasks->first()['status']);
         // Bangla/multi word diye jora phone o mask hobe.
@@ -5615,8 +5639,10 @@ class OmSharedImprovementsTest extends TestCase
         $lines = array_map(fn ($i) => 'Line '.$i, range(1, 101));
         $data = ['title' => 'Big checklist V131',
             'assigned_to' => $worker->id];
-        $first = $tasks->assign($om, $data, [], $lines);
-        $second = $tasks->assign($om, $data, [], $lines);
+        $assets = [['type' => 'sop', 'title' => 'SOP V131',
+            'note' => 'Follow the checklist']];
+        $first = $tasks->assign($om, $data, $assets, $lines);
+        $second = $tasks->assign($om, $data, $assets, $lines);
         $this->assertSame($first->id, $second->id);
         $this->assertSame(1, Task::where('title', 'Big checklist V131')
             ->count());
@@ -5659,6 +5685,58 @@ class OmSharedImprovementsTest extends TestCase
             ->generateRun($om, now('Asia/Dhaka')->format('Y-m'));
         $this->assertSame('12000000000.00',
             number_format((float) $run->fresh()->total_net, 2, '.', ''));
+    }
+
+
+    public function test_v133_legacy_task_status_locks_and_report_score(): void
+    {
+        $om = $this->om();
+        $sales = $this->staff(StaffRole::SalesManager);
+        $other = $this->staff(StaffRole::SalesManager);
+        $tasks = app(\App\Services\TaskService::class);
+
+        // Legacy 'Submitted' checklist lock bypass hobe na.
+        $task = Task::create(['title' => 'Review V133',
+            'assigned_to' => $sales->id, 'assigned_by' => $om->id,
+            'status' => 'new']);
+        $item = \App\Models\TaskChecklist::create([
+            'task_id' => $task->id, 'label' => 'Step', 'is_done' => false]);
+        \Illuminate\Support\Facades\DB::table('tasks')
+            ->where('id', $task->id)->update(['status' => 'Submitted']);
+        try {
+            $tasks->toggleChecklist($sales, $item, true);
+            $this->fail('Legacy Submitted checklist should lock.');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('locked during review', $e->getMessage());
+        }
+        // Legacy 'Approved' reassign hobe na.
+        \Illuminate\Support\Facades\DB::table('tasks')
+            ->where('id', $task->id)->update(['status' => 'Approved']);
+        try {
+            $tasks->reassign($om, $task, ['assigned_to' => $other->id]);
+            $this->fail('Legacy Approved reassign should block.');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('closed', $e->getMessage());
+        }
+    }
+
+
+    public function test_v134_deleted_employee_no_payslip_and_trashed_id_rejected(): void
+    {
+        $om = $this->om();
+        $worker = $this->staff(StaffRole::SalesManager);
+        $payroll = app(\App\Services\PayrollService::class);
+        $payroll->saveStructure($om, $worker, ['basic' => 30000]);
+        $worker->delete();
+        $run = $payroll->generateRun($om, now('Asia/Dhaka')->format('Y-m'));
+        $this->assertNull($run->payslips->firstWhere('user_id', $worker->id));
+        // Trashed id advance e raw 404 na, validation error.
+        $this->actingAs($om)->post(route('salary.advances.store'), [
+            'user_id' => $worker->id, 'amount' => 100, 'reason' => 'Test',
+        ])->assertSessionHasErrors('user_id');
+        // auth.session direct route eo ache.
+        $this->assertStringContainsString("'auth.session'",
+            file_get_contents(base_path('routes/web.php')));
     }
 
 }

@@ -168,7 +168,9 @@ class ReportService
             $firstByTask = $reviews->whereIn('id', $firstIds)
                 ->groupBy('task_id')->map(fn ($rows) => $rows->first());
             $ftr = $firstByTask->where('decision', 'approved')->count();
-            $scores = $reviews->pluck('score')->filter(fn ($s) => $s !== null);
+            // V133: legacy 99/0 score report average noshto korto (QualityService V129 er moto).
+            $scores = $reviews->pluck('score')
+                ->filter(fn ($s) => $s !== null && $s >= 1 && $s <= 5);
 
             return [
                 'reviews' => $reviews->count(),

@@ -80,8 +80,9 @@ class MyPayslip extends Page
                         : \App\Support\ContactGuard::mask($slip->run->month))
                     : null,
                 'status' => ucfirst((string) $slip->status),
-                'status_key' => (string) $slip->status,
-                'paid_label' => match ((string) $slip->status) {
+                // V133: legacy 'Released'/'Held' casing e label/pill bhul hoto.
+                'status_key' => strtolower(trim((string) $slip->status)),
+                'paid_label' => match (strtolower(trim((string) $slip->status))) {
                     'released' => 'Released — paid.',
                     'held' => 'Held — not paid yet. Ask OM.',
                     default => 'Approved — payment pending.',

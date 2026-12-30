@@ -842,8 +842,9 @@ class SalesImprovementsTest extends TestCase
         $home = new \App\Filament\Staff\Pages\RoleOverview;
         $home->mount();
         // V106: header deadline o Dhaka (row er moto), UTC na.
+        // V122: year shoho format.
         $this->assertSame($due->copy()->setTimezone('Asia/Dhaka')
-            ->format('d M, h:i A'), $home->nextDue);
+            ->format('d M Y, h:i A'), $home->nextDue);
     }
 
     public function test_v102_stale_quote_guard_and_amount_rules(): void
@@ -1015,12 +1016,13 @@ class SalesImprovementsTest extends TestCase
             'status' => 'planned', 'eta' => $eta,
             'note' => 'buyer@example.com',
         ]);
+        // V115: update form e note field nai — legacy note er
+        // jonno status edit atke thakbe na (guard store ei).
         $this->actingAs($om)->post(
             route('shipments.update', $leaky->id),
             ['status' => 'packing', 'eta' => $eta])
-            ->assertSessionHas('sales_error',
-                'Do not add phone or email in shipment details.');
-        $this->assertSame('planned', $leaky->fresh()->status);
+            ->assertSessionHas('sales_status');
+        $this->assertSame('packing', $leaky->fresh()->status);
 
         // Create form sudhu OM/admin dekhbe, Sales na.
         $this->actingAs($sales)->get('/sales/sales-tools')->assertOk()
@@ -1047,6 +1049,8 @@ class SalesImprovementsTest extends TestCase
                 'user_id' => $sales->id,
                 'work_date' => $day->toDateString(),
                 'check_in_at' => $checkedIn ? now() : null,
+                // V129: count status diye, check-in diye na.
+                'status' => $checkedIn ? 'present' : 'absent',
             ]);
         }
 
@@ -1860,7 +1864,8 @@ class SalesImprovementsTest extends TestCase
         $this->actingAs($sales);
         $payslipPage = new \App\Filament\Staff\Pages\MyPayslip;
         $payslipPage->mount();
-        $this->assertSame(['2026-12', '2026-11'],
+        // V122: month display format 'M Y', order ager motoi.
+        $this->assertSame(['Dec 2026', 'Nov 2026'],
             array_column($payslipPage->payslips, 'month'));
 
         Task::create(['title' => 'Waiting Ord V112',
@@ -2158,7 +2163,9 @@ class SalesImprovementsTest extends TestCase
             array_column($tools->shipments, 'id'));
         $this->assertArrayHasKey('Overdue', $tools->calendar);
         $this->assertArrayNotHasKey('Today', $tools->calendar);
-        $this->assertCount(105, $tools->dueGreetings);
+        // V119: due list 20 cap, total alada.
+        $this->assertCount(20, $tools->dueGreetings);
+        $this->assertSame(105, $tools->dueGreetingsTotal);
     }
 
     public function test_v117_past_eta_shipped_ok_planned_blocked(): void
@@ -2357,8 +2364,12 @@ class SalesImprovementsTest extends TestCase
             ->assertOk()->assertSee('Locked V118 Co')
             ->assertSee('ask OM to reassign')
             ->assertDontSee('Reply template')
-            ->assertDontSee('mailto:', false)
-            ->assertDontSee('wa.me', false);
+            // JS template string e 'mailto:'/'wa.me/' thakei;
+            // asol contact link/data thakbe na.
+            ->assertDontSee('href="mailto:', false)
+            ->assertDontSee('href="https://wa.me', false)
+            ->assertDontSee('a?bcc=evil@example.com', false)
+            ->assertDontSee('8801712345678', false);
 
         // Owner: sob ache, mailto ? encode kora.
         $this->actingAs($owner)->get('/sales/quotes?quote='.$quote->id)
@@ -2892,7 +2903,8 @@ class SalesImprovementsTest extends TestCase
     {
         $sales = $this->staffUser(StaffRole::SalesManager, 'Sales V120');
         $month = now('Asia/Dhaka')->format('Y-m');
-        $lastMonth = now('Asia/Dhaka')->subMonth()->format('Y-m');
+        // subMonth() Dec 31 e overflow kore December ei fire.
+        $lastMonth = now('Asia/Dhaka')->subMonthNoOverflow()->format('Y-m');
 
         $this->actingAs($sales)->post(route('sales-target.store'), [
             'target_quotes' => '7', 'month' => $month,
@@ -3080,9 +3092,10 @@ class SalesImprovementsTest extends TestCase
         $page = new \App\Filament\Staff\Pages\SalesTools;
         $page->mount();
         $row = collect($page->products)->firstWhere('id', $product->id);
-        $this->assertSame('Hidden', $row['name']);
+        // V122: masked product name e id (duplicate bojhar jonno).
+        $this->assertSame('Hidden #'.$product->id, $row['name']);
         $this->assertSame('Hidden', $row['category']);
-        $this->assertSame('Hidden',
+        $this->assertSame('Hidden #'.$product->id,
             collect($page->productOptions)->firstWhere('id', $product->id)['name']);
         $this->assertSame('Hidden', $page->priceNotes[0]['product']);
         $this->assertSame('Hidden', $page->newPriceNote['product']);
@@ -4066,6 +4079,9 @@ class SalesImprovementsTest extends TestCase
         $om = $this->staffUser(StaffRole::OperationManager);
         $shipment = \App\Models\Shipment::create(['product' => 'Mango',
             'country' => 'UK', 'status' => 'Delivered', 'created_by' => $om->id]);
+        // V131: model save e status canonical hoy — legacy row raw bosao.
+        \Illuminate\Support\Facades\DB::table('shipments')
+            ->where('id', $shipment->id)->update(['status' => 'Delivered']);
         $this->actingAs($om)->post(route('shipments.update', $shipment->id),
             ['status' => 'shipped'])->assertSessionHas('sales_error');
         $this->assertSame('Delivered', $shipment->fresh()->status);
@@ -4127,6 +4143,9 @@ class SalesImprovementsTest extends TestCase
             'country' => 'UK', 'status' => 'Delivered',
             'eta' => now('Asia/Dhaka')->subDay()->toDateString(),
             'created_by' => $om->id]);
+        // V131: model save e status canonical hoy — legacy row raw bosao.
+        \Illuminate\Support\Facades\DB::table('shipments')
+            ->where('id', $shipment->id)->update(['status' => 'Delivered']);
         $newEta = now('Asia/Dhaka')->subDays(2)->toDateString();
         $this->actingAs($om)->post(route('shipments.update', $shipment->id), [
             'status' => 'Delivered', 'eta' => $newEta,
@@ -4192,7 +4211,7 @@ class SalesImprovementsTest extends TestCase
         \Illuminate\Support\Facades\DB::table('shipments')
             ->where('id', $future->id)
             ->update(['created_at' => now()->addDay()]);
-        $this->actingAs($sales)->get('/sales-manager/sales-tools')
+        $this->actingAs($sales)->get('/sales/sales-tools')
             ->assertOk()->assertDontSee('Future mango V129');
     }
 
@@ -4202,7 +4221,8 @@ class SalesImprovementsTest extends TestCase
         $sales = $this->staffUser(StaffRole::SalesManager, 'Sales V130');
         $eta = now('Asia/Dhaka')->subDay()->toDateString();
 
-        // Legacy "Delivered " row thakle update diye duplicate na.
+        // V133: duplicate status-free — pair age thekei duplicate,
+        // ETA unchanged status-only edit atkabe na.
         Shipment::create(['product' => 'Mango V130', 'country' => 'UK',
             'status' => 'Delivered ', 'eta' => $eta,
             'created_by' => $om->id]);
@@ -4211,8 +4231,8 @@ class SalesImprovementsTest extends TestCase
             'created_by' => $om->id]);
         $this->actingAs($om)->post(route('shipments.update', $planned->id), [
             'status' => 'delivered', 'eta' => $eta,
-        ])->assertSessionHas('sales_error');
-        $this->assertSame('planned', $planned->fresh()->status);
+        ])->assertSessionHas('sales_status');
+        $this->assertSame('delivered', $planned->fresh()->status);
 
         // Future row legit edit atke dibe na.
         $papaya = Shipment::create(['product' => 'Papaya V130',
@@ -4395,6 +4415,53 @@ class SalesImprovementsTest extends TestCase
         ])->assertSessionHas('sales_status');
         $this->assertSame('packing', $b->fresh()->status);
         $this->assertSame('planned', $a->fresh()->status);
+    }
+
+
+    public function test_v133_held_past_eta_and_status_free_shipment_duplicate(): void
+    {
+        $om = $this->staffUser(StaffRole::OperationManager);
+        $eta = now('Asia/Dhaka')->addDays(6)->toDateString();
+        $this->actingAs($om)->post(route('shipments.store'), [
+            'product' => 'Mango V133', 'country' => 'UK',
+            'status' => 'planned', 'eta' => $eta, 'note' => 'Lot A',
+        ])->assertSessionHas('sales_status');
+        // Status alada holeo ek-i consignment abar na.
+        $this->post(route('shipments.store'), [
+            'product' => 'Mango V133', 'country' => 'UK',
+            'status' => 'packing', 'eta' => $eta, 'note' => 'Lot A',
+        ])->assertSessionHas('sales_error');
+        $this->assertSame(1, Shipment::where('product', 'Mango V133')->count());
+        // Held shipment past ETA te na.
+        $this->post(route('shipments.store'), [
+            'product' => 'Held V133', 'country' => 'UK', 'status' => 'held',
+            'eta' => now('Asia/Dhaka')->subDay()->toDateString(),
+        ])->assertSessionHas('sales_error');
+        $this->assertSame(0, Shipment::where('product', 'Held V133')->count());
+    }
+
+
+    public function test_v134_trashed_owner_assign_rejected_and_legacy_date_ok(): void
+    {
+        $sales = $this->staffUser(StaffRole::SalesManager);
+        $gone = $this->staffUser(StaffRole::SalesManager);
+        $quote = \App\Models\QuoteRequest::create([
+            'name' => 'Buyer V134', 'email' => 'v134@example.com',
+            'country' => 'UK', 'quantity' => 10, 'unit' => 'kg',
+            'status' => 'new', 'assigned_to' => $sales->id,
+        ]);
+        $gone->delete();
+        $this->actingAs($sales)->post(route('quotes.assign', $quote->id), [
+            'assigned_to' => $gone->id,
+        ])->assertSessionHasErrors('assigned_to');
+        $this->assertSame($sales->id, $quote->fresh()->assigned_to);
+        // Legacy follow-up 2040 unchanged rekhe note save hobe.
+        \Illuminate\Support\Facades\DB::table('quote_requests')
+            ->where('id', $quote->id)->update(['follow_up_at' => '2040-01-01']);
+        $this->actingAs($sales)->post(route('quotes.details', $quote->id), [
+            'note' => 'Note V134', 'follow_up_at' => '2040-01-01',
+        ])->assertSessionHas('quote_status');
+        $this->assertSame('Note V134', $quote->fresh()->note);
     }
 
 }

@@ -20,6 +20,7 @@ enum StaffRole: string
     case Accounts = 'accounts';
     case QualityExport = 'quality_export';
     case Viewer = 'viewer';
+    case TeamMember = 'team_member';
 
     public function label(): string
     {
@@ -33,6 +34,7 @@ enum StaffRole: string
             self::Accounts => 'Accounts & Finance',
             self::QualityExport => 'Quality & Export Ops',
             self::Viewer => 'Viewer / Auditor',
+            self::TeamMember => 'Team Member',
         };
     }
 
@@ -49,6 +51,7 @@ enum StaffRole: string
             self::Accounts => '#475569',
             self::QualityExport => '#65a30d',
             self::Viewer => '#6b7280',
+            self::TeamMember => '#1d6fe0',
         };
     }
 
@@ -65,6 +68,7 @@ enum StaffRole: string
             self::Accounts => 'ACCOUNTS',
             self::QualityExport => 'QUALITY',
             self::Viewer => 'VIEWER',
+            self::TeamMember => 'TEAM',
         };
     }
 
@@ -121,6 +125,7 @@ enum StaffRole: string
             self::SalesManager => 'sales-manager',
             self::BusinessDevelopment => 'business-development',
             self::QualityExport => 'quality-export',
+            self::TeamMember => 'team',
             default => 'operation-manager',
         };
     }

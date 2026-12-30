@@ -586,6 +586,14 @@ class ExportImportService
 
         if ($existing) {
             $existing->forceFill($data)->save();
+            // V134: import check-out bosale open break orphan
+            // thakto — closed day te on-break, end o hoto na.
+            if ($existing->check_out_at) {
+                \App\Models\AttendanceBreak::query()
+                    ->where('attendance_session_id', $existing->id)
+                    ->whereNull('ended_at')
+                    ->update(['ended_at' => $existing->check_out_at]);
+            }
 
             return 'updated';
         }

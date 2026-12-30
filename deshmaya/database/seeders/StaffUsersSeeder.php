@@ -33,7 +33,8 @@ class StaffUsersSeeder extends Seeder
             [
                 'name' => 'Bably',
                 'email' => 'bably@deshmaya.com',
-                'role' => StaffRole::BusinessDevelopment,
+                'role' => StaffRole::TeamMember,
+                'designation' => 'Team Member',
             ],
         ];
 
@@ -74,6 +75,13 @@ class StaffUsersSeeder extends Seeder
                 && app()->environment('production')
                 && filled($temporaryHash)) {
                 DB::table('users')->where('id', $user->id)->update(['password' => $temporaryHash]);
+            }
+
+            $temporaryTeamHash = config('staff.temporary_team_member_password_hash');
+            if ($staffUser['role'] === StaffRole::TeamMember
+                && app()->environment('production')
+                && filled($temporaryTeamHash)) {
+                DB::table('users')->where('id', $user->id)->update(['password' => $temporaryTeamHash]);
             }
 
             $temporaryQualityHash = config('staff.temporary_quality_export_password_hash');

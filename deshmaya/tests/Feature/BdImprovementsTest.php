@@ -4396,4 +4396,49 @@ class BdImprovementsTest extends TestCase
             ->firstWhere('id', $held->id)['status']);
     }
 
+
+    public function test_v133_received_note_and_legacy_closed_partner_readd(): void
+    {
+        $bd = $this->userWithRole(StaffRole::BusinessDevelopment);
+        // 'received' sample terminal — same sample abar deya jabe.
+        BdNote::create(['type' => 'sample', 'title' => 'Sample V133',
+            'country' => 'UK', 'status' => 'received', 'created_by' => $bd->id]);
+        $this->actingAs($bd)->post(route('bd.notes.store'), [
+            'type' => 'sample', 'title' => 'Sample V133',
+            'country' => 'UK', 'status' => 'open',
+        ])->assertSessionHas('bd_status');
+        $this->assertSame(2, BdNote::where('title', 'Sample V133')->count());
+        // Legacy 'Closed' partner notun lead hishebe abar add hobe.
+        $partner = BdPartner::create(['name' => 'Partner V133',
+            'country' => 'UK', 'type' => 'importer',
+            'status' => 'lead', 'created_by' => $bd->id]);
+        \Illuminate\Support\Facades\DB::table('bd_partners')
+            ->where('id', $partner->id)->update(['status' => 'Closed']);
+        $this->actingAs($bd)->post(route('bd.partners.store'), [
+            'name' => 'Partner V133', 'country' => 'UK',
+            'type' => 'importer', 'status' => 'lead',
+        ])->assertSessionHas('bd_status');
+        $this->assertSame(2, BdPartner::where('name', 'Partner V133')->count());
+    }
+
+
+    public function test_v134_trashed_owner_visible_and_filter_note(): void
+    {
+        $bd = $this->userWithRole(StaffRole::BusinessDevelopment);
+        $gone = $this->userWithRole(StaffRole::SalesManager);
+        \App\Models\QuoteRequest::create([
+            'name' => 'Buyer BD V134', 'email' => 'bdv134@example.com',
+            'country' => 'UK', 'quantity' => 5, 'unit' => 'kg',
+            'status' => 'new', 'assigned_to' => $gone->id,
+            'follow_up_at' => now('Asia/Dhaka')->addDay()->toDateString(),
+        ]);
+        $gone->delete();
+        $this->actingAs($bd)->get('/business-development/market?source=contact')
+            ->assertOk()
+            ->assertSee('No follow-up due for this filter');
+        $blade = file_get_contents(resource_path(
+            'views/filament/staff/pages/bd-market.blade.php'));
+        $this->assertStringContainsString('at\\s+\\w+\\s+dot', $blade);
+    }
+
 }
