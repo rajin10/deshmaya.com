@@ -8,7 +8,7 @@
             <h2>My personal information</h2>
             <div class="dm-profile-head">
                 <span class="dm-avatar dm-profile-avatar" aria-hidden="true">
-                    @if ($profile['photo_url'])<img src="{{ $profile['photo_url'] }}" alt=""> @else{{ $profile['initials'] }} @endif
+                    @if ($profile['photo_url'])<img src="{{ $profile['photo_url'] }}" alt="" loading="lazy"> @else{{ $profile['initials'] }} @endif
                 </span>
                 <div>
                     <strong>{{ $profile['name'] }}</strong>

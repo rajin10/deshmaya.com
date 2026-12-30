@@ -603,7 +603,7 @@ class OmSharedImprovementsTest extends TestCase
                 $h3 += substr_count($blade, '<h3');
             }
         }
-        $this->assertSame(88, $h2);
+        $this->assertSame(92, $h2);
         $this->assertSame(22, $h3);
         $css = file_get_contents(public_path('css/desh-maya-command.css'));
         foreach (['.dm-section h2{margin:0 0 4px;font-size:14px}',

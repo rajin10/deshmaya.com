@@ -238,6 +238,3 @@
 
     </div>
 </x-filament-panels::page>
-</x:parameter>
-</atem:invoke>
-</atem:function_calls>

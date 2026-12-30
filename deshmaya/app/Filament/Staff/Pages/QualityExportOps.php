@@ -71,6 +71,7 @@ class QualityExportOps extends Page
             ? Shipment::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status')
             : collect();
 
+        $this->pipeline = [];
         foreach (Shipment::STATUSES as $status) {
             $this->pipeline[] = [
                 'status' => $status,
