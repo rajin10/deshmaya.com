@@ -6,11 +6,28 @@
 @if (session('control_status'))<p class="dm-note" role="status">{{ session('control_status') }}</p>@endif
 @if (session('control_error'))<p class="dm-note dm-note-error" role="alert">{{ session('control_error') }}</p>@endif
 
+<details class="dm-card" open><summary><strong>Add a dashboard user</strong></summary>
+<p class="dm-note">Create a login with an email, password and role. Share the password securely with the new user.</p>
+<form method="POST" action="{{ route('employees.store') }}" class="dm-form-inline">@csrf
+<label>Name <input name="name" maxlength="255" required autocomplete="name" value="{{ old('name') }}" class="dm-input"></label>
+<label>Email <input name="email" type="email" maxlength="255" required autocomplete="email" value="{{ old('email') }}" class="dm-input"></label>
+<label>Role <select name="role" required class="dm-input" onchange="var manager = this.value === 'operation_manager'; this.form.reason.required = manager; this.form.current_password.required = manager">@if (old('role') === null)<option value="" disabled selected>Choose a role</option>@endif
+@foreach ($roleOptions as $value => $label)
+<option value="{{ $value }}" @selected(old('role') === $value)>{{ $label }}</option>@endforeach</select></label>
+<label>Password <input name="password" type="password" minlength="12" maxlength="1024" required autocomplete="new-password" class="dm-input"></label>
+<label>Confirm password <input name="password_confirmation" type="password" minlength="12" maxlength="1024" required autocomplete="new-password" class="dm-input"></label>
+<label>Designation <input name="designation" maxlength="120" value="{{ old('designation') }}" class="dm-input"></label>
+<label>Employee code <input name="employee_code" maxlength="40" value="{{ old('employee_code') }}" class="dm-input"></label>
+<label>Phone <input name="phone" type="tel" maxlength="40" value="{{ old('phone') }}" class="dm-input"></label>
+<label>Reason (required for Operation Manager) <input name="reason" maxlength="500" value="{{ old('reason') }}" class="dm-input"></label>
+<label>Your password (required for Operation Manager) <input name="current_password" type="password" maxlength="1024" autocomplete="current-password" class="dm-input"></label>
+<button type="submit" class="dm-btn dm-btn-primary">Create account</button></form></details>
+
 @if (empty($rows))<div class="dm-empty">No staff users yet. Import employees from Export / Import.</div>
 @else<label>Search person <input type="search" id="dm-employee-search" maxlength="120" class="dm-input" placeholder="Name, role, email, code" autocomplete="off" aria-label="Search person"></label>
 <p class="dm-note" id="dm-employee-count" role="status">{{ count($rows) }} people</p>
 <div class="dm-table-wrap"><table class="dm-table" id="dm-employee-table"><caption class="dm-sr-only">People list</caption>
-<thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Presence</th><th scope="col">Active</th><th scope="col">OM edit</th></tr></thead><tbody>
+<thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Presence</th><th scope="col">Active</th><th scope="col">OM edit</th><th scope="col">Delete account</th></tr></thead><tbody>
 @foreach ($rows as $row)<tr data-search="{{ \Illuminate\Support\Str::lower($row['name'].' '.$row['role_label'].' '.$row['designation'].' '.$row['email'].' '.$row['employee_code']) }}">
 <td data-label="Person"><span class="dm-avatar dm-avatar-sm" style="background:{{ $row['color'] }}">{{ $row['initials'] }}</span>
 <strong>{{ $row['name'] }}</strong><small>{{ $row['designation'] }} · {{ $row['email'] }} @if($row['employee_code']) · {{ $row['employee_code'] }} @endif</small></td>
@@ -27,8 +44,13 @@
 <input name="reason" maxlength="500" aria-label="Reason (role change)" placeholder="Reason (role change)" class="dm-input">
 <input name="password" type="password" autocomplete="current-password" aria-label="Your password (role change)" placeholder="Your password (role change)" class="dm-input">
 <button type="submit" class="dm-btn dm-btn-primary" aria-label="Save changes for {{ $row['name'] }}">Save</button></form></td>
+<td data-label="Delete account"><form method="POST" action="{{ route('employees.delete', $row['id']) }}" class="dm-form-inline" onsubmit="return confirm(@js('Delete '.$row['name'].' account? Dashboard access will stop; work history will be kept.'))">@csrf
+<input type="hidden" name="confirmation" value="1">
+<input name="reason" maxlength="500" required aria-label="Reason for deleting {{ $row['name'] }}" placeholder="Reason for deletion" class="dm-input">
+<input name="password" type="password" maxlength="1024" required autocomplete="current-password" aria-label="Your password to delete {{ $row['name'] }}" placeholder="Your password" class="dm-input">
+<button type="submit" class="dm-btn" aria-label="Delete account for {{ $row['name'] }}">Delete</button></form></td>
 </tr>@endforeach</tbody></table></div>@endif
-<p class="dm-note">Role change needs reason + your password. All changes are audit-logged. Deactivated users lose dashboard access immediately.</p>
+<p class="dm-note">Role change needs reason + your password. Account deletion needs your password and a reason; it preserves work history. Deactivated users lose dashboard access immediately. All changes are audit-logged.</p>
 <p class="dm-note" id="dm-employee-empty" hidden>No person found.</p>
 </section></div>
 <script>

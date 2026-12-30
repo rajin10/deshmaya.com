@@ -186,8 +186,12 @@ Route::middleware(['auth', EnsureActiveAccount::class])->group(function () {
         ->middleware('throttle:20,1')->name('imports.template');
     Route::post('/imports/{type}', [ReportExportController::class, 'import'])
         ->middleware('throttle:10,1')->name('imports.store');
+    Route::post('/employees', [ReportExportController::class, 'storeEmployee'])
+        ->middleware('throttle:10,1')->name('employees.store');
     Route::post('/employees/{user}/update', [ReportExportController::class, 'updateEmployee'])
         ->middleware('throttle:20,1')->name('employees.update');
+    Route::post('/employees/{user}/delete', [ReportExportController::class, 'deleteEmployee'])
+        ->middleware('throttle:10,1')->name('employees.delete');
     Route::post('/dashboard-options/{user}', [ReportExportController::class, 'updateDashboardOptions'])
         ->middleware('throttle:20,1')->name('dashboard-options.update');
     Route::post('/sop/templates', [ReportExportController::class, 'storeTemplate'])

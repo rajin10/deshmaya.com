@@ -10,7 +10,10 @@ use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -194,6 +197,114 @@ class ReportExportController extends Controller
         Audit::log($roleChange ? 'employee.role_changed' : 'employee.updated', $user, $before, $after, $v['reason'] ?? null, $request->user());
 
         return $this->ok($request, 'Employee updated.', ['user_id' => $user->id]);
+    }
+
+    /** OM creates a dashboard account for a selected staff role. */
+    public function storeEmployee(Request $request): JsonResponse|RedirectResponse
+    {
+        if (! $this->isManager($request->user())) {
+            return $this->fail($request, 'Employee control is Operation Manager only.', 403);
+        }
+
+        $v = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
+            'role' => ['required', 'in:'.implode(',', array_column(StaffRole::cases(), 'value'))],
+            'password' => ['required', 'string', 'min:12', 'max:1024', 'confirmed'],
+            'designation' => ['nullable', 'string', 'max:120'],
+            'employee_code' => ['nullable', 'string', 'max:40', Rule::unique('users', 'employee_code')],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'reason' => ['nullable', 'string', 'max:500'],
+            'current_password' => ['nullable', 'string', 'max:1024'],
+        ]);
+
+        $creatingManager = $v['role'] === StaffRole::OperationManager->value;
+        if ($creatingManager && empty($v['reason'])) {
+            return $this->fail($request, 'Creating an Operation Manager needs a reason.');
+        }
+        if ($creatingManager && (empty($v['current_password'])
+            || ! Hash::check($v['current_password'], (string) $request->user()->password))) {
+            return $this->fail($request, 'Creating an Operation Manager needs your password.');
+        }
+
+        $user = User::create([
+            'name' => $v['name'],
+            'email' => $v['email'],
+            'password' => $v['password'],
+            'role' => StaffRole::from($v['role']),
+            'designation' => $v['designation'] ?? null,
+            'employee_code' => $v['employee_code'] ?? null,
+            'phone' => $v['phone'] ?? null,
+            'is_active' => true,
+        ]);
+
+        Audit::log('employee.created', $user, null, [
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => $user->role?->value,
+            'designation' => $user->designation,
+            'employee_code' => $user->employee_code,
+            'is_active' => true,
+        ], $v['reason'] ?? null, $request->user());
+
+        return $this->ok($request, 'Employee account created.', ['user_id' => $user->id]);
+    }
+
+    /** OM removes an account while keeping the employee's business history. */
+    public function deleteEmployee(Request $request, User $user): JsonResponse|RedirectResponse
+    {
+        if (! $this->isManager($request->user())) {
+            return $this->fail($request, 'Employee control is Operation Manager only.', 403);
+        }
+
+        $v = $request->validate([
+            'reason' => ['required', 'string', 'max:500'],
+            'password' => ['required', 'string', 'max:1024'],
+            'confirmation' => ['accepted'],
+        ]);
+
+        if ($user->id === $request->user()->id) {
+            return $this->fail($request, 'You cannot delete your own account.');
+        }
+        if ($user->is_admin && ! $request->user()->is_admin) {
+            return $this->fail($request, 'Only an admin can delete an admin account.');
+        }
+        if (! Hash::check($v['password'], (string) $request->user()->password)) {
+            return $this->fail($request, 'Deleting an account needs your password.');
+        }
+
+        if ($user->isOperationManager()) {
+            $anotherManagerExists = User::query()->whereKeyNot($user->id)
+                ->where(fn ($query) => $query->where('is_active', true)->orWhereNull('is_active'))
+                ->where(fn ($query) => $query->where('role', StaffRole::OperationManager->value)
+                    ->orWhere('is_admin', true))
+                ->exists();
+
+            if (! $anotherManagerExists) {
+                return $this->fail($request, 'Last Operation Manager cannot be removed. Add another OM first.');
+            }
+        }
+
+        $before = [
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => $user->role?->value,
+            'is_active' => $user->is_active,
+        ];
+        Password::broker()->deleteToken($user);
+        DB::transaction(function () use ($user): void {
+            $user->forceFill([
+                'email' => 'deleted-user-'.$user->id.'@deleted.invalid',
+                'password' => Str::random(64),
+                'remember_token' => null,
+                'is_active' => false,
+            ])->save();
+            $user->delete();
+        });
+        Audit::log('employee.deleted', $user, $before, ['deleted_at' => $user->deleted_at?->toISOString()],
+            $v['reason'], $request->user());
+
+        return $this->ok($request, 'Employee account deleted. Business history has been kept.', ['user_id' => $user->id]);
     }
 
     /** OM sets per-user sidebar visibility (dashboard_options.sidebar). */

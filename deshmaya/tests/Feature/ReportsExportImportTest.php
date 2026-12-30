@@ -250,6 +250,104 @@ class ReportsExportImportTest extends TestCase
         $this->assertTrue(AuditLogs::canAccess());
     }
 
+    public function test_om_can_create_role_account_and_soft_delete_without_losing_history(): void
+    {
+        $om = $this->om();
+        $managerAccount = [
+            'name' => 'Second Manager',
+            'email' => 'second.manager@example.com',
+            'role' => StaffRole::OperationManager->value,
+            'password' => 'new-user-secret-123',
+            'password_confirmation' => 'new-user-secret-123',
+        ];
+        $this->actingAs($om)->post(route('employees.store'), $managerAccount)
+            ->assertSessionHas('control_error');
+        $this->assertDatabaseMissing('users', ['email' => 'second.manager@example.com']);
+        $this->actingAs($om)->post(route('employees.store'), $managerAccount + [
+            'reason' => 'Appoint second manager',
+            'current_password' => 'secret-password',
+        ])->assertSessionHas('control_status');
+        $this->assertDatabaseHas('users', [
+            'email' => 'second.manager@example.com',
+            'role' => StaffRole::OperationManager->value,
+        ]);
+
+        $response = $this->actingAs($om)->post(route('employees.store'), [
+            'name' => 'New Sales User',
+            'email' => 'new.sales@example.com',
+            'role' => StaffRole::SalesManager->value,
+            'password' => 'new-user-secret-123',
+            'password_confirmation' => 'new-user-secret-123',
+            'designation' => 'Sales',
+        ]);
+
+        $response->assertRedirect()->assertSessionHas('control_status');
+        $created = User::where('email', 'new.sales@example.com')->firstOrFail();
+        $this->assertSame(StaffRole::SalesManager, $created->role);
+        $this->assertTrue(Hash::check('new-user-secret-123', $created->password));
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'employee.created',
+            'actor_id' => $om->id,
+            'subject_id' => $created->id,
+        ]);
+        $this->actingAs($created)->get('/sales')->assertOk();
+
+        AttendanceSession::create([
+            'user_id' => $created->id,
+            'work_date' => '2026-12-28',
+            'status' => 'present',
+            'worked_minutes' => 480,
+        ]);
+
+        $this->actingAs($om)->post(route('employees.delete', $created), [
+            'confirmation' => '1',
+            'reason' => 'Account no longer needed',
+            'password' => 'secret-password',
+        ])->assertRedirect()->assertSessionHas('control_status');
+
+        $deleted = User::withTrashed()->findOrFail($created->id);
+        $this->assertNotNull($deleted->deleted_at);
+        $this->assertFalse((bool) $deleted->is_active);
+        $this->assertStringStartsWith('deleted-user-'.$created->id.'@', $deleted->email);
+        $this->assertDatabaseHas('attendance_sessions', ['user_id' => $created->id]);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'employee.deleted',
+            'actor_id' => $om->id,
+            'subject_id' => $created->id,
+            'reason' => 'Account no longer needed',
+        ]);
+        $this->assertDatabaseMissing('users', ['email' => 'new.sales@example.com']);
+        $this->actingAs($om)->post(route('employees.store'), [
+            'name' => 'Rehired Sales User',
+            'email' => 'new.sales@example.com',
+            'role' => StaffRole::SalesManager->value,
+            'password' => 'rehired-user-secret-123',
+            'password_confirmation' => 'rehired-user-secret-123',
+        ])->assertSessionHas('control_status');
+    }
+
+    public function test_non_manager_cannot_create_or_delete_employee_accounts(): void
+    {
+        $worker = $this->staff(StaffRole::Social);
+        $other = $this->staff(StaffRole::Creative);
+
+        $this->actingAs($worker)->post(route('employees.store'), [
+            'name' => 'Unauthorized',
+            'email' => 'unauthorized@example.com',
+            'role' => StaffRole::Viewer->value,
+            'password' => 'new-user-secret-123',
+            'password_confirmation' => 'new-user-secret-123',
+        ])->assertSessionHas('control_error');
+        $this->assertDatabaseMissing('users', ['email' => 'unauthorized@example.com']);
+
+        $this->actingAs($worker)->post(route('employees.delete', $other), [
+            'confirmation' => '1',
+            'reason' => 'Unauthorized delete attempt',
+            'password' => 'secret-password',
+        ])->assertSessionHas('control_error');
+        $this->assertNull($other->fresh()->deleted_at);
+    }
+
     public function test_dashboard_options_toggle_saves(): void
     {
         $om = $this->om();

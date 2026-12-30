@@ -48,7 +48,7 @@ class Employees extends Page
         $this->roleOptions = collect(StaffRole::cases())
             ->mapWithKeys(fn (StaffRole $r) => [$r->value => $r->label()])->all();
         try {
-            $this->rows = User::query()->whereNotNull('role')->orderBy('name')->limit(100)
+            $this->rows = User::query()->whereNotNull('role')->orderBy('name')
                 ->get()->map(fn (User $u) => [
                     'id' => $u->id, 'name' => $u->name, 'email' => $u->email,
                     'initials' => $u->initials(), 'designation' => $u->designationLabel(),
