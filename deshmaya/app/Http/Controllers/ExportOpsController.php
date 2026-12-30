@@ -118,8 +118,15 @@ class ExportOpsController extends Controller
         // muche jeto. Stamp na pathale purono form ager motoi
         // cholbe; blade sobsomoy pathay.
         $expected = $request->input('expected_updated_at');
-        if (is_string($expected) && $expected !== ''
-            && $expected !== $shipment->updated_at?->toDateTimeString()) {
+        // V137: legacy null updated_at row prothom edit e stamp
+        // bose; purono tab er faka stamp tokhon no-check hoye
+        // notun edit overwrite korto (tick V123 er motoi).
+        // Faka stamp + row stamp ache = stale; stamp ekebare
+        // na pathale (null) purono form ager motoi cholbe.
+        if (is_string($expected)
+            && (($expected !== ''
+                    && $expected !== $shipment->updated_at?->toDateTimeString())
+                || ($expected === '' && $shipment->updated_at !== null))) {
             return back()->withInput()->with('quality_error',
                 'This shipment changed. Refresh the page, then save again.');
         }
@@ -228,7 +235,7 @@ class ExportOpsController extends Controller
         }
 
         // V115: origin/date/note edit audit e asto na.
-        $auditFields = ['product_name', 'destination', 'origin', 'status',
+        $auditFields = ['product_name', 'destination', 'country', 'origin', 'status',
             'departure_date', 'arrival_date', 'eta', 'note'];
         // V126: delivered record er product/destination pore
         // bodle deya jeto (tick lock chilo, field na).
@@ -245,7 +252,9 @@ class ExportOpsController extends Controller
 
         // V118: edit diye held hole hold audit chilo na —
         // release e planned shipment packing hoye jeto.
-        if (($before['status'] ?? null) !== 'held'
+        // V136: legacy 'Held' note-edit e false hold audit
+        // banto, release e planned er bodle packing hoto.
+        if (strtolower(trim((string) ($before['status'] ?? ''))) !== 'held'
             && $shipment->status === 'held') {
             Audit::log('shipment.quality_hold', $shipment,
                 before: ['status' => $before['status'] ?? null],
@@ -305,6 +314,9 @@ class ExportOpsController extends Controller
             'is_done' => ['nullable', 'boolean'],
             'expected_updated_at' => ['nullable', 'string', 'max:30'],
         ]);
+        // V136: TrimStrings skipped for this route so
+        // visible() sees invisible-only tick note; trim now.
+        $validated = \App\Support\TextGuard::trimValidated($validated);
 
         $items = $validated['kind'] === 'step' ? Shipment::STEPS : Shipment::DOCUMENTS;
         abort_unless(array_key_exists($validated['item_key'], $items), 422);
@@ -482,6 +494,9 @@ class ExportOpsController extends Controller
             'decision' => ['required', 'string', 'in:pass,hold'],
             'score' => ['nullable', 'integer', 'min:1', 'max:5'],
         ]);
+        // TrimStrings skipped for this route (bootstrap/app.php)
+        // so visible() sees invisible-only grade; trim now.
+        $validated = \App\Support\TextGuard::trimValidated($validated);
 
         // V105: Sales/BD shipment guard er moto ekhaneo — phone/
         // email likhle Sales page e sobai dekhto.
@@ -668,9 +683,14 @@ class ExportOpsController extends Controller
             // purono lekha muche dito; faka clear cholbe.
             'destination' => ['nullable', 'string', 'max:100', \App\Support\TextGuard::visible(), \App\Support\TextGuard::letterOrDigit()],
             'origin' => ['nullable', 'string', 'max:120', \App\Support\TextGuard::visible(), \App\Support\TextGuard::letterOrDigit()],
-            'departure_date' => ['nullable', DateInput::day()],
-            'arrival_date' => ['nullable', DateInput::day()],
-            'eta' => ['nullable', DateInput::day()],
+            // V136: legacy out-of-range date unchanged rekhe
+            // note/status edit cholbe (create e strict).
+            'departure_date' => ['nullable', DateInput::dayOrSame(
+                $partial ? $existing?->departure_date?->format('Y-m-d') : null)],
+            'arrival_date' => ['nullable', DateInput::dayOrSame(
+                $partial ? $existing?->arrival_date?->format('Y-m-d') : null)],
+            'eta' => ['nullable', DateInput::dayOrSame(
+                $partial ? $existing?->eta?->format('Y-m-d') : null)],
             'note' => ['nullable', 'string', 'max:500', \App\Support\TextGuard::visible()],
             // V116: legacy status unchanged rekhe edit cholbe
             // (blade current status option dekhay, kintu save
@@ -679,6 +699,9 @@ class ExportOpsController extends Controller
                 [...Shipment::STATUSES, $existing?->status,
                     ContactGuard::statusToken($existing?->status, Shipment::STATUSES)])))],
         ]);
+        // TrimStrings skipped on shipment update (bootstrap/app.php)
+        // so visible() sees invisible-only destination; trim now.
+        $validated = \App\Support\TextGuard::trimValidated($validated);
 
         // V119: legacy status token ele current status-i thakbe.
         if ($existing && ContactGuard::statusMatches(
@@ -694,7 +717,12 @@ class ExportOpsController extends Controller
             foreach (['destination', 'origin', 'note'] as $field) {
                 if (array_key_exists($field, $validated)
                     && ! filled($validated[$field] ?? null)
-                    && ContactGuard::contains($existing->{$field})) {
+                    && (ContactGuard::contains($existing->{$field})
+                        // V136: destination faka, country te
+                        // contact-like legacy value — blank save
+                        // e country sync hoye muche jeto.
+                        || ($field === 'destination'
+                            && ContactGuard::contains($existing->country)))) {
                     unset($validated[$field]);
                 }
             }
@@ -758,7 +786,13 @@ class ExportOpsController extends Controller
         // kal departure, planned + 2037 departure save hoto.
         // V117: status-only planned->shipped e future
         // departure check bypass hoto.
-        $statusChanged = $existing && $status !== $existing->status;
+        // V137: legacy 'Shipped' vs posted 'shipped' exact
+        // compare e statusChanged hoye note-only edit future
+        // departure e atke jeto; ulta dike legacy token pathale
+        // date check skip hoto. Norm status diyei sob check.
+        $statusNorm = strtolower(trim((string) $status));
+        $statusChanged = $existing
+            && $statusNorm !== strtolower(trim((string) $existing->status));
         if ($departure && ($departure !== $existing?->departure_date?->format('Y-m-d')
                 || $statusChanged)) {
             if ($departure > $far
@@ -773,7 +807,7 @@ class ExportOpsController extends Controller
                     'departure_date' => 'Departure date is too old. Check the year.',
                 ]);
             }
-            if (in_array($status, ['shipped', 'in_transit', 'delivered'], true)
+            if (in_array($statusNorm, ['shipped', 'in_transit', 'delivered'], true)
                 && $departure > $today) {
                 throw ValidationException::withMessages([
                     'departure_date' => 'Departure date cannot be in future for a shipped shipment.',
@@ -783,7 +817,7 @@ class ExportOpsController extends Controller
             // (ETA/arrival e V122 badha chilo, departure e na).
             // Sudhu notun/bodlano date — legacy unchanged pass.
             // V127: held eo past departure badha (ber hoy ni).
-            if (in_array($status, ['planned', 'packing', 'held'], true)
+            if (in_array($statusNorm, ['planned', 'packing', 'held'], true)
                 && $departure < $today
                 && $departure !== $existing?->departure_date?->format('Y-m-d')) {
                 throw ValidationException::withMessages([
@@ -807,7 +841,7 @@ class ExportOpsController extends Controller
                     $field => 'Date is too old. Check the year.',
                 ]);
             }
-            if ($status === 'delivered' && $date > $today) {
+            if ($statusNorm === 'delivered' && $date > $today) {
                 throw ValidationException::withMessages([
                     $field => 'Delivered shipment date cannot be in future.',
                 ]);
@@ -819,7 +853,7 @@ class ExportOpsController extends Controller
             // ETA/arrival vul date. Legacy unchanged pass
             // ($date !== $old), shipped past ETA ager motoi.
             if ($date < $today && $date !== $old
-                && in_array($status, ['planned', 'packing', 'held'], true)) {
+                && in_array($statusNorm, ['planned', 'packing', 'held'], true)) {
                 throw ValidationException::withMessages([
                     $field => 'Check the date. Planned shipment date cannot be in past.',
                 ]);

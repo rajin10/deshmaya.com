@@ -11,6 +11,9 @@ class PageView extends Model
 
     protected function casts(): array
     {
-        return ['viewed_on' => 'date', 'views' => 'integer'];
+        // date:Y-m-d — plain 'date' cast stored 'Y-m-d 00:00:00'
+        // in sqlite, so today's row fell outside the
+        // viewed_on <= today window on the BD page.
+        return ['viewed_on' => 'date:Y-m-d', 'views' => 'integer'];
     }
 }

@@ -7,7 +7,7 @@ use PHPUnit\Framework\TestCase;
 
 class StaffRoleTest extends TestCase
 {
-    public function test_catalogue_has_all_nine_roles_with_unique_values(): void
+    public function test_catalogue_has_all_ten_roles_with_unique_values(): void
     {
         $values = array_map(fn (StaffRole $role) => $role->value, StaffRole::cases());
 
@@ -21,6 +21,7 @@ class StaffRoleTest extends TestCase
             'accounts',
             'quality_export',
             'viewer',
+            'team_member',
         ], $values);
     }
 
@@ -57,6 +58,7 @@ class StaffRoleTest extends TestCase
         $this->assertSame('business-development', StaffRole::BusinessDevelopment->panelId());
 
                 $this->assertSame('quality-export', StaffRole::QualityExport->panelId());
+        $this->assertSame('team', StaffRole::TeamMember->panelId());
 
         foreach ([StaffRole::ContentLead, StaffRole::Creative, StaffRole::Social, StaffRole::Accounts, StaffRole::Viewer] as $role) {
             $this->assertSame('operation-manager', $role->panelId());

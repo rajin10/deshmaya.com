@@ -33,7 +33,7 @@ class Task extends Model
         'title', 'brief', 'assigned_to', 'assigned_by', 'intake_item_id',
         'status', 'priority', 'planned_start_at', 'due_at', 'started_at',
         'submitted_at', 'completed_at', 'blocked_reason', 'proof_type',
-        'proof_url', 'proof_note', 'progress_percent', 'sort_order',
+        'proof_url', 'proof_path', 'proof_note', 'progress_percent', 'sort_order',
     ];
 
     protected function casts(): array

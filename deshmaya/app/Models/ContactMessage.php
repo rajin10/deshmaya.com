@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['name', 'company', 'country', 'email', 'phone', 'products', 'subject', 'message', 'status', 'ip', 'user_agent', 'read_at'])]
+#[Fillable(['name', 'company', 'country', 'email', 'phone', 'products', 'subject', 'message', 'status', 'ip', 'user_agent', 'read_at', 'handled_by'])]
 class ContactMessage extends Model
 {
     public const STATUS_NEW = 'new';
@@ -36,6 +36,11 @@ class ContactMessage extends Model
                 $contact->status = $norm;
             }
         });
+    }
+
+    public function handler(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'handled_by');
     }
 
     public function isReplied(): bool

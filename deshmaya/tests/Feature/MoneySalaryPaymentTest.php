@@ -253,4 +253,25 @@ class MoneySalaryPaymentTest extends TestCase
             ->assertSee('2027-01-15')
             ->assertSee($inactive->name.' (inactive)');
     }
+
+    public function test_v137_unpaid_leave_today_is_deducted(): void
+    {
+        // Ajker unpaid leave timezone compare e baad jeto.
+        $this->travelTo(\Carbon\Carbon::parse(
+            '2026-12-30 10:00:00', 'Asia/Dhaka'));
+        config(['dashboard.salary.working_days' => 26]);
+        $om = $this->om(); $worker = $this->staff(StaffRole::ContentLead);
+        $payroll = app(PayrollService::class);
+        $payroll->saveStructure($om, $worker, ['basic' => 26000, 'mode' => 'fixed']);
+        \App\Models\LeaveRequest::create([
+            'user_id' => $worker->id, 'type' => 'unpaid',
+            'from_date' => '2026-12-30', 'to_date' => '2026-12-30',
+            'reason' => 'Personal', 'status' => 'approved',
+        ]);
+        $run = $payroll->generateRun($om, '2026-12');
+        $payslip = $run->payslips->firstWhere('user_id', $worker->id);
+        $this->assertSame('1000.00', (string) $payslip->deductions); // 26000/26 x 1
+        $this->assertSame('25000.00', (string) $payslip->net);
+    }
+
 }

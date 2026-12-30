@@ -163,7 +163,8 @@ class QualityExportOps extends Page
                 return [
                     'key' => $key, 'label' => $label,
                     'done' => (bool) ($row?->is_done),
-                    'by' => $row?->is_done ? ($row->doneBy?->name ?? '—') : null,
+                    // V137: doneBy naam raw chilo — mask dao.
+                    'by' => $row?->is_done ? ($this->maskContact($row->doneBy?->name) ?? '—') : null,
                     'when' => $row?->is_done && $row->done_at
                         ? $row->done_at->timezone('Asia/Dhaka')->format('d M, h:i A') : null,
                     // V118: legacy tick note eo contact thakte pare.
@@ -243,11 +244,13 @@ class QualityExportOps extends Page
                     'note' => $this->maskText($c->note),
                     // V121: unknown/legacy decision raw dekhano
                     // jabe na — known label, na hole Hidden.
-                    'decision' => in_array($c->decision, QualityCheck::DECISIONS, true)
-                        ? ucfirst($c->decision) : 'Hidden',
+                    // V137: legacy 'Pass'/'Hold' Hidden dekhaito.
+                    'decision' => in_array(strtolower(trim((string) $c->decision)),
+                        QualityCheck::DECISIONS, true)
+                        ? ucfirst(strtolower(trim((string) $c->decision))) : 'Hidden',
                     // V122: legacy score 1-5 er baire hole raw na.
                     'score' => $c->score !== null && $c->score >= 1 && $c->score <= 5 ? (int) $c->score : null,
-                    'by' => $c->checkedBy?->name ?? '—',
+                    'by' => $this->maskContact($c->checkedBy?->name) ?? '—', // V137 naam mask
                     'when' => $c->created_at?->timezone('Asia/Dhaka')->format('d M, h:i A'),
                     // V115: kon shipment e hold, history te bojha jeto na.
                     'shipment_label' => $c->shipment
@@ -313,10 +316,12 @@ class QualityExportOps extends Page
                     // V120: task title e contact thakle raw asto.
                     'task' => $this->maskText($r->task?->title) ?: 'Task #'.$r->task_id,
                     // V121: QC er motoi QA decision known-only.
-                    'decision' => in_array($r->decision, QaReview::DECISIONS, true)
-                        ? ucfirst((string) $r->decision) : 'Hidden',
+                    // V137: legacy 'Approved' Hidden dekhaito.
+                    'decision' => in_array(strtolower(trim((string) $r->decision)),
+                        QaReview::DECISIONS, true)
+                        ? ucfirst(strtolower(trim((string) $r->decision))) : 'Hidden',
                     'score' => $r->score !== null && $r->score >= 1 && $r->score <= 5 ? (int) $r->score : null,
-                    'reviewer' => $r->reviewer?->name ?? '—',
+                    'reviewer' => $this->maskContact($r->reviewer?->name) ?? '—', // V137 naam mask
                     'when' => $r->created_at?->timezone('Asia/Dhaka')->format('d M, h:i A'),
                 ])->all()
             : [];
@@ -377,8 +382,10 @@ class QualityExportOps extends Page
             ? QaReview::query()->whereBetween('created_at', [now()->subDays(30), now()])
                 // count(score) null score bad dey; avg(score) o.
                 // V122: legacy score average 5 er beshi banato.
-                ->selectRaw('decision, count(*) as total, count(case when score between 1 and 5 then 1 end) as scored_total, avg(case when score between 1 and 5 then score end) as avg_score')
-                ->groupBy('decision')->get()->keyBy('decision')
+                // V137: legacy 'Approved' alada group hoye chart
+                // e Other/0 dekhaito — norm decision diye group.
+                ->selectRaw('LOWER(TRIM(decision)) as decision, count(*) as total, count(case when score between 1 and 5 then 1 end) as scored_total, avg(case when score between 1 and 5 then score end) as avg_score')
+                ->groupByRaw('LOWER(TRIM(decision))')->get()->keyBy('decision')
             : collect();
         $qaTotal = (int) $qaCounts->sum('total');
         // V115: 30 din e QA na thakle demo asto, niche real
@@ -528,8 +535,14 @@ class QualityExportOps extends Page
             // release -> hold) stale page er expected status
             // mile jeto, click e ulta toggle hoto. Stamp check;
             // stamp na pathale purono call ager motoi cholbe.
-            if (is_string($expectedUpdatedAt) && $expectedUpdatedAt !== ''
-                && $expectedUpdatedAt !== $shipment->updated_at?->toDateTimeString()) {
+            // V137: faka stamp (legacy null row) + ekhon stamp
+            // ache = stale tab, ulta toggle hobe na. Null stamp
+            // (purono call) ager motoi no-check.
+            if (is_string($expectedUpdatedAt)
+                && (($expectedUpdatedAt !== ''
+                        && $expectedUpdatedAt !== $shipment->updated_at?->toDateTimeString())
+                    || ($expectedUpdatedAt === ''
+                        && $shipment->updated_at !== null))) {
                 return ['quality_error', 'Changed in another tab. Refresh the page.'];
             }
             $user = Auth::user();

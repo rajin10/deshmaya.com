@@ -273,7 +273,12 @@ class PaymentService
         $zero = ['due_total' => '0.00', 'due_count' => 0, 'due_in_total' => '0.00', 'due_in_count' => 0, 'in_released' => '0.00', 'out_released' => '0.00'];
         if (! $this->available()) return $zero;
         try {
-            $due = $this->dueList();
+            // V137: legacy onno-currency row BDT total e jog
+            // hoto. Sudhu config currency (MoneyController
+            // guard er motoi).
+            $currency = strtoupper((string) config('dashboard.payment.currency', 'BDT'));
+            $due = $this->dueList()->filter(
+                fn ($p) => strtoupper((string) $p->currency) === $currency);
             // V119: money-in (buyer receivable) ar money-out
             // (supplier payable) jog kore "Due" dekhaito — dutoi
             // bhul. due_total ekhon sudhu to-pay (out); in alada.
@@ -284,8 +289,8 @@ class PaymentService
                 'due_count' => $dueOut->count(),
                 'due_in_total' => Money::str($dueIn->sum(fn ($p) => Money::minor($p->amount))),
                 'due_in_count' => $dueIn->count(),
-                'in_released' => Money::str(Payment::where('status', 'released')->where('direction', 'in')->get()->sum(fn ($p) => Money::minor($p->amount))),
-                'out_released' => Money::str(Payment::where('status', 'released')->where('direction', 'out')->get()->sum(fn ($p) => Money::minor($p->amount))),
+                'in_released' => Money::str(Payment::where('status', 'released')->where('direction', 'in')->whereRaw('UPPER(currency) = ?', [$currency])->get()->sum(fn ($p) => Money::minor($p->amount))),
+                'out_released' => Money::str(Payment::where('status', 'released')->where('direction', 'out')->whereRaw('UPPER(currency) = ?', [$currency])->get()->sum(fn ($p) => Money::minor($p->amount))),
             ];
         } catch (\Throwable $e) { return $zero; }
     }

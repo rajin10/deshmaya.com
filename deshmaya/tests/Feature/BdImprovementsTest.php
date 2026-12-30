@@ -204,12 +204,18 @@ class BdImprovementsTest extends TestCase
 
         $this->actingAs($bd)->get('/business-development/market?buyer_type=importer')
             ->assertOk()->assertSee('Green chilli')->assertDontSee('Old potato');
+        // Monthly top product is filter-independent (V110), so
+        // check the filtered latest/top-product rows, not the
+        // whole page, for the quote product.
         $this->get('/business-development/market?source=contact')
-            ->assertOk()->assertDontSee('Green chilli');
+            ->assertOk()->assertDontSee('Green chilli · Quote')
+            ->assertDontSee('<span>Green chilli</span>', false);
         $from = now()->subDays(70)->toDateString();
         $to = now()->subDays(50)->toDateString();
         $this->get("/business-development/market?from={$from}&to={$to}")
-            ->assertOk()->assertSee('Old potato')->assertDontSee('Green chilli');
+            ->assertOk()->assertSee('Old potato')
+            ->assertDontSee('Green chilli · Quote')
+            ->assertDontSee('<span>Green chilli</span>', false);
     }
 
     public function test_page_view_counter_counts_public_pages_only(): void
@@ -509,14 +515,18 @@ class BdImprovementsTest extends TestCase
                 'No phone or email here. Sales keeps buyer contact details.');
         }
         $this->assertSame(0, BdNote::count());
+        // Event date = Dhaka today: a hard-coded past date made
+        // the notes themselves overdue (V122), masking the
+        // due-today follow-up assertion below.
         $this->actingAs($bd)->post(route('bd.notes.store'), [
             'type' => 'fair', 'title' => 'Fair 29/12/2026 London',
-            'event_date' => '2026-12-29',
+            'event_date' => now('Asia/Dhaka')->toDateString(),
         ])->assertSessionHas('bd_status');
 
         $sample = [
             'type' => 'sample', 'title' => 'Sample sent',
-            'event_date' => '2026-12-29', 'status' => 'sent',
+            'event_date' => now('Asia/Dhaka')->toDateString(),
+            'status' => 'sent',
         ];
         $this->actingAs($bd)->post(route('bd.notes.store'),
             $sample + ['country' => 'United Kingdom'])
@@ -674,7 +684,10 @@ class BdImprovementsTest extends TestCase
             ]);
         }
         $thisMonth = now('Asia/Dhaka')->format('Y-m');
-        $lastMonth = now('Asia/Dhaka')->subMonth()->format('Y-m');
+        // startOfMonth first: on 31 Dec, subMonth() overflows
+        // back into December (31 Nov -> 1 Dec).
+        $lastMonth = now('Asia/Dhaka')->startOfMonth()
+            ->subMonth()->format('Y-m');
         for ($i = 1; $i <= 30; $i++) {
             \App\Models\BdTarget::create([
                 'country' => 'Country '.$i, 'month' => $lastMonth,
@@ -1029,9 +1042,17 @@ class BdImprovementsTest extends TestCase
         $this->assertSame('Hidden', $page->shipments[0]['origin']);
         $this->assertSame('Hidden', $page->shipments[0]['destination']);
         $this->assertSame('Hidden', $page->targets[0]['country']);
-        $this->assertSame($quote->id, $page->followUps[0]['id']);
-        $this->assertNotNull($page->followUps[0]['updated_at']);
-        $this->assertSame($sales->id, $page->followUps[0]['assigned_to']);
+        // Follow-ups follow the country/buyer-type filter
+        // (V115/V116), so this UK quote is out of that list;
+        // check it on the unfiltered page.
+        $this->assertSame([], $page->followUps);
+        $this->app->instance('request', \Illuminate\Http\Request::create(
+            '/business-development/market'));
+        $pageFollowUp = new \App\Filament\Staff\Pages\BdMarket;
+        $pageFollowUp->mount();
+        $this->assertSame($quote->id, $pageFollowUp->followUps[0]['id']);
+        $this->assertNotNull($pageFollowUp->followUps[0]['updated_at']);
+        $this->assertSame($sales->id, $pageFollowUp->followUps[0]['assigned_to']);
 
         $this->actingAs($bd)->get(
             '/business-development/market?country=United%20Kingdom&days=30&source=quote')
@@ -1040,7 +1061,8 @@ class BdImprovementsTest extends TestCase
             ->assertDontSee('buyer@example.com')
             ->assertSee('Clear follow-up')
             ->assertSee('website messages 30d')
-            ->assertSee('Download CSV (latest 15)')
+            // V125: label carries the real row count (1 here).
+            ->assertSee('Download CSV (latest 1)')
             ->assertSee('Show all countries');
         $blade = file_get_contents(resource_path(
             'views/filament/staff/pages/bd-market.blade.php'));
@@ -1078,7 +1100,9 @@ class BdImprovementsTest extends TestCase
         $target = collect($page->targets)
             ->firstWhere('month', '2027-02');
         $this->assertNotNull($target);
-        $this->assertSame(1, $target['actual']);
+        // V112: future-dated enquiry does not count as actual
+        // before its month arrives.
+        $this->assertSame(0, $target['actual']);
 
         foreach ([
             '01712+345+678', '01712=345678', '01:71:23:45:67:8',
@@ -1142,10 +1166,12 @@ class BdImprovementsTest extends TestCase
             ])->assertSessionHas('quality_error',
                 'Delivered shipment status cannot change.');
         $this->assertSame('delivered', $delivered->fresh()->status);
+        // V126: delivered record is fully locked, note included.
         $this->post("/export/shipments/{$delivered->id}/update", [
             'product' => 'Delivered Potato', 'status' => 'delivered',
             'note' => 'Buyer received',
-        ])->assertSessionHas('quality_status');
+        ])->assertSessionHas('quality_error');
+        $this->assertNull($delivered->fresh()->note);
 
         foreach ([$shipped, $transit] as $left) {
             $this->actingAs($quality)
@@ -1937,9 +1963,11 @@ class BdImprovementsTest extends TestCase
         $bd = $this->userWithRole(StaffRole::BusinessDevelopment);
         $this->travelTo(now('Asia/Dhaka')->startOfDay()->addHours(12));
 
-        // Thik 7 din ager instant duita week ei count hoto.
+        // Calendar week (V116): thik week-start instant duita
+        // week ei count hobe na, sudhu this week e.
         $boundary = $this->quote(['country' => 'BoundaryLand']);
-        $boundary->forceFill(['created_at' => now()->subDays(7)])->save();
+        $boundary->forceFill(['created_at' => now('Asia/Dhaka')
+            ->startOfWeek()->utc()])->save();
 
         // Future month target e future-dated enquiry actual asto;
         // future message website 30d count e asto.
@@ -2077,11 +2105,25 @@ class BdImprovementsTest extends TestCase
         $this->assertStringContainsString('Showing 10 of 11 dated notes', $html);
         $this->assertStringContainsString('Showing 10 of 11 shipments', $html);
         $this->assertStringContainsString('Showing 10 of 11 products', $html);
-        $this->assertSame(1, substr_count($html, 'Green  chilli112'));
-        $this->assertStringContainsString(
-            'value="legacy_partner" selected', $html);
-        $this->assertStringContainsString(
-            'value="waiting_legacy" selected', $html);
+        // Asked double-space product gap e nai (total 11, sudhu
+        // GapProd), season e ekbar. Raw HTML count Livewire
+        // snapshot shoho double count kore, tai page data diye.
+        $this->app->instance('request', \Illuminate\Http\Request::create(
+            '/business-development/market'));
+        \Illuminate\Support\Facades\Auth::login($bd);
+        $capPage = new \App\Filament\Staff\Pages\BdMarket;
+        $capPage->mount();
+        $this->assertSame(11, $capPage->productGapTotal);
+        $this->assertNotContains('Green  chilli112', $capPage->productGap);
+        $this->assertSame(1, collect($capPage->season)
+            ->where('name', 'Green  chilli112')->count());
+        // Legacy status option carries the V119 token, not raw.
+        $this->assertStringContainsString('value="'
+            .\App\Support\ContactGuard::statusToken(
+                'legacy_partner', BdPartner::STATUSES).'" selected', $html);
+        $this->assertStringContainsString('value="'
+            .\App\Support\ContactGuard::statusToken(
+                'waiting_legacy', BdNote::STATUSES).'" selected', $html);
 
         $this->post(route('bd.partners.status', $partner->id), [
             'status' => 'legacy_partner',
@@ -2247,10 +2289,11 @@ class BdImprovementsTest extends TestCase
         $this->assertSame('First edited', $first->fresh()->note);
 
         // Key field bodle duplicate banano ekhono badha.
+        // Note o duplicate key te (V123), tai pair er note-i dao.
         $other = \App\Models\Shipment::create([
             'product' => 'Other Herb', 'product_name' => 'Other Herb',
             'destination' => 'Malaysia', 'country' => 'Malaysia',
-            'status' => 'packing',
+            'status' => 'packing', 'note' => 'Second',
         ]);
         $this->actingAs($quality)->post(
             route('export.shipments.update', $other->id), [
@@ -3551,6 +3594,10 @@ class BdImprovementsTest extends TestCase
         $this->get('/business-development/market?country=Malaysia')
             ->assertOk()->assertSee('Country filter: Malaysia');
 
+        // Unfiltered page: follow-ups follow the country filter
+        // (V115), ar quote ta United Kingdom er.
+        $this->app->instance('request', \Illuminate\Http\Request::create(
+            '/business-development/market'));
         \Illuminate\Support\Facades\Auth::login($bd);
         $page = new \App\Filament\Staff\Pages\BdMarket;
         $page->mount();
@@ -3913,6 +3960,11 @@ class BdImprovementsTest extends TestCase
             'status' => 'shipped', 'created_by' => $quality->id,
             'arrival_date' => now('Asia/Dhaka')->addDays(3)->toDateString()]);
         // Legacy duplicate tick: purono done, notun not-done.
+        // Unique index thakle duplicate row hotei pare na, tai
+        // legacy (index chara) table simulate koro.
+        \Illuminate\Support\Facades\Schema::table('shipment_checks',
+            fn ($table) => $table->dropUnique(
+                ['shipment_id', 'kind', 'item_key']));
         $old = \App\Models\ShipmentCheck::create([
             'shipment_id' => $shipment->id, 'kind' => 'step',
             'item_key' => 'grading', 'is_done' => true]);
@@ -4439,6 +4491,137 @@ class BdImprovementsTest extends TestCase
         $blade = file_get_contents(resource_path(
             'views/filament/staff/pages/bd-market.blade.php'));
         $this->assertStringContainsString('at\\s+\\w+\\s+dot', $blade);
+    }
+
+
+    public function test_v136_held_legacy_no_false_audit_masked_country_and_legacy_dates(): void
+    {
+        $quality = $this->userWithRole(StaffRole::QualityExport);
+        $shipment = \App\Models\Shipment::create([
+            'product' => 'Potato', 'product_name' => 'Potato',
+            'destination' => null, 'country' => 'buyer@example.com',
+            'status' => 'planned',
+        ]);
+        \Illuminate\Support\Facades\DB::table('shipments')
+            ->where('id', $shipment->id)
+            ->update(['status' => 'Held', 'eta' => '2040-01-01']);
+        $shipment->refresh();
+        // Note-only edit: legacy Held + 2040 ETA unchanged,
+        // masked country muche jabe na, false hold audit na.
+        $this->actingAs($quality)->post(
+            route('export.shipments.update', $shipment->id), [
+                'product' => 'Potato', 'destination' => '',
+                'status' => 'held', 'eta' => '2040-01-01',
+                'note' => 'Checked',
+            ])->assertSessionHas('quality_status');
+        $fresh = $shipment->fresh();
+        $this->assertSame('buyer@example.com', $fresh->country);
+        $this->assertSame('Checked', $fresh->note);
+        $this->assertSame(0, \App\Models\AuditLog::where(
+            'action', 'shipment.quality_hold')->count());
+        // BD follow-up legacy 2040 date unchanged rekhe assign.
+        $bd = $this->userWithRole(StaffRole::BusinessDevelopment);
+        $sales = $this->userWithRole(StaffRole::SalesManager);
+        $quote = $this->quote(['follow_up_at' => '2040-01-01']);
+        $this->actingAs($bd)->post(route('bd.quotes.assign', $quote->id), [
+            'assigned_to' => $sales->id, 'follow_up_at' => '2040-01-01',
+        ])->assertSessionHas('bd_status');
+        $this->assertSame($sales->id, $quote->fresh()->assigned_to);
+        // Legacy-cased open task duplicate guard e dhora porbe.
+        $task = Task::create([
+            'title' => 'Call buyer', 'assigned_to' => $sales->id,
+            'assigned_by' => $bd->id, 'status' => 'new',
+            'priority' => 'normal',
+        ]);
+        \Illuminate\Support\Facades\DB::table('tasks')
+            ->where('id', $task->id)->update(['status' => 'New']);
+        $this->actingAs($bd)->post(route('bd.tasks.store'), [
+            'title' => 'Call buyer', 'assigned_to' => $sales->id,
+        ])->assertSessionHas('bd_error');
+    }
+
+    public function test_v137_contact_guard_unicode_letter_homograph_and_split_fields(): void
+    {
+        // V137: non-ASCII letter diye bhag kora phone, homograph
+        // domain ar gmail_com/gmail;com obfuscation badha;
+        // dimension/dam ager motoi pass.
+        foreach (["01712\u{0995}345678", "01712\u{0430}345678",
+            "john@gm\u{0430}il.com", 'john@gmail_com',
+            'john@gmail-dot-com', 'john@gmail;com',
+            'john-at-gmail.com'] as $bad) {
+            $this->assertTrue(\App\Support\ContactGuard::contains($bad), $bad);
+        }
+        foreach (['1200x800x600', 'mango@1200-1300',
+            'mango@1200,1300'] as $ok) {
+            $this->assertFalse(\App\Support\ContactGuard::contains($ok), $ok);
+        }
+
+        // Phone title+body te bhag kore dileo save hobe na.
+        $bd = $this->userWithRole(StaffRole::BusinessDevelopment);
+        $this->actingAs($bd)->post(route('bd.notes.store'), [
+            'type' => 'market', 'title' => 'Call 01712',
+            'body' => '345678 for mango',
+        ])->assertSessionHas('bd_error');
+        $this->assertSame(0, BdNote::count());
+        // Partner name+note e bhag kora email o badha.
+        $this->actingAs($bd)->post(route('bd.partners.store'), [
+            'name' => 'john@gmail', 'contact_note' => '.com importer',
+        ])->assertSessionHas('bd_error');
+        $this->assertSame(0, BdPartner::count());
+    }
+
+    public function test_v137_legacy_invalid_role_and_held_payslip_on_bd_page(): void
+    {
+        $bd = $this->userWithRole(StaffRole::BusinessDevelopment);
+        // Legacy invalid role string: age enum cast e page crash
+        // korto, ekhon select theke bad diye page cholbe.
+        $legacy = User::factory()->create(['name' => 'Legacy Role Person']);
+        \Illuminate\Support\Facades\DB::table('users')
+            ->where('id', $legacy->id)->update(['role' => 'old_role']);
+        // Legacy 'Held' payslip o dekhabe (canonical status shoho).
+        $run = PayrollRun::create(['month' => now('Asia/Dhaka')->format('Y-m'),
+            'status' => 'approved', 'generated_by' => $bd->id, 'total_net' => 7000]);
+        $slip = Payslip::create(['payroll_run_id' => $run->id,
+            'user_id' => $bd->id, 'basic' => 7000, 'net' => 7000,
+            'status' => 'held']);
+        \Illuminate\Support\Facades\DB::table('payslips')
+            ->where('id', $slip->id)->update(['status' => 'Held']);
+
+        $this->actingAs($bd)->get('/business-development/market')
+            ->assertOk()
+            ->assertSee('Held — not paid yet. Ask OM.')
+            ->assertDontSee('Legacy Role Person');
+    }
+
+
+    public function test_v138_contact_guard_multiletter_and_entity_and_inactive_pages(): void
+    {
+        foreach (['01712call345678', '8801712abc345678',
+            'john&#64;gmail.com', 'john&#x40;gmail.com',
+            'john&commat;gmail.com', 'john%2540gmail.com'] as $bad) {
+            $this->assertTrue(
+                \App\Support\ContactGuard::contains($bad), $bad);
+        }
+        foreach (['1200x800x600', 'Grade A, 500 kg',
+            'Fish &amp; chips 1200'] as $ok) {
+            $this->assertFalse(
+                \App\Support\ContactGuard::contains($ok), $ok);
+        }
+        $this->assertStringContainsString('Hidden',
+            \App\Support\ContactGuard::maskText('Call 01712call345678 now'));
+
+        // Inactive staff payslip/profile page khulte parbe na.
+        $bd = $this->userWithRole(StaffRole::BusinessDevelopment);
+        $bd->forceFill(['is_active' => false])->save();
+        \Illuminate\Support\Facades\Auth::login($bd);
+        $this->assertFalse(
+            \App\Filament\Staff\Pages\MyPayslip::canAccess());
+        $this->assertFalse(
+            \App\Filament\Staff\Pages\MyProfile::canAccess());
+        $bd->forceFill(['is_active' => true])->save();
+        \Illuminate\Support\Facades\Auth::login($bd->fresh());
+        $this->assertTrue(
+            \App\Filament\Staff\Pages\MyPayslip::canAccess());
     }
 
 }

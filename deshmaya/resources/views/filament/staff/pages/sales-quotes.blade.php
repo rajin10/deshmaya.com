@@ -169,7 +169,7 @@
                     <div>
                         <strong>{{ $contact['company'] }}</strong>
                         <i class="dm-status-pill">{{ ucfirst($contact['status'] ?? 'new') }}</i>
-                        <p class="dm-note">{{ $contact['subject'] ?? 'Message' }} · {{ $contact['country'] ?? '' }} · {{ $contact['when'] }}</p>
+                        <p class="dm-note">{{ $contact['subject'] ?? 'Message' }} · {{ $contact['country'] ?? '' }} · {{ $contact['when'] }} @if (! empty($contact['owner'])) · Owner: {{ $contact['owner'] }} @endif</p>
                         @if (! empty($contact['message']))
                             @if (mb_strlen($contact['message']) > 180)
                                 <details><summary>Read full message</summary><p style="white-space: pre-wrap; overflow-wrap: anywhere">{{ $contact['message'] }}</p></details>
@@ -196,7 +196,7 @@
                                 @endforeach
                             </form>
                             @else
-                            <p class="dm-note">Already replied — ask OM to reopen.</p>
+                            <p class="dm-note">{{ ($contact['status'] ?? '') === 'replied' ? 'Already replied — ask OM to reopen.' : 'Owner: '.($contact['owner'] ?? 'another Sales').' is handling this — ask owner/OM.' }}</p>
                             @endif
                         </div>
                     </div>

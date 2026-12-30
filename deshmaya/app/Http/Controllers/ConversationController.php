@@ -121,6 +121,8 @@ class ConversationController extends Controller
             'sales-manager' => '/sales',
             'business-development' => '/business-development',
             'quality-export' => '/quality-export',
+            // V136: team panel-o nijer inbox, /operations 403.
+            'team' => '/team',
             default => '/operations',
         };
 

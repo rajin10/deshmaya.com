@@ -34,7 +34,15 @@ class TaskController extends Controller
             'priority' => ['nullable', 'string', 'in:low,normal,high,urgent'],
             'due_at' => ['nullable', DateInput::moment()],
             'asset_title' => ['nullable', 'string', 'max:255'],
-            'asset_url' => ['nullable', 'url', 'regex:/\Ahttps?:\/\//i', 'max:1000'],
+            // V138: user:pass URL chupchap drop hoye required
+            // asset faka thakto — clear error diye reject.
+            'asset_url' => ['nullable', 'url', 'regex:/\Ahttps?:\/\//i', 'max:1000',
+                function ($attribute, $value, $fail) {
+                    if (parse_url((string) $value, PHP_URL_USER)
+                        || parse_url((string) $value, PHP_URL_PASS)) {
+                        $fail('Remove the username/password from the asset link.');
+                    }
+                }],
             'asset_type' => ['nullable', 'string', 'max:30'],
             'asset_note' => ['nullable', 'string', 'max:2000'],
             'proof_requirement' => ['nullable', 'string', 'max:1000'],
@@ -138,7 +146,15 @@ class TaskController extends Controller
             'priority' => ['nullable', 'string', 'in:low,normal,high,urgent'],
             'due_at' => ['nullable', DateInput::moment()],
             'asset_title' => ['nullable', 'string', 'max:255'],
-            'asset_url' => ['nullable', 'url', 'regex:/\Ahttps?:\/\//i', 'max:1000'],
+            // V138: user:pass URL chupchap drop hoye required
+            // asset faka thakto — clear error diye reject.
+            'asset_url' => ['nullable', 'url', 'regex:/\Ahttps?:\/\//i', 'max:1000',
+                function ($attribute, $value, $fail) {
+                    if (parse_url((string) $value, PHP_URL_USER)
+                        || parse_url((string) $value, PHP_URL_PASS)) {
+                        $fail('Remove the username/password from the asset link.');
+                    }
+                }],
             'asset_type' => ['nullable', 'string', 'max:30'],
             'asset_note' => ['nullable', 'string', 'max:2000'],
             'proof_requirement' => ['nullable', 'string', 'max:1000'],
@@ -220,7 +236,15 @@ class TaskController extends Controller
             'status' => ['required', 'string', 'max:20'],
             // V125: ZWSP-only reason/proof blank record hoto.
             'reason' => ['nullable', 'string', 'max:500', \App\Support\TextGuard::visible()],
-            'proof_url' => ['nullable', 'url', 'regex:/\Ahttps?:\/\//i', 'max:1000'],
+            // V138: user:pass proof URL drop hoye purono proof
+            // photo delete hoye jeto — reject (SalesTools moto).
+            'proof_url' => ['nullable', 'url', 'regex:/\Ahttps?:\/\//i', 'max:1000',
+                function ($attribute, $value, $fail) {
+                    if (parse_url((string) $value, PHP_URL_USER)
+                        || parse_url((string) $value, PHP_URL_PASS)) {
+                        $fail('Remove the username/password from the proof link.');
+                    }
+                }],
             'proof_note' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
             'proof_type' => ['nullable', 'string', 'max:30'],
             'progress' => ['nullable', 'integer', 'min:0', 'max:100'],

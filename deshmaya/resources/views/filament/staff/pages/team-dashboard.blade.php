@@ -34,6 +34,11 @@
         <div class="task"><div><b style="{{ $t['label']==='Done'?'text-decoration:line-through':'' }}">{{ $t['name'] }}</b><div class="muted">{{ $t['meta'] }} · {{ $t['label'] }}</div></div>
         @if(!in_array($t['status'],['approved','cancelled','submitted','qa_review']))
         <form method="POST" action="{{ route('tasks.transition',$t['id']) }}">@csrf
+          {{-- V136: Review/Complete e proof lage, age field-i chilo na tai submit hoto na. --}}
+          @if(in_array($t['status'],['accepted','in_progress']))
+          <input type="url" name="proof_url" maxlength="1000" placeholder="Proof link (for Review)" aria-label="Proof link">
+          <input type="text" name="proof_note" maxlength="2000" placeholder="Proof note" aria-label="Proof note">
+          @endif
           <select name="status" onchange="this.form.submit()" aria-label="Task status">
             <option value="">Status</option>
             @if(in_array($t['status'],['new','rework','blocked']))<option value="accepted">To do</option>@endif
@@ -46,13 +51,29 @@
 
   <section class="view" :class="{on:view==='daily'}">
     <div class="card blue"><b style="font-size:17px">Today's update</b><div style="font-size:12px;margin-top:4px">{{ $update['date_label'] }}. {{ $filled }} of 3 filled.</div></div>
+    {{-- V137: flash dekha jeto na — submit holo ki na bojha jeto na. --}}
+    @if (session('daily_update_status'))<div class="card" role="status">{{ session('daily_update_status') }}</div>@endif
+    @if (session('daily_update_error'))<div class="card" role="alert" style="color:#B42318">{{ session('daily_update_error') }}</div>@endif
+    @if ($errors->any())<div class="card" role="alert" style="color:#B42318">@foreach ($errors->all() as $error)<p style="margin:4px 0">{{ $error }}</p>@endforeach</div>@endif
+    @if (in_array($update['status'] ?? null, ['submitted', 'approved'], true))
+      {{-- V137: submitted/approved eo editable form chilo, service save nito na (Operations view er moto read-only). --}}
+      <div class="card">
+        <p class="muted" style="margin-top:0">{{ $update['status'] === 'approved' ? 'Approved by the Operation Manager. This update is locked.' : 'Submitted. Waiting for OM review — ask OM if you need a correction.' }}</p>
+        <label>Today's plan<textarea rows="3" readonly>{{ $update['plan'] }}</textarea></label>
+        <label>What I completed<textarea rows="3" readonly>{{ $update['done'] }}</textarea></label>
+        <label>Blockers / support needed<textarea rows="3" readonly>{{ $update['blockers'] }}</textarea></label>
+      </div>
+    @else
     <form class="card" method="POST" action="{{ route('daily-updates.store') }}">@csrf
-      <label>Today's plan<textarea name="plan" rows="3">{{ $update['plan'] }}</textarea></label>
-      <label>What I completed<textarea name="done" rows="3">{{ $update['done'] }}</textarea></label>
-      <label>Blockers / support needed<textarea name="blockers" rows="3">{{ $update['blockers'] }}</textarea></label>
+      {{-- V137: moddho-rater age khola form porer din submit hole bhul diner update hoto — date lock. --}}
+      <input type="hidden" name="work_date" value="{{ now('Asia/Dhaka')->toDateString() }}">
+      <label>Today's plan<textarea name="plan" rows="3" maxlength="5000">{{ old('plan', $update['plan']) }}</textarea></label>
+      <label>What I completed<textarea name="done" rows="3" maxlength="5000">{{ old('done', $update['done']) }}</textarea></label>
+      <label>Blockers / support needed<textarea name="blockers" rows="3" maxlength="5000">{{ old('blockers', $update['blockers']) }}</textarea></label>
       <input type="hidden" name="tomorrow" value="{{ $update['tomorrow'] }}"><input type="hidden" name="status" value="submitted">
-      <button style="margin-top:16px">{{ $update['status'] ? 'Update sent — send again' : 'Send update' }}</button>
+      <button style="margin-top:16px">Send update</button>
     </form>
+    @endif
   </section>
 
   <section class="view" :class="{on:view==='inbox'}">

@@ -38,14 +38,14 @@
 <td data-label="Active">{{ $row['is_active'] ? 'Active' : 'Inactive' }}</td>
 <td data-label="OM edit">@php $dmOldEmployee = old('_form') === 'employee-'.$row['id']; $dmRoleChanged = $dmOldEmployee && old('role') !== $row['role']; @endphp<form method="POST" action="{{ route('employees.update', $row['id']) }}" class="dm-form-inline" onsubmit="return confirm(@js('Save changes for '.($row['name'] ?? 'this person').'?'))">@csrf
 <input type="hidden" name="_form" value="employee-{{ $row['id'] }}">
-<select name="role" class="dm-input" data-original-role="{{ $row['role'] }}" onchange="var c = this.value !== this.dataset.originalRole; this.form.reason.required = c; this.form.password.required = c" aria-label="Role for {{ $row['name'] }}">@foreach ($roleOptions as $value => $label)
+<select name="role" class="dm-input" data-original-role="{{ $row['role'] }}" onchange="dmEmployeeGuard(this.form)" aria-label="Role for {{ $row['name'] }}">@foreach ($roleOptions as $value => $label)
 <option value="{{ $value }}" @selected(($dmOldEmployee ? old('role', $row['role']) : $row['role']) === $value)>{{ $label }}</option>@endforeach</select>
 <input name="designation" maxlength="120" aria-label="Designation" value="{{ $dmOldEmployee ? old('designation') : $row['designation_raw'] }}" placeholder="Designation" class="dm-input">
 <input name="employee_code" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Employee code" value="{{ $dmOldEmployee ? old('employee_code') : $row['employee_code'] }}" placeholder="DM-001" class="dm-input">
 <input name="phone" type="tel" maxlength="20" inputmode="tel" autocomplete="tel" aria-label="Phone" value="{{ $dmOldEmployee ? old('phone') : $row['phone'] }}" placeholder="Phone" class="dm-input">
-<input type="hidden" name="is_active" value="0"><label><input type="checkbox" name="is_active" value="1" @checked($dmOldEmployee ? (bool) old('is_active') : $row['is_active'])> Active</label>
-<input name="reason" maxlength="500" aria-label="Reason (role change)" placeholder="Reason (role change)" class="dm-input" value="{{ $dmOldEmployee ? old('reason') : '' }}" @required($dmRoleChanged)>
-<input name="password" type="password" autocomplete="current-password" aria-label="Your password (role change)" placeholder="Your password (role change)" class="dm-input" @required($dmRoleChanged)>
+<input type="hidden" name="is_active" value="0"><label><input type="checkbox" name="is_active" value="1" data-original-active="{{ $row['is_active'] ? '1' : '0' }}" onchange="dmEmployeeGuard(this.form)" @checked($dmOldEmployee ? (bool) old('is_active') : $row['is_active'])> Active</label>
+<input name="reason" maxlength="500" aria-label="Reason (role change)" placeholder="Reason (role change / deactivate)" class="dm-input" value="{{ $dmOldEmployee ? old('reason') : '' }}" @required($dmRoleChanged)>
+<input name="password" type="password" autocomplete="current-password" aria-label="Your password (role change)" placeholder="Your password (role change / deactivate)" class="dm-input" @required($dmRoleChanged)>
 <button type="submit" class="dm-btn dm-btn-primary" aria-label="Save changes for {{ $row['name'] }}">Save</button></form></td>
 <td data-label="Delete account"><form method="POST" action="{{ route('employees.delete', $row['id']) }}" class="dm-form-inline" onsubmit="return confirm(@js('Delete '.$row['name'].' account? Dashboard access will stop; work history will be kept.'))">@csrf
 <input type="hidden" name="confirmation" value="1">
@@ -53,10 +53,11 @@
 <input name="password" type="password" maxlength="1024" required autocomplete="current-password" aria-label="Your password to delete {{ $row['name'] }}" placeholder="Your password" class="dm-input">
 <button type="submit" class="dm-btn" aria-label="Delete account for {{ $row['name'] }}">Delete</button></form></td>
 </tr>@endforeach</tbody></table></div>@endif
-<p class="dm-note">Role change needs reason + your password. Account deletion needs your password and a reason; it preserves work history. Deactivated users lose dashboard access immediately. All changes are audit-logged.</p>
+<p class="dm-note">Role change or deactivating needs reason + your password. Account deletion needs your password and a reason; it preserves work history. Deactivated users lose dashboard access immediately. All changes are audit-logged.</p>
 <p class="dm-note" id="dm-employee-empty" hidden>No person found.</p>
 </section></div>
 <script>
+function dmEmployeeGuard(f){var role=f.querySelector('[name=role]');var active=f.querySelector('[type=checkbox][name=is_active]');var need=(role&&role.value!==role.dataset.originalRole)||(active&&active.dataset.originalActive==='1'&&!active.checked);f.reason.required=need;f.password.required=need;}
 (function(){var q=document.getElementById('dm-employee-search');if(!q)return;
 var rows=document.querySelectorAll('#dm-employee-table tbody tr');
 var count=document.getElementById('dm-employee-count');

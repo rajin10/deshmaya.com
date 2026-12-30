@@ -44,6 +44,25 @@ class TextGuard
     }
 
     /**
+     * Trim validated strings the way TrimStrings used to, for
+     * endpoints exempted from that middleware so visible() can
+     * reject invisible-only optional text first. Empty-after-trim
+     * becomes null, matching ConvertEmptyStringsToNull.
+     */
+    public static function trimValidated(array $validated): array
+    {
+        foreach ($validated as $key => $value) {
+            if (is_string($value)) {
+                $trimmed = preg_replace(
+                    '/^[\s\p{Z}\p{Cf}]+|[\s\p{Z}\p{Cf}]+$/u', '', $value);
+                $validated[$key] = $trimmed === '' ? null : $trimmed;
+            }
+        }
+
+        return $validated;
+    }
+
+    /**
      * Compare key: Cf bad, sob Unicode space ek space,
      * choto hater. "United\u{00A0}Kingdom" ar
      * "united  kingdom" ek key.

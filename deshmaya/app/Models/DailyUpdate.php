@@ -32,7 +32,8 @@ class DailyUpdate extends Model
 
     public function isSubmitted(): bool
     {
-        return in_array($this->status, ['submitted', 'approved', 'needs_correction'], true);
+        // V138: legacy casing o submitted dhora hobe.
+        return in_array(strtolower(trim((string) $this->status)), ['submitted', 'approved', 'needs_correction'], true);
     }
 
     public function statusLabel(): string

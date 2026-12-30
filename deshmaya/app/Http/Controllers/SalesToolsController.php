@@ -71,7 +71,11 @@ class SalesToolsController extends Controller
 
     protected function isStaff($user): bool
     {
-        return (bool) $user && ($user->is_admin || $user->role !== null);
+        // V137: Viewer read-only — quick task/greeting POST
+        // korte parto. Admin hole Viewer role eo cholbe.
+        return (bool) $user && ($user->is_admin
+            || ($user->role !== null
+                && $user->role !== StaffRole::Viewer));
     }
 
     /** V94: closed quote Sales bodlate parbe na, OM/admin parbe. */
@@ -284,6 +288,15 @@ class SalesToolsController extends Controller
             if ($this->otherOwnersQuote($user, $quote)) {
                 return back()->withInput()->with('quote_form_id', $quote->id)
                     ->with('quote_error', 'This quote has another owner. Ask OM to reassign.');
+            }
+            // V137: closed + owner chara quote eo validation
+            // age — currency rule e stored currency guess kore
+            // non-owner hidden currency jene jeto (oracle).
+            // Owner/manager path ager motoi.
+            if ($this->closedQuoteLocked($user, $quote)
+                && $quote->assigned_to === null) {
+                return back()->withInput()->with('quote_form_id', $quote->id)
+                    ->with('quote_error', 'Closed quote is locked; ask OM.');
             }
             $this->cleanNumber($request, 'amount');
             // TrimStrings is skipped for this endpoint (see
@@ -533,6 +546,11 @@ class SalesToolsController extends Controller
     public function submitProof(Request $request, Task $task, TaskService $tasks): RedirectResponse
     {
         $user = $request->user();
+        // V138: role sorano assignee proof submit korte parbe na.
+        if ($user->role === null && ! $user->is_admin) {
+            return back()->withInput()
+                ->with('task_error', 'Your role was removed. Ask Operation Manager.');
+        }
         // V109: withInput — _form shoho fire jay, proof text
         // sudhu ei task er row tei abar dekha jay.
         if ($task->assigned_to !== $user->id && ! $this->isManager($user)) {
@@ -577,15 +595,17 @@ class SalesToolsController extends Controller
         $proofType = $proofUrl ? 'link' : null;
         $proofPath = null;
         if ($request->hasFile('proof_photo')) {
+            // V136: private local disk — public URL diye login
+            // chara proof photo pawa jeto.
             $proofPath = $request->file('proof_photo')
-                ->store('task-proofs/'.$task->id, 'public');
+                ->store('task-proofs/'.$task->id, 'local');
             // V134: store false hole bogus /storage proof URL
             // diye submit hoto, photo hariye.
             if (! is_string($proofPath) || $proofPath === '') {
                 return back()->withInput()->with('task_error',
                     'Photo could not be saved. Try again.');
             }
-            $proofUrl = asset('storage/'.$proofPath);
+            $proofUrl = route('tasks.proof-photo', $task);
             $proofType = 'photo';
         }
 
@@ -610,20 +630,69 @@ class SalesToolsController extends Controller
         try {
             $tasks->transition($user, $task, 'submitted', [
                 'proof_url' => $proofUrl,
+                'proof_path' => $proofPath,
                 'proof_note' => $proofNote,
                 'proof_type' => $proofType,
             ]);
         } catch (\DomainException $e) {
-            // V98: submit fail hole public disk e orphan proof
-            // file theke jeto (V97 conversation e fix chilo).
+            // V98: submit fail hole orphan proof file theke
+            // jeto (V97 conversation e fix chilo).
             if ($proofPath) {
-                Storage::disk('public')->delete($proofPath);
+                Storage::disk('local')->delete($proofPath);
             }
 
             return back()->withInput()->with('task_error', $e->getMessage());
         }
 
         return back()->with('task_status', 'Task submitted with proof.');
+    }
+
+    /**
+     * V136: private proof photo — OM/admin, assignee ba
+     * assigner chara keu pabe na. Legacy public file o ei
+     * route diyei asbe.
+     */
+    public function proofPhoto(Request $request, Task $task): \Symfony\Component\HttpFoundation\Response
+    {
+        $user = $request->user();
+        // V138: role sorano user private proof photo pabe na.
+        if (($user->role === null && ! $user->is_admin)
+            || (! $this->isManager($user)
+            && (int) $task->assigned_to !== $user->id
+            && (int) $task->assigned_by !== $user->id)) {
+            return response()->json(['ok' => false,
+                'message' => 'You do not have access to this proof.'], 403);
+        }
+        $path = $task->proof_path
+            ?: \App\Services\TaskService::legacyProofPath($task->proof_url);
+        // V137: crafted path diye task-proofs er baire file
+        // na; disk error eo 500 na, soja 404.
+        // V138: path er task id ei task er-i hote hobe — onno
+        // task er proof path bosiye file pora jeto.
+        if (! $path
+            || ! preg_match('#^task-proofs/'.(int) $task->id.'/[^/]+$#', $path)) {
+            return response()->json(['ok' => false,
+                'message' => 'File not found.'], 404);
+        }
+        try {
+            foreach (['local', 'public'] as $name) {
+                $disk = Storage::disk($name);
+                if ($disk->exists($path)) {
+                    return $disk->response($path, basename($path),
+                        ['X-Content-Type-Options' => 'nosniff',
+                            'Content-Security-Policy' => 'sandbox'],
+                        'inline');
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['ok' => false,
+                'message' => 'File not found.'], 404);
+        }
+
+        return response()->json(['ok' => false,
+            'message' => 'File not found.'], 404);
     }
 
     /** 67: edit own message only. OM cannot edit another person's. */
@@ -750,7 +819,7 @@ class SalesToolsController extends Controller
             'country' => ['nullable', 'string', 'max:100',
                 \App\Support\TextGuard::letterOrDigit()],
             'status' => ['required', 'in:'.implode(',', Shipment::STATUSES)],
-            'eta' => ['nullable', DateInput::dayOrSame($shipment->eta?->format('Y-m-d'))], // V134
+            'eta' => ['nullable', DateInput::day()], // V134
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -812,7 +881,11 @@ class SalesToolsController extends Controller
                 ->orWhere('created_at', '<=', now()))
             // V133: status alada holeo ek-i consignment duplicate (ExportOps er moto).
             ->get()
-            ->contains(fn ($s) => $key($s->product ?: $s->product_name) === $key($validated['product'])
+            // V136: delivered consignment sesh — ek-i product/
+            // country te notun shipment legit, duplicate na.
+            ->contains(fn ($s) => ! ($validated['status'] !== 'delivered'
+                    && strtolower(trim((string) $s->status)) === 'delivered')
+                && $key($s->product ?: $s->product_name) === $key($validated['product'])
                 && $key($s->country ?: $s->destination) === $key($validated['country'] ?? '')
                 && (($s->eta ?? $s->arrival_date)?->format('Y-m-d')) === ($validated['eta'] ?? null)
                 && $key($s->note) === $key($validated['note'] ?? null)
@@ -867,7 +940,11 @@ class SalesToolsController extends Controller
                 \Illuminate\Validation\Rule::in(array_merge(
                     Shipment::STATUSES, [$shipment->status,
                         ContactGuard::statusToken($shipment->status, Shipment::STATUSES)]))],
-            'eta' => ['nullable', DateInput::day()],
+            // V137: legacy ETA (2040/1999) unchanged pathale
+            // cholbe — status-only update date validation e
+            // atke jeto (quote follow-up V134 er moto).
+            'eta' => ['nullable',
+                DateInput::dayOrSame($shipment->eta?->toDateString())],
             'expected_updated_at' => ['nullable', 'string', 'max:60'],
         ]);
 
@@ -926,7 +1003,9 @@ class SalesToolsController extends Controller
                     && (in_array($currentStatus, ['shipped', 'in_transit'], true)
                         || $legacyStatus) =>
                     'This shipment already left — quality hold is not possible now.',
-                $legacyStatus
+                // V138: status faka legacy row ETA edit ei
+                // planned/packing e jete parbe (dead-end chilo).
+                $legacyStatus && $currentStatus !== ''
                     && in_array($validated['status'], ['planned', 'packing'], true) =>
                     'Shipment cannot move back to '
                         .str_replace('_', ' ', $validated['status']).'.',

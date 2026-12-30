@@ -120,7 +120,9 @@ class SalesImprovementsTest extends TestCase
         $fresh = $task->fresh();
         $this->assertSame('submitted', $fresh->status);
         $this->assertSame('photo', $fresh->proof_type);
-        $this->assertStringContainsString('task-proofs/', (string) $fresh->proof_url);
+        // V136: private proof — auth route URL, path alada.
+        $this->assertStringContainsString('/proof-photo', (string) $fresh->proof_url);
+        $this->assertStringContainsString('task-proofs/', (string) $fresh->proof_path);
     }
 
     public function test_own_message_edit_delete_only_and_inbox_single_picker(): void
@@ -4462,6 +4464,199 @@ class SalesImprovementsTest extends TestCase
             'note' => 'Note V134', 'follow_up_at' => '2040-01-01',
         ])->assertSessionHas('quote_status');
         $this->assertSame('Note V134', $quote->fresh()->note);
+    }
+
+
+    public function test_v136_product_name_spoof_contact_claim_and_delivered_repeat(): void
+    {
+        // Public form e spoofed product_name save hobe na.
+        $this->post('/request-a-quote', [
+            'name' => 'Buyer Spoof', 'company' => 'Spoof Ltd',
+            'email' => 'spoof@example.com', 'country' => 'United Kingdom',
+            'product_name' => str_repeat('X', 500),
+            'quantity' => 10, 'unit' => 'kg',
+        ]);
+        $lead = QuoteRequest::where('email', 'spoof@example.com')->first();
+        $this->assertNotNull($lead);
+        $this->assertNull($lead->product_name);
+        // Contact claim: prothom Sales read korle onno Sales atke.
+        $salesA = $this->staffUser(StaffRole::SalesManager, 'Sales A');
+        $salesB = $this->staffUser(StaffRole::SalesManager, 'Sales B');
+        $contact = ContactMessage::create([
+            'name' => 'Buyer', 'email' => 'buyer2@example.com',
+            'subject' => 'Price?', 'message' => 'Need price',
+            'status' => 'new',
+        ]);
+        $this->actingAs($salesA)->post(route('contacts.status', $contact->id), [
+            'status' => 'read',
+        ])->assertSessionHas('quote_status');
+        $this->assertSame($salesA->id, $contact->fresh()->handled_by);
+        $this->actingAs($salesB)->post(route('contacts.status', $contact->id), [
+            'status' => 'replied',
+        ])->assertSessionHas('quote_error');
+        $this->assertSame('read', $contact->fresh()->status);
+        // Delivered consignment er pore ek-i product/country
+        // notun shipment legit.
+        $om = $this->staffUser(StaffRole::OperationManager, 'OM');
+        Shipment::create([
+            'product' => 'Mango', 'product_name' => 'Mango',
+            'country' => 'United Kingdom', 'destination' => 'United Kingdom',
+            'status' => 'delivered',
+        ]);
+        $this->actingAs($om)->post(route('shipments.store'), [
+            'product' => 'Mango', 'country' => 'United Kingdom',
+            'status' => 'planned',
+        ])->assertSessionHas('sales_status');
+        $this->assertSame(2, Shipment::where('product', 'Mango')->count());
+    }
+
+    public function test_v137_contact_same_status_claim_viewer_turkey_legacy_eta(): void
+    {
+        // Same-status read eo unclaimed contact claim hobe;
+        // onno Sales same status pathale lock error.
+        $salesA = $this->staffUser(StaffRole::SalesManager, 'Sales A V137');
+        $salesB = $this->staffUser(StaffRole::SalesManager, 'Sales B V137');
+        $contact = ContactMessage::create([
+            'name' => 'Buyer V137', 'email' => 'v137@example.com',
+            'subject' => 'Price?', 'message' => 'Need price',
+            'status' => 'read',
+        ]);
+        $this->actingAs($salesA)->post(route('contacts.status', $contact->id), [
+            'status' => 'read',
+        ])->assertSessionHas('quote_status');
+        $this->assertSame($salesA->id, $contact->fresh()->handled_by);
+        $this->actingAs($salesB)->post(route('contacts.status', $contact->id), [
+            'status' => 'read',
+        ])->assertSessionHas('quote_error');
+        $this->assertSame($salesA->id, $contact->fresh()->handled_by);
+
+        // Viewer read-only — quick task banate parbe na.
+        $viewer = $this->staffUser(StaffRole::Viewer, 'Viewer V137');
+        $this->actingAs($viewer)->post(route('tasks.quick'), [
+            'title' => 'Viewer task V137', 'assigned_to' => $salesA->id,
+        ])->assertSessionHas('task_error');
+        $this->assertDatabaseMissing('tasks', ['title' => 'Viewer task V137']);
+
+        // Turkey +90 mobile mot 12 digit — whatsapp button thakbe.
+        $turkey = $this->quote([
+            'assigned_to' => $salesA->id, 'phone' => '+90 532 123 4567',
+            'company' => 'Turkey V137']);
+        $turkeyBad = $this->quote([
+            'assigned_to' => $salesA->id, 'phone' => '+90 532 123 45678',
+            'company' => 'Turkey Bad V137']);
+        \Illuminate\Support\Facades\Auth::login($salesA);
+        $page = new \App\Filament\Staff\Pages\SalesQuotes;
+        $page->mount();
+        $byId = collect($page->quotes)->keyBy('id');
+        $this->assertSame('905321234567', $byId[$turkey->id]['whatsapp']);
+        $this->assertNull($byId[$turkeyBad->id]['whatsapp']);
+
+        // Legacy ETA 2040 unchanged rekhe status-only update hobe.
+        $om = $this->staffUser(StaffRole::OperationManager, 'OM V137');
+        $shipment = Shipment::create([
+            'product' => 'Mango V137', 'country' => 'United Kingdom',
+            'status' => 'planned', 'eta' => '2040-01-01',
+        ]);
+        $this->actingAs($om)->post(route('shipments.update', $shipment->id), [
+            'status' => 'packing', 'eta' => '2040-01-01',
+        ])->assertSessionHas('sales_status');
+        $this->assertSame('packing', $shipment->fresh()->status);
+        $this->assertSame('2040-01-01',
+            $shipment->fresh()->eta?->format('Y-m-d'));
+    }
+
+
+    public function test_v138_role_overview_legacy_casing_and_proof_path_bound(): void
+    {
+        $sales = $this->staffUser(StaffRole::SalesManager, 'Sales V138');
+        $done = Task::create(['title' => 'Done V138',
+            'assigned_to' => $sales->id, 'status' => 'approved',
+            'priority' => 'normal']);
+        $waiting = Task::create(['title' => 'Waiting V138',
+            'assigned_to' => $sales->id, 'status' => 'submitted',
+            'priority' => 'normal']);
+        $open = Task::create(['title' => 'Open V138',
+            'assigned_to' => $sales->id, 'status' => 'accepted',
+            'priority' => 'normal']);
+        \Illuminate\Support\Facades\DB::table('tasks')
+            ->where('id', $done->id)->update(['status' => ' Approved ']);
+        \Illuminate\Support\Facades\DB::table('tasks')
+            ->where('id', $waiting->id)->update(['status' => 'Submitted']);
+        \Illuminate\Support\Facades\DB::table('tasks')
+            ->where('id', $open->id)->update(['status' => 'Accepted']);
+        \Illuminate\Support\Facades\Auth::login($sales);
+        $page = new \App\Filament\Staff\Pages\RoleOverview;
+        $page->mount();
+        $this->assertSame(1, $page->openTasks);
+        $this->assertSame(1, $page->waitingTasks);
+        $byId = collect($page->myTasks)->keyBy('id');
+        $this->assertSame('accepted', $byId[$open->id]['status']);
+        $this->assertFalse($byId[$open->id]['legacy_status']);
+
+        // Onno task er proof path diye file pora jabe na.
+        Storage::fake('local');
+        Storage::disk('local')->put(
+            'task-proofs/'.$waiting->id.'/secret.jpg', 'img');
+        $open->forceFill(['proof_path' =>
+            'task-proofs/'.$waiting->id.'/secret.jpg'])->save();
+        $this->actingAs($sales)
+            ->get(route('tasks.proof-photo', $open->id))
+            ->assertNotFound();
+    }
+
+    public function test_v138_contact_claim_dead_handler_and_empty_shipment_status(): void
+    {
+        $sales = $this->staffUser(StaffRole::SalesManager, 'Sales Claim V138');
+        $dead = $this->staffUser(StaffRole::SalesManager, 'Dead Handler V138');
+        $contact = ContactMessage::create([
+            'name' => 'Buyer V138', 'email' => 'buyer138@example.com',
+            'message' => 'Hello', 'status' => 'read',
+            'handled_by' => $dead->id]);
+        $dead->delete();
+        $this->actingAs($sales)
+            ->post(route('contacts.status', $contact->id), ['status' => 'replied'])
+            ->assertSessionHas('quote_status');
+        $this->assertSame($sales->id, $contact->fresh()->handled_by);
+
+        // Status faka legacy shipment ETA edit planned diye hobe.
+        $om = $this->staffUser(StaffRole::OperationManager, 'OM V138');
+        $shipment = Shipment::create(['product' => 'Mango V138',
+            'country' => 'United Kingdom', 'status' => 'planned',
+            'eta' => now('Asia/Dhaka')->addDays(5)->toDateString()]);
+        \Illuminate\Support\Facades\DB::table('shipments')
+            ->where('id', $shipment->id)->update(['status' => '']);
+        $eta = now('Asia/Dhaka')->addDays(9)->toDateString();
+        $this->actingAs($om)->post(route('shipments.update', $shipment->id), [
+            'status' => 'planned', 'eta' => $eta,
+        ])->assertSessionHas('sales_status');
+        $this->assertSame($eta, $shipment->fresh()->eta?->format('Y-m-d'));
+    }
+
+    public function test_v138_quote_dedupe_inactive_product_name(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $mango = Product::create(['name' => 'Mango V138',
+            'slug' => 'mango-v138', 'is_active' => false]);
+        $chilli = Product::create(['name' => 'Chilli V138',
+            'slug' => 'chilli-v138', 'is_active' => false]);
+        $payload = [
+            'name' => 'Buyer V138', 'company' => 'Imports V138',
+            'email' => 'buyer138@example.com', 'phone' => '01712345678',
+            'country' => 'United Kingdom', 'quantity' => 500,
+            'unit' => 'kg', 'message' => 'Quote please',
+        ];
+        $this->post(route('request-quote.submit'),
+            $payload + ['product_id' => $mango->id])->assertRedirect();
+        $this->post(route('request-quote.submit'),
+            $payload + ['product_id' => $chilli->id])->assertRedirect();
+        // Alada inactive product — duita lead-i thakbe.
+        $this->assertSame(2, QuoteRequest::where(
+            'email', 'buyer138@example.com')->count());
+        // Hubohu same abar — duplicate, notun row na.
+        $this->post(route('request-quote.submit'),
+            $payload + ['product_id' => $mango->id])->assertRedirect();
+        $this->assertSame(2, QuoteRequest::where(
+            'email', 'buyer138@example.com')->count());
     }
 
 }

@@ -72,6 +72,16 @@ class BdMarketController extends Controller
                 return 'No phone or email here. Sales keeps buyer contact details.';
             }
         }
+        // V137: phone/email title+body ba name+note e bhag kore
+        // dile prottek field alada pass korto, kintu page e
+        // eksathe dekhaito. Jora ('' ar ' ' diye) o check koro.
+        $parts = array_values(array_filter($texts,
+            fn ($t) => $t !== null && trim($t) !== ''));
+        if (count($parts) > 1
+            && (\App\Support\ContactGuard::contains(implode('', $parts))
+                || \App\Support\ContactGuard::contains(implode(' ', $parts)))) {
+            return 'No phone or email here. Sales keeps buyer contact details.';
+        }
 
         return null;
     }
@@ -102,6 +112,9 @@ class BdMarketController extends Controller
             'event_date' => ['nullable', DateInput::day()],
             'status' => ['nullable', Rule::in(BdNote::STATUSES)],
         ]);
+        // TrimStrings skipped for this route (bootstrap/app.php)
+        // so visible() sees invisible-only body; trim now.
+        $validated = \App\Support\TextGuard::trimValidated($validated);
         // V90: title/country teo contact rakha jeto, ekhon sob field.
         if ($error = $this->contactDetailError(
             $validated['title'], $validated['body'] ?? null,
@@ -617,7 +630,8 @@ class BdMarketController extends Controller
         }
         $validated = $request->validate([
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
-            'follow_up_at' => ['nullable', DateInput::day()],
+            'follow_up_at' => ['nullable', DateInput::dayOrSame(
+                $quote->follow_up_at?->toDateString())], // V136 legacy date
             'buyer_type' => ['nullable', Rule::in(BdPartner::TYPES)],
             'expected_updated_at' => ['nullable', 'string', 'max:30'],
         ]);
@@ -794,8 +808,11 @@ class BdMarketController extends Controller
         $duplicate = Task::where('assigned_to', $assigneeId)
             ->where(fn ($w) => $w->whereNull('created_at')
                 ->orWhere('created_at', '<=', now()))
-            ->whereIn('status', array_merge(Task::OPEN_STATUSES,
-                ['submitted', 'qa_review']))
+            // V136: legacy 'New'/'Submitted' casing duplicate
+            // guard bypass korto.
+            ->whereRaw('LOWER(TRIM(status)) IN ('.implode(',', array_map(
+                fn ($st) => "'".$st."'", array_merge(Task::OPEN_STATUSES,
+                    ['submitted', 'qa_review']))).')')
             ->get()
             ->contains(fn ($t) => \App\Support\TextGuard::normKey($t->title) === $titleKey
                 && ($t->due_at?->copy()->setTimezone('Asia/Dhaka')->toDateString() ?? '') === ($validated['due_at'] ?? ''));

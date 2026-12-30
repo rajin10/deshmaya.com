@@ -18,8 +18,19 @@ return Application::configure(basePath: dirname(__DIR__))
         // TrimStrings strips NBSP/ZWSP too, so an invisible-only
         // quote note became an empty clear before the controller
         // guard could reject it. That endpoint trims itself.
+        // Same for the V120 invisible-optional-text endpoints
+        // (BD note body, shipment destination, QC grade, QA
+        // defect reason): their controllers trim after the
+        // visible() validation rule has seen the raw input.
         $middleware->trimStrings(except: [
-            fn (Request $request): bool => $request->is('quotes/*/details'),
+            fn (Request $request): bool => $request->is(
+                'quotes/*/details',
+                'bd/notes',
+                'export/shipments/*/update',
+                'export/quality-checks',
+                'tasks/*/qa-review',
+                'export/shipments/*/check',
+            ),
         ]);
         $middleware->append(SecurityHeaders::class);
         $middleware->append(CountPageView::class);

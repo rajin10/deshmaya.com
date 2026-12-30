@@ -266,7 +266,10 @@ class SalesQuotes extends Page
                 ->orderByRaw(
                     'CASE WHEN follow_up_at >= ? THEN follow_up_at END ASC',
                     [$today->toDateString()])
-                ->orderByDesc('follow_up_at')
+                // V136: overdue block e sobcheye purono age —
+                // desc te mas purono follow-up cap er baire
+                // hariye jeto.
+                ->orderBy('follow_up_at')
                 ->with('owner')->orderBy('id')
                 ->limit($this->showAllFollowUps ? 100 : 20)->get()
                 ->map(function (QuoteRequest $q) use ($today, $viewerManager, $viewerId) {
@@ -414,16 +417,33 @@ class SalesQuotes extends Page
             // V99: latest 20 te purono "new" message hariye jeto
             // (20 ta replied ele). Actionable age: new (purono
             // age), tarpor read, tarpor replied.
-            $this->contacts = ContactMessage::query()
+            // V137: hasColumn + handler naam row proti na —
+            // age ekbar check, naam ek query te preload.
+            $hasHandledBy = Schema::hasColumn(
+                'contact_messages', 'handled_by');
+            $contactRows = ContactMessage::query()
                 ->where(fn ($w) => $w->whereNull('created_at')->orWhere('created_at', '<=', now()))
                 ->orderByRaw("CASE WHEN LOWER(TRIM(status)) = 'new' THEN 0 WHEN LOWER(TRIM(status)) = 'read' THEN 1 ELSE 2 END")
                 ->orderByRaw("CASE WHEN LOWER(TRIM(status)) = 'new' THEN created_at END ASC")
                 ->latest()->orderByDesc('id')
-                ->limit($this->showAllContacts ? 200 : 20)->get()
-                ->map(function (ContactMessage $c) use ($viewerManager) {
+                ->limit($this->showAllContacts ? 200 : 20)->get();
+            $handlerNames = $hasHandledBy
+                ? User::withTrashed()->whereIn('id',
+                    $contactRows->pluck('handled_by')
+                        ->filter()->unique())
+                    ->pluck('name', 'id')
+                : collect();
+            $this->contacts = $contactRows
+                ->map(function (ContactMessage $c) use ($viewerManager, $viewerId, $hasHandledBy, $handlerNames) {
                     // V117: replied message e New/Read chip
                     // dead chilo (Sales tap ei error).
-                    $canEdit = $viewerManager || ! $c->isReplied();
+                    // V136: onno Sales claim korle contact
+                    // details masked, owner naam dekhabe.
+                    $handledBy = $hasHandledBy ? $c->handled_by : null;
+                    $canEdit = $viewerManager
+                        || (! $c->isReplied()
+                            && (! $handledBy
+                                || (int) $handledBy === $viewerId));
 
                     return [
                     'id' => $c->id,
@@ -447,6 +467,8 @@ class SalesQuotes extends Page
                     'status' => self::knownStatus($c->status,
                         ['new', 'read', 'replied']),
                     'can_edit' => $canEdit,
+                    'owner' => $handledBy
+                        ? ($handlerNames[$handledBy] ?? null) : null,
                     'updated_at' => \App\Support\StaleStamp::make(
                         $c, \App\Support\StaleStamp::CONTACT),
                     'when' => $c->created_at?->diffForHumans(),
@@ -587,7 +609,8 @@ class SalesQuotes extends Page
             '886' => 12, '856' => 13, '421' => 12, '380' => 12,
             '359' => 12, '353' => 12,
             '351' => 12, '254' => 12, '234' => 13, '233' => 12,
-            '212' => 12, '93' => 11, '90' => 13, '86' => 13,
+            // V137: Turkey +90 mobile mot 12 digit (13 na).
+            '212' => 12, '93' => 11, '90' => 12, '86' => 13,
             '84' => 11, '82' => 12, '81' => 12, '66' => 11,
             '63' => 12, '61' => 11,
             '46' => 11, '44' => 12, '41' => 11, '40' => 11,

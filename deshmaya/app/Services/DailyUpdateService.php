@@ -189,6 +189,11 @@ class DailyUpdateService
     /** Save a draft or submit today's update (one row per person/day). */
     public function submit(User $user, array $data, string $status = 'submitted', ?string $workDate = null): DailyUpdate
     {
+        // V137: role sorano user daily update dite parbe na
+        // (admin role charao parbe).
+        if ($user->role === null && ! $user->is_admin) {
+            throw new \DomainException('Your role was removed. Ask Operation Manager.');
+        }
         if (! $this->available()) {
             throw new \DomainException('Daily updates are starting; database update pending.');
         }
@@ -210,13 +215,16 @@ class DailyUpdateService
         $existing = DailyUpdate::query()->where('user_id', $user->id)
             ->whereDate('work_date', $workDate)->first();
 
-        if ($existing?->status === 'approved') {
+        // V138: legacy 'Approved'/'Submitted' casing guard
+        // bypass kore history rewrite hoto — normalize.
+        $existingStatus = strtolower(trim((string) $existing?->status));
+        if ($existingStatus === 'approved') {
             throw new \DomainException('This daily update is already approved by the Operation Manager.');
         }
         // V105: submitted update bodlano / draft e namano jeto —
         // OM purono page theke na-dekha text approve kore felto.
         // Correction lagle OM needs_correction dibe, tokhon edit.
-        if ($existing?->status === 'submitted') {
+        if ($existingStatus === 'submitted') {
             throw new \DomainException('Already submitted. Wait for Operation Manager review; ask for correction if a change is needed.');
         }
 
@@ -348,7 +356,7 @@ class DailyUpdateService
             // V120: submit na kora draft er lekha team list e
             // OM dekhbe na — sudhu status. Clone e text muche
             // dao, asol row bodlabe na.
-            if ($update && $update->status === 'draft') {
+            if ($update && strtolower(trim((string) $update->status)) === 'draft') { // V138 legacy 'Draft' leak
                 $update = clone $update;
                 $update->forceFill(['plan' => null, 'done' => null,
                     'blockers' => null, 'tomorrow' => null,
@@ -364,11 +372,37 @@ class DailyUpdateService
         })->sortBy(fn (array $row) => $row['submitted'] ? 0 : 1)->values();
     }
 
+    /** V136: approved leave / leave attendance thakle daily update missing na. */
+    protected function onLeaveIds(string $workDate): array
+    {
+        try {
+            $leave = \App\Models\LeaveRequest::query()
+                ->whereRaw("LOWER(TRIM(status)) = 'approved'")
+                ->whereDate('from_date', '<=', $workDate)
+                ->whereDate('to_date', '>=', $workDate)
+                ->pluck('user_id');
+            $attendance = \App\Models\AttendanceSession::query()
+                ->whereRaw("LOWER(TRIM(status)) = 'leave'")
+                ->whereDate('work_date', $workDate)
+                ->pluck('user_id');
+
+            return $leave->merge($attendance)->unique()->all();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [];
+        }
+    }
+
     /** Staff with no submitted update for the date (draft counts missing). */
     public function missingForDate(?string $workDate = null): Collection
     {
+        $workDate ??= $this->workDate();
+        $onLeave = $this->onLeaveIds($workDate);
+
         return $this->teamForDate($workDate)
-            ->reject(fn (array $row) => $row['submitted'])
+            ->reject(fn (array $row) => $row['submitted']
+                || in_array($row['user']->id, $onLeave, true))
             ->map(fn (array $row) => $row['user'])->values();
     }
 
@@ -396,6 +430,7 @@ class DailyUpdateService
                 ->whereDoesntHave('dailyUpdates', fn ($q) => $q
                     ->whereDate('work_date', $this->workDate())
                     ->whereIn('status', ['submitted', 'approved', 'needs_correction']))
+                ->whereNotIn('id', $this->onLeaveIds($this->workDate()))
                 ->count();
         } catch (\Throwable $e) {
             report($e);
@@ -421,20 +456,21 @@ class DailyUpdateService
 
         // V92: draft (submit e hoy nai) approve kora jeto — staff
         // pore ar edit/submit korte parto na, half lekha lock hoto.
-        if ($update->status === 'draft') {
+        // V138: legacy 'Submitted' review dead-end chilo.
+        if (strtolower(trim((string) $update->status)) === 'draft') {
             throw new \DomainException('Wait for the staff member to submit first.');
         }
         // V98: approved update stale page theke needs_correction
         // hoye jeto, ar needs_correction resubmit charai approve
         // hoto. Review sudhu submitted obostha thekei hobe.
-        if ($update->status !== 'submitted') {
+        if (strtolower(trim((string) $update->status)) !== 'submitted') {
             throw new \DomainException('This update is already reviewed. Staff must resubmit first.');
         }
 
         // V111: lock + fresh status (stale review race).
         $update = DB::transaction(function () use ($actor, $update, $decision, $note) {
             $fresh = DailyUpdate::whereKey($update->id)->lockForUpdate()->firstOrFail();
-            if ($fresh->status !== 'submitted') {
+            if (strtolower(trim((string) $fresh->status)) !== 'submitted') {
                 throw new \DomainException('This update is already reviewed. Staff must resubmit first.');
             }
             $fresh->update([

@@ -167,15 +167,19 @@ class ReportService
                 ->selectRaw('MIN(id) as id')->groupBy('task_id')->pluck('id');
             $firstByTask = $reviews->whereIn('id', $firstIds)
                 ->groupBy('task_id')->map(fn ($rows) => $rows->first());
-            $ftr = $firstByTask->where('decision', 'approved')->count();
+            // V137: legacy 'Approved'/'Rework' report e count
+            // hoto na — norm decision diyei hisab.
+            $normDecision = fn ($r) => strtolower(trim((string) $r->decision));
+            $ftr = $firstByTask->filter(
+                fn ($r) => $normDecision($r) === 'approved')->count();
             // V133: legacy 99/0 score report average noshto korto (QualityService V129 er moto).
             $scores = $reviews->pluck('score')
                 ->filter(fn ($s) => $s !== null && $s >= 1 && $s <= 5);
 
             return [
                 'reviews' => $reviews->count(),
-                'approved' => $reviews->where('decision', 'approved')->count(),
-                'rework' => $reviews->where('decision', 'rework')->count(),
+                'approved' => $reviews->filter(fn ($r) => $normDecision($r) === 'approved')->count(),
+                'rework' => $reviews->filter(fn ($r) => $normDecision($r) === 'rework')->count(),
                 'first_time_right_percent' => $firstByTask->count() > 0
                     ? (int) round($ftr / $firstByTask->count() * 100) : null,
                 'average_score' => $scores->count() > 0 ? round((float) $scores->avg(), 1) : null,
@@ -236,21 +240,31 @@ class ReportService
             'due_in_total' => '0.00', 'due_in_count' => 0, 'refunded' => '0.00'];
 
         return $this->guard('payments', $empty, function () use ($from, $to) {
+            // V138: Reports total sob currency jog korto
+            // (PaymentService V137 fix ekhane chilo na) —
+            // sudhu config currency, minor-unit sum.
+            $currency = strtoupper((string) config('dashboard.payment.currency', 'BDT'));
+            $onlyCurrency = fn ($q) => $q->whereRaw('UPPER(currency) = ?', [$currency]);
+            $sum = fn ($q) => \App\Support\Money::str(
+                $q->get()->sum(fn ($p) => \App\Support\Money::minor($p->amount)));
             $released = Payment::query()->where('status', 'released')
+                ->tap($onlyCurrency)
                 ->whereBetween('paid_at', [$from->copy()->utc(), $to->copy()->utc()]);
-            $due = Payment::query()->whereIn('status', ['pending', 'approved', 'held']);
+            $due = Payment::query()->whereIn('status', ['pending', 'approved', 'held'])
+                ->tap($onlyCurrency);
 
             return [
-                'in_released' => number_format((float) (clone $released)->where('direction', 'in')->sum('amount'), 2, '.', ''),
-                'out_released' => number_format((float) (clone $released)->where('direction', 'out')->sum('amount'), 2, '.', ''),
+                'in_released' => $sum((clone $released)->where('direction', 'in')),
+                'out_released' => $sum((clone $released)->where('direction', 'out')),
                 // V119: in+out jog kore due dekhaito (PaymentService
                 // er motoi) — due_total sudhu to-pay, in alada.
-                'due_total' => number_format((float) (clone $due)->where('direction', '!=', 'in')->sum('amount'), 2, '.', ''),
+                'due_total' => $sum((clone $due)->where('direction', '!=', 'in')),
                 'due_count' => (int) (clone $due)->where('direction', '!=', 'in')->count(),
-                'due_in_total' => number_format((float) (clone $due)->where('direction', 'in')->sum('amount'), 2, '.', ''),
+                'due_in_total' => $sum((clone $due)->where('direction', 'in')),
                 'due_in_count' => (int) (clone $due)->where('direction', 'in')->count(),
-                'refunded' => number_format((float) Payment::query()->where('status', 'refunded')
-                    ->whereBetween('updated_at', [$from->copy()->utc(), $to->copy()->utc()])->sum('amount'), 2, '.', ''),
+                'refunded' => $sum(Payment::query()->where('status', 'refunded')
+                    ->tap($onlyCurrency)
+                    ->whereBetween('updated_at', [$from->copy()->utc(), $to->copy()->utc()])),
             ];
         });
     }

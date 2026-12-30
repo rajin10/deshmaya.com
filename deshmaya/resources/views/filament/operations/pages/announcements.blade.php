@@ -13,7 +13,8 @@
                     </div>
                     <p>{{ $item['body'] }}</p>
                     <p class="dm-note">{{ $item['sender'] }} · {{ $item['at'] }} ·
-                        <a href="{{ url('/operations/inbox?conversation='.$item['conversation_id']) }}" aria-label="Open thread: {{ $item['title'] ?: 'Announcement' }}">Open thread</a></p>
+                        {{-- V137: hardcoded /operations Team/Quality panel e 403 dito — inbox.blade er moto current panel segment. --}}
+                        <a href="{{ url('/'.request()->segment(1).'/inbox?conversation='.$item['conversation_id']) }}" aria-label="Open thread: {{ $item['title'] ?: 'Announcement' }}">Open thread</a></p>
                     @if ($isManager)
                         <form method="POST" action="{{ route('messages.pin', $item['id']) }}">
                             @csrf

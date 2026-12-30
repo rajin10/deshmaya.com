@@ -231,13 +231,23 @@ class PayrollService
                         ->pluck('work_date')
                         ->map(fn ($d) => Carbon::parse($d)->toDateString())
                         ->flip();
+                    // V137: capEnd Dhaka midnight (UTC ager din
+                    // 18:00) — ajker leave to_date (UTC midnight)
+                    // min() e ajker din-i baad jeto, deduction
+                    // hoto na. Date string diyei hisab.
+                    $capDate = min($end->toDateString(),
+                        now('Asia/Dhaka')->toDateString());
                     foreach (LeaveRequest::where('user_id', $uid)->where('status', 'approved')->where('type', 'unpaid')
-                        ->where('from_date', '<=', $end)->where('to_date', '>=', $start)->get() as $leave) {
-                        $from = $leave->from_date->max($start); $to = $leave->to_date->min($capEnd);
-                        for ($day = $from->copy(); $day->lte($to); $day->addDay()) {
-                            $unpaidLeaveDates[$day->toDateString()] = true;
-                            if (in_array($day->format('l'), $weeklyOff, true)) continue;
-                            if (isset($worked[$day->toDateString()])) continue;
+                        ->whereDate('from_date', '<=', $capDate)
+                        ->whereDate('to_date', '>=', $start->toDateString())->get() as $leave) {
+                        $fromDate = max($leave->from_date->toDateString(),
+                            $start->toDateString());
+                        $toDate = min($leave->to_date->toDateString(), $capDate);
+                        for ($date = $fromDate; $date <= $toDate;
+                            $date = Carbon::parse($date)->addDay()->toDateString()) {
+                            $unpaidLeaveDates[$date] = true;
+                            if (in_array(Carbon::parse($date)->format('l'), $weeklyOff, true)) continue;
+                            if (isset($worked[$date])) continue;
                             $unpaidLeaveDays++;
                         }
                     }

@@ -310,10 +310,16 @@ class ExportImportService
                 }
             }
         } elseif ($type === 'tasks') {
-            if ($get('title') === '') {
+            if ($get('title') === ''
+                || \App\Support\TextGuard::invisibleOnly($get('title'))) {
                 $errors[] = 'title is required.';
             }
             $tooLong('title');
+            // V137: brief cap chilo na — lomba brief import
+            // hole pore task edit save-i hoto na.
+            if (mb_strlen($get('brief')) > 5000) {
+                $errors[] = 'brief is too long (max 5000 characters).';
+            }
             if (! filter_var($get('assignee_email'), FILTER_VALIDATE_EMAIL)) {
                 $errors[] = 'valid assignee_email is required.';
             } elseif (! ($assignee = $this->userByEmail($get('assignee_email')))) {
@@ -426,6 +432,23 @@ class ExportImportService
             if ($get('status') !== '' && ! in_array($get('status'), $statuses, true)) {
                 $errors[] = 'status must be one of: '.implode(', ', $statuses).'.';
             }
+            // V138: absent/leave + check-in/out time ek sathe
+            // import hoto — payroll deduction o worked hour
+            // duitai katto. Abar sudhu check-out (check-in nai)
+            // present row employee ke check-in lockout korto.
+            $effStatus = strtolower(trim($get('status') !== '' ? $get('status')
+                : (string) (isset($existingSession) ? $existingSession?->status : '')));
+            $hasIn = $get('check_in') !== ''
+                || (isset($existingSession) && $existingSession?->check_in_at);
+            $hasOut = $get('check_out') !== ''
+                || (isset($existingSession) && $existingSession?->check_out_at);
+            if (in_array($effStatus, ['absent', 'leave'], true)
+                && ($hasIn || $hasOut)) {
+                $errors[] = 'absent/leave row cannot have check_in/check_out time. Clear the time or fix the status.';
+            }
+            if ($get('check_out') !== '' && ! $hasIn) {
+                $errors[] = 'check_out needs check_in too — add check_in, or clear check_out.';
+            }
             // Ek file e ekjon er ek din duibar thakle porer
             // row ager time/status overwrite kore dito.
             if (filter_var($get('email'), FILTER_VALIDATE_EMAIL)
@@ -446,7 +469,9 @@ class ExportImportService
     protected function importEmployee(array $row, array &$result): string
     {
         $email = strtolower(trim((string) $row['email']));
-        $user = User::query()->where('email', $email)->first();
+        // V138: stored mixed-case email exact lookup e miss kore
+        // dwitiyo account (OM role shoho) banto — userByEmail.
+        $user = $this->userByEmail($email);
         $data = [
             'name' => trim((string) $row['name']),
             'role' => ($row['role'] ?? '') !== '' ? StaffRole::from(trim((string) $row['role'])) : ($user?->role),
@@ -462,6 +487,21 @@ class ExportImportService
             if ($data['role'] !== null && $data['role'] !== $user->role) {
                 $data['role'] = $user->role;
                 $result['notes'][] = $email.': role not changed by import — use Employee page with password and reason.';
+            }
+            // V136: admin account er identity field import diyeo
+            // bodlabe na (Employee page guard er bypass chilo).
+            if ($user->is_admin) {
+                $changed = $data['name'] !== $user->name
+                    || $data['employee_code'] !== $user->employee_code
+                    || $data['designation'] !== $user->designation
+                    || $data['phone'] !== $user->phone;
+                $data['name'] = $user->name;
+                $data['employee_code'] = $user->employee_code;
+                $data['designation'] = $user->designation;
+                $data['phone'] = $user->phone;
+                if ($changed) {
+                    $result['notes'][] = $email.': admin details not changed by import — use Employee page.';
+                }
             }
             $user->forceFill($data)->save();
 
@@ -544,9 +584,31 @@ class ExportImportService
         $effectiveIn = $checkIn ?? $existing?->check_in_at;
         $effectiveOut = $checkOut ?? $existing?->check_out_at;
         $existingBreak = (int) ($existing?->break_minutes ?? 0);
+        // V136: open break thakle import check-out e sudhu
+        // ended_at bosto, minutes 0 theke worked/overtime e
+        // break er somoy jog hoto. Overlap minute kata hobe.
+        $openBreaks = ($existing && $effectiveOut)
+            ? \App\Models\AttendanceBreak::query()
+                ->where('attendance_session_id', $existing->id)
+                ->whereNull('ended_at')->get()
+            : collect();
+        $openBreakMinutes = 0;
+        foreach ($openBreaks as $break) {
+            if (! $break->started_at) {
+                continue;
+            }
+            $start = $effectiveIn
+                ? $break->started_at->max($effectiveIn->copy()->utc())
+                : $break->started_at;
+            $end = $effectiveOut->copy()->utc();
+            if ($end->gt($start)) {
+                $openBreakMinutes += (int) $start->diffInMinutes($end);
+            }
+        }
+        $breakTotal = ($bothTimes ? 0 : $existingBreak) + $openBreakMinutes;
         $worked = ($effectiveIn && $effectiveOut && $effectiveOut->gt($effectiveIn))
             ? max(0, (int) $effectiveIn->diffInMinutes($effectiveOut)
-                - ($bothTimes ? 0 : $existingBreak))
+                - $breakTotal)
             : 0;
         // V110: overwrite e purono late/break/overtime
         // theke jeto, notun time er sathe milto na.
@@ -576,7 +638,7 @@ class ExportImportService
             'status' => $status,
             'worked_minutes' => $hasTimes ? $worked : (int) ($existing?->worked_minutes ?? 0),
             'late_minutes' => $lateMinutes,
-            'break_minutes' => $bothTimes ? 0 : $existingBreak,
+            'break_minutes' => $hasTimes ? $breakTotal : $existingBreak,
             'overtime_minutes' => $hasTimes
                 ? $attendance->overtimeMinutes($user->id, $date, $worked,
                     $effectiveOut?->copy()->utc())
@@ -589,10 +651,18 @@ class ExportImportService
             // V134: import check-out bosale open break orphan
             // thakto — closed day te on-break, end o hoto na.
             if ($existing->check_out_at) {
-                \App\Models\AttendanceBreak::query()
-                    ->where('attendance_session_id', $existing->id)
-                    ->whereNull('ended_at')
-                    ->update(['ended_at' => $existing->check_out_at]);
+                foreach ($openBreaks as $break) {
+                    $end = $break->started_at
+                        && $existing->check_out_at->lt($break->started_at)
+                        ? $break->started_at->copy()
+                        : $existing->check_out_at;
+                    $break->forceFill([
+                        'ended_at' => $end,
+                        'minutes' => $break->started_at
+                            ? max(0, (int) $break->started_at->diffInMinutes($end))
+                            : 0,
+                    ])->save();
+                }
             }
 
             return 'updated';
@@ -605,7 +675,11 @@ class ExportImportService
     protected function userByEmail(string $email): ?User
     {
         try {
-            return User::query()->where('email', strtolower($email))->first();
+            // V137: stored email boro hater hole lowercased
+            // lookup miss korto — dry-run bhul bolto.
+            return User::query()
+                ->whereRaw('LOWER(email) = ?', [strtolower(trim($email))])
+                ->first();
         } catch (\Throwable $e) {
             report($e);
 
@@ -617,7 +691,12 @@ class ExportImportService
     protected function employeeCodeTaken(string $code, string $email): bool
     {
         try {
-            $owner = User::query()->where('employee_code', $code)->first(['email']);
+            // V137: case variant (DM-01 vs dm-01) ar soft-
+            // deleted loker code dry-run e dhora porto na,
+            // confirm e unique crash korto.
+            $owner = User::withTrashed()
+                ->whereRaw('LOWER(employee_code) = ?', [strtolower(trim($code))])
+                ->first(['email']);
 
             return $owner !== null && strtolower((string) $owner->email) !== $email;
         } catch (\Throwable $e) {

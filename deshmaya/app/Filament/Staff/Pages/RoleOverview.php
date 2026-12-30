@@ -66,11 +66,16 @@ class RoleOverview extends Dashboard
         ];
 
         if (Schema::hasTable('tasks')) {
+            // V138: legacy ' Approved '/'Submitted' casing e
+            // home count vul + actionable task dead-end chilo —
+            // SalesTools er motoi LOWER(TRIM(status)).
             $open = Task::where('assigned_to', $user->id)
-                ->whereNotIn('status', ['approved', 'cancelled']);
-            $actionable = (clone $open)->whereNotIn('status', ['submitted', 'qa_review']);
+                ->whereRaw("LOWER(TRIM(status)) NOT IN ('approved','cancelled')");
+            $actionable = (clone $open)
+                ->whereRaw("LOWER(TRIM(status)) NOT IN ('submitted','qa_review')");
             $this->openTasks = (clone $actionable)->count();
-            $this->waitingTasks = (clone $open)->whereIn('status', ['submitted', 'qa_review'])->count();
+            $this->waitingTasks = (clone $open)
+                ->whereRaw("LOWER(TRIM(status)) IN ('submitted','qa_review')")->count();
             $this->overdueTasks = (clone $actionable)
                 ->whereNotNull('due_at')->where('due_at', '<', now())->count();
             $this->totalTasks = $this->openTasks + $this->waitingTasks;
@@ -82,7 +87,7 @@ class RoleOverview extends Dashboard
             // actionable late task 12 er baire lukiye dito.
             // Actionable age, tarpor waiting; due onujayi.
             $tasks = $open->with('checklist')
-                ->orderByRaw("CASE WHEN status IN ('submitted', 'qa_review') THEN 1 ELSE 0 END")
+                ->orderByRaw("CASE WHEN LOWER(TRIM(status)) IN ('submitted', 'qa_review') THEN 1 ELSE 0 END")
                 ->orderByRaw('due_at is null')->orderBy('due_at')
                 ->limit($this->showingAllTasks ? 200 : 12)->get();
             $this->myTasks = $tasks->map(fn ($t) => [
@@ -92,8 +97,12 @@ class RoleOverview extends Dashboard
                 // V121: legacy status snapshot e raw jeto.
                 // Known status jemon ache (blade compare kore),
                 // legacy hole token — compare emniteo milto na.
-                'status' => \App\Support\ContactGuard::statusToken(
-                    $t->status, Task::STATUSES),
+                // V138: known status casing-variant hole canonical
+                // pathao — blade button dekhabe, legacy token na.
+                'status' => in_array(strtolower(trim((string) $t->status)), Task::STATUSES, true)
+                    ? strtolower(trim((string) $t->status))
+                    : \App\Support\ContactGuard::statusToken(
+                        $t->status, Task::STATUSES),
                 // V119: raw lowercase "qa review" dekhaito.
                 // V121: label eo legacy contact masked.
                 'status_label' => \App\Support\ContactGuard::mask(
@@ -109,9 +118,9 @@ class RoleOverview extends Dashboard
                 'progress' => max(0, min(100, (int) $t->progress_percent)),
                 // V125: legacy status task e button/note kichui
                 // chilo na — blade "ask OM" dekhabe.
-                'legacy_status' => ! in_array($t->status, \App\Models\Task::STATUSES, true),
+                'legacy_status' => ! in_array(strtolower(trim((string) $t->status)), \App\Models\Task::STATUSES, true),
                 'overdue' => $t->due_at !== null && $t->due_at->isPast()
-                    && ! in_array($t->status, ['submitted', 'qa_review'], true),
+                    && ! in_array(strtolower(trim((string) $t->status)), ['submitted', 'qa_review'], true),
             ])->all();
             // V101: 12 ta waiting task list bhore dile actionable
             // task er deadline hariye jeto. Alada query, limit nai.

@@ -19,6 +19,10 @@ class StoreQuoteRequest extends FormRequest
         // V134: product page kholar pore product deactivate
         // hole form dead-end hoto (selector nai, lead hariye
         // jeto). Naam snapshot rekhe product_id baad dao.
+        // V136: product_name client theke neya hobe na — lomba/
+        // array value te 500, spoofed naam lead e boshto.
+        // Snapshot sudhu server thekei (inactive product).
+        $this->merge(['product_name' => null]);
         if (is_numeric($this->input('product_id'))) {
             $product = \App\Models\Product::withTrashed()
                 ->find((int) $this->input('product_id'));

@@ -212,8 +212,11 @@ class QualityService
             }
 
             $byTask = $reviews->groupBy('task_id');
+            // V137: legacy 'Approved' count/FTR e porto na.
+            $normDecision = fn ($r) => strtolower(trim((string) $r->decision));
             $firstApproved = $byTask->filter(
-                fn (Collection $taskReviews) => $taskReviews->first()?->decision === 'approved'
+                fn (Collection $taskReviews) => $taskReviews->first()
+                    && $normDecision($taskReviews->first()) === 'approved'
             )->count();
             // V129: legacy 99/0 score average 99/5 dekhaito.
             $scores = $reviews->pluck('score')
@@ -221,9 +224,9 @@ class QualityService
 
             return [
                 'reviews' => $reviews->count(),
-                'approved' => $reviews->where('decision', 'approved')->count(),
-                'rework' => $reviews->where('decision', 'rework')->count(),
-                'rework_count' => $reviews->where('decision', 'rework')->count(),
+                'approved' => $reviews->filter(fn ($r) => $normDecision($r) === 'approved')->count(),
+                'rework' => $reviews->filter(fn ($r) => $normDecision($r) === 'rework')->count(),
+                'rework_count' => $reviews->filter(fn ($r) => $normDecision($r) === 'rework')->count(),
                 'reviewed_tasks' => $byTask->count(),
                 'first_time_right_percent' => $byTask->isEmpty()
                     ? null

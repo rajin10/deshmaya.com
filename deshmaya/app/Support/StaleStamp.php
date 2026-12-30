@@ -16,7 +16,7 @@ class StaleStamp
     public const QUOTE = ['status', 'assigned_to', 'note',
         'amount', 'currency', 'follow_up_at'];
 
-    public const CONTACT = ['status', 'read_at'];
+    public const CONTACT = ['status', 'read_at', 'handled_by']; // V136 claim
 
     /** Sales shipment edit form status + ETA pathay. */
     public const SHIPMENT = ['status', 'eta'];

@@ -508,8 +508,10 @@ class BdMarket extends Page
                 ->get(['id', 'name', 'is_active', 'deleted_at'])->keyBy('id');
             $this->latest = collect($this->latest)->map(fn ($r) => [
                 ...$r,
+                // V137: assignee naam raw chilo — contact-like
+                // naam BD page e beriye jeto, mask dao.
                 'assignee_name' => ! empty($r['assigned_to'])
-                    ? ($assigneeRows[$r['assigned_to']]->name ?? null) : null,
+                    ? $this->maskContact($assigneeRows[$r['assigned_to']]->name ?? null) : null,
                 'assignee_inactive' => ! empty($r['assigned_to'])
                     && (($assigneeRows[$r['assigned_to']]->is_active ?? true) === false
                         || ! empty($assigneeRows[$r['assigned_to']]->deleted_at)),
@@ -919,6 +921,8 @@ class BdMarket extends Page
             // V122: inactive owner er follow-up normal dekhaito
             // — BD bujhto na OM ke bolte hobe.
             $activeFlags = User::withTrashed()->pluck('is_active', 'id');
+            // V136: trashed owner is_active true thakleo inactive.
+            $deletedFlags = User::withTrashed()->pluck('deleted_at', 'id');
             // V109: cap 15 silent chilo — due list er total.
             // V115: country filter follow-up e lagto na — UK
             // filter koreo Malaysia row te assign form asto.
@@ -984,9 +988,12 @@ class BdMarket extends Page
                     // midnight, isPast sokal thekei true hoto).
                     'overdue' => $r->follow_up_at->toDateString()
                         < now('Asia/Dhaka')->toDateString(),
-                    'assignee' => $r->assigned_to ? ($names[$r->assigned_to] ?? null) : null,
+                    // V137: follow-up assignee naam o masked.
+                    'assignee' => $r->assigned_to
+                        ? $this->maskContact($names[$r->assigned_to] ?? null) : null,
                     'assignee_inactive' => $r->assigned_to
-                        && ($activeFlags[$r->assigned_to] ?? true) === false,
+                        && (($activeFlags[$r->assigned_to] ?? true) === false
+                            || ! empty($deletedFlags[$r->assigned_to] ?? null)),
                 ])->all();
         }
 
@@ -1099,7 +1106,9 @@ class BdMarket extends Page
             $this->payslips = Payslip::query()->with('run')
                 ->join('payroll_runs', 'payroll_runs.id', '=', 'payslips.payroll_run_id')
                 ->where('payslips.user_id', $user->id)
-                ->whereIn('payslips.status', ['approved', 'released', 'held'])
+                // V137: legacy 'Held'/'Approved' exact whereIn e
+                // porto na — payslip lukiye thakto.
+                ->whereRaw("LOWER(TRIM(payslips.status)) IN ('approved','released','held')")
                 ->orderByDesc('payroll_runs.month')
                 ->orderByDesc('payslips.id')
                 ->select('payslips.*')->limit(3)->get()
@@ -1110,7 +1119,9 @@ class BdMarket extends Page
                         && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $p->run->month) === 1
                         ? $p->run->month : 'Invalid month',
                     'net' => \App\Support\Money::display($p->net),
-                    'status' => $p->status,
+                    // V137: blade 'held' exact compare kore —
+                    // legacy 'Held' canonical kore dao.
+                    'status' => strtolower(trim((string) $p->status)),
                 ])->all();
         }
 
@@ -1144,18 +1155,31 @@ class BdMarket extends Page
         // People for assign/task selects (no contact details).
         // V97: role-less user select e asto, server sobsomoy
         // reject korto. Staff/admin sudhu.
+        // V137: legacy invalid role string wala user thakle
+        // enum cast e puro page crash korto. SQL ei sudhu
+        // valid StaffRole (ba admin) nao.
         $people = User::query()
-            ->where(fn ($q) => $q->whereNotNull('role')->orWhere('is_admin', true))
+            ->where(fn ($q) => $q->whereIn('role', array_map(
+                fn (StaffRole $r) => $r->value, StaffRole::cases()))
+                ->orWhere('is_admin', true))
             ->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))
             ->orderBy('name')->get(['id', 'name', 'role', 'is_admin']);
+        // V137: select e naam raw chilo — contact-like naam mask.
         $this->people = $people->map(fn (User $p) => [
-            'id' => $p->id, 'name' => $p->name,
+            'id' => $p->id, 'name' => $this->maskContact($p->name),
         ])->all();
         $this->salesUsers = $people
             ->filter(fn (User $p) => $p->is_admin
                 || $p->role === StaffRole::SalesManager
                 || $p->role === StaffRole::OperationManager)
-            ->map(fn (User $p) => ['id' => $p->id, 'name' => $p->name])
+            ->map(fn (User $p) => ['id' => $p->id,
+                'name' => $this->maskContact($p->name)])
             ->values()->all();
+
+        // Filtering is done; a contact-like country must not
+        // ride out in the Livewire snapshot as a public property.
+        if ($this->countryLabel === 'Hidden') {
+            $this->country = 'Hidden';
+        }
     }
 }

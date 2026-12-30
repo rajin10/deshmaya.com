@@ -32,7 +32,10 @@ class MyProfile extends Page
     {
         $user = Auth::user();
 
-        return (bool) $user && ($user->is_admin || $user->role !== null);
+        // V138: inactive staff purono session e payslip/profile
+        // dekhte parto (BdMarket V123 er motoi guard).
+        return (bool) $user && $user->is_active !== false
+            && ($user->is_admin || $user->role !== null);
     }
 
     public function mount(): void

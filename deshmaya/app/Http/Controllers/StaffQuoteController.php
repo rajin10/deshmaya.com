@@ -139,9 +139,72 @@ class StaffQuoteController extends Controller
                     'This message is not available yet.');
             }
 
+            // V137: replied-lock + claim check same-status
+            // shortcut er age — onner claim kora message e
+            // same status pathale false success asto, ar
+            // unclaimed read/replied e claim-i hoto na.
+            // V101: replied message ek tap e new hoye jeto, read_at
+            // o muche jeto — duplicate reply ba keu reply na korar
+            // risk. Reopen sudhu OM/admin (closed quote lock er moto).
+            if ($contact->isReplied()
+                && $validated['status'] !== ContactMessage::STATUS_REPLIED
+                && ! $user->is_admin
+                && $user->role !== StaffRole::OperationManager) {
+                return back()->with('quote_error',
+                    'Already replied; ask OM to reopen.');
+            }
+
+            // V136: claim — onno Sales handle korle status
+            // bodlano jabe na (duplicate reply lock-out).
+            $isManager = $user->is_admin
+                || $user->role === StaffRole::OperationManager;
+            $hasHandler = \Illuminate\Support\Facades\Schema::hasColumn(
+                'contact_messages', 'handled_by');
+            // V138: handler trashed/inactive/role-bodle gele
+            // claim atke thakto — tokhon unclaimed dhoro,
+            // notun Sales claim nite parbe.
+            $handler = ($hasHandler && $contact->handled_by)
+                ? \App\Models\User::withTrashed()
+                    ->find($contact->handled_by) : null;
+            $handlerAlive = $handler && ! $handler->trashed()
+                && $handler->is_active !== false
+                && ($handler->is_admin
+                    || in_array($handler->role, [
+                        StaffRole::SalesManager,
+                        StaffRole::OperationManager], true));
+            if ($hasHandler && ! $isManager
+                && $contact->handled_by && $handlerAlive
+                && (int) $contact->handled_by !== $user->id) {
+                return back()->with('quote_error',
+                    'Owner: '.($handler->name ?: 'another Sales')
+                    .' is handling this message. Ask OM if needed.');
+            }
+
             // V118: double submit — status already hubohu tai
             // ache, stale error na diye success (audit na).
+            // V137: unclaimed read/replied hole shortcut ei
+            // Sales claim nibe (audit shoho), na hole onno
+            // Sales o duplicate reply dite parto.
             if ($validated['status'] === strtolower(trim((string) $contact->status))) {
+                if ($hasHandler && ! $isManager
+                    && (! $contact->handled_by || ! $handlerAlive)
+                    && in_array($validated['status'], [
+                        ContactMessage::STATUS_READ,
+                        ContactMessage::STATUS_REPLIED,
+                    ], true)) {
+                    $beforeHandler = $contact->handled_by;
+                    $contact->update([
+                        'handled_by' => $user->id,
+                        'read_at' => $contact->read_at ?? now(),
+                    ]);
+                    Audit::log('contact.status_updated', $contact,
+                        before: ['status' => $contact->status,
+                            'handled_by' => $beforeHandler],
+                        after: ['status' => $contact->status,
+                            'handled_by' => $contact->handled_by],
+                        actor: $user);
+                }
+
                 return back()->with('quote_status',
                     'Message updated: '.ucfirst($validated['status']).'.');
             }
@@ -154,26 +217,29 @@ class StaffQuoteController extends Controller
                     'This message changed. Refresh the page, then save again.');
             }
 
-            // V101: replied message ek tap e new hoye jeto, read_at
-            // o muche jeto — duplicate reply ba keu reply na korar
-            // risk. Reopen sudhu OM/admin (closed quote lock er moto).
-            if ($contact->isReplied()
-                && $validated['status'] !== ContactMessage::STATUS_REPLIED
-                && ! $user->is_admin
-                && $user->role !== StaffRole::OperationManager) {
-                return back()->with('quote_error',
-                    'Already replied; ask OM to reopen.');
-            }
-
             $before = $contact->status;
-            $contact->update([
+            $beforeHandler = $hasHandler ? $contact->handled_by : null;
+            $changes = [
                 'status' => $validated['status'],
                 'read_at' => $validated['status'] === ContactMessage::STATUS_NEW
                     ? null : ($contact->read_at ?? now()),
-            ]);
+            ];
+            if ($hasHandler) {
+                // Prothom Read/Replied e Sales claim; OM reopen
+                // (new) korle claim muche jabe.
+                $changes['handled_by'] = $validated['status'] === ContactMessage::STATUS_NEW
+                    ? null
+                    : (($contact->handled_by && $handlerAlive)
+                        ? $contact->handled_by
+                        : ($isManager ? null : $user->id));
+            }
+            $contact->update($changes);
+            // V137: claim kar, audit thekeo bojha jabe.
             Audit::log('contact.status_updated', $contact,
-                before: ['status' => $before],
-                after: ['status' => $contact->status], actor: $user);
+                before: ['status' => $before, 'handled_by' => $beforeHandler],
+                after: ['status' => $contact->status,
+                    'handled_by' => $hasHandler ? $contact->handled_by : null],
+                actor: $user);
 
             return back()->with('quote_status', 'Message updated: '.ucfirst($contact->status).'.');
         });

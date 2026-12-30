@@ -67,6 +67,7 @@ class StaffDashboardsTest extends TestCase
             'operation_manager' => 'Operation!Pass2026',
             'sales_manager' => 'Sales!Pass2026',
             'business_development' => 'Business!Pass2026',
+            'team_member' => 'Team!Pass2026',
         ]);
 
         $this->seed(StaffUsersSeeder::class);
@@ -74,7 +75,7 @@ class StaffDashboardsTest extends TestCase
         $staff = [
             'fahad@deshmaya.com' => ['Fahad Khan Rajin', StaffRole::OperationManager],
             'sales@deshmaya.com' => ['Rawnak', StaffRole::SalesManager],
-            'bably@deshmaya.com' => ['Bably', StaffRole::BusinessDevelopment],
+            'bably@deshmaya.com' => ['Bably', StaffRole::TeamMember],
             'arko@deshmaya.com' => ['Arko', StaffRole::QualityExport],
         ];
 
@@ -91,7 +92,7 @@ class StaffDashboardsTest extends TestCase
         $passwords = [
             'fahad@deshmaya.com' => 'Operation!Pass2026',
             'sales@deshmaya.com' => 'Sales!Pass2026',
-            'bably@deshmaya.com' => 'Business!Pass2026',
+            'bably@deshmaya.com' => 'Team!Pass2026',
         ];
 
         foreach ($passwords as $email => $password) {

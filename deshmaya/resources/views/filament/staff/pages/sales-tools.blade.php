@@ -148,7 +148,7 @@
         <section class="dm-card" aria-label="Shipments" style="border-left: 4px solid #d97706">
             <h2>Shipments</h2>
             @if ($isManager)
-                <form method="POST" action="{{ route('shipments.store') }}" class="dm-form dm-form-inline" aria-label="Add shipment">
+                <form method="POST" action="{{ route('shipments.store') }}" class="dm-form dm-form-inline" aria-label="Add shipment" onsubmit="return this.status.value!=='delivered'||confirm('Delivered shipment cannot be changed later. Continue?')">
                     @csrf
                     <input type="hidden" name="_form" value="shipment">
                     <label class="dm-note">Product
@@ -188,7 +188,7 @@
                         @if ($isManager)
                             {{-- V110: rejected edit hariye jeto — _form gate e sudhu ei row te old status/ETA fire. --}}
                             @php $dmOldShipment = old('_form') === 'shipment-'.$shipment['id']; @endphp
-                            <form method="POST" action="{{ route('shipments.update', $shipment['id']) }}" class="dm-form dm-form-inline" aria-label="Update shipment {{ $shipment['product'] }}">
+                            <form method="POST" action="{{ route('shipments.update', $shipment['id']) }}" class="dm-form dm-form-inline" aria-label="Update shipment {{ $shipment['product'] }}" onsubmit="return this.status.value!=='delivered'||@js(($shipment['status_raw'] ?? '')==='delivered')||confirm('Delivered shipment cannot be changed later. Continue?')">
                                 @csrf
                                 <input type="hidden" name="_form" value="shipment-{{ $shipment['id'] }}">
                                 <input type="hidden" name="expected_updated_at" value="{{ $shipment['updated_at'] ?? '' }}">

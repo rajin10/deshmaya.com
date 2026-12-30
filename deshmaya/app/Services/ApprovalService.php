@@ -48,8 +48,17 @@ class ApprovalService
         return (bool) $user && ($user->isOperationManager() || $user->is_admin);
     }
 
+    /** V137: role sorano user approval/leave/OT file korte parbe na. */
+    protected function assertHasRole(User $user): void
+    {
+        if ($user->role === null && ! $user->is_admin) {
+            throw new \DomainException('Your role was removed. Ask Operation Manager.');
+        }
+    }
+
     public function request(User $requester, string $type, string $title, array $payload = []): ApprovalRequest
     {
+        $this->assertHasRole($requester);
         if (! $this->available()) {
             throw new \DomainException('Approvals are starting; database update pending.');
         }
@@ -206,6 +215,7 @@ class ApprovalService
     /** Create a leave record + its approval-queue mirror. */
     public function requestLeave(User $user, array $data): LeaveRequest
     {
+        $this->assertHasRole($user);
         if (! $this->leaveAvailable() || ! $this->available()) {
             throw new \DomainException('Leave requests are starting; database update pending.');
         }
@@ -261,6 +271,7 @@ class ApprovalService
     /** Create an overtime record + its approval-queue mirror. */
     public function requestOvertime(User $user, array $data): OvertimeRequest
     {
+        $this->assertHasRole($user);
         if (! $this->leaveAvailable() || ! $this->available()) {
             throw new \DomainException('Overtime requests are starting; database update pending.');
         }
@@ -424,10 +435,25 @@ class ApprovalService
                 'Leave/overtime dates look wrong. Check the dates, then decide again.');
         }
         for ($m = $start->copy(); $m->lte($end); $m->addMonth()) {
-            $released = \App\Models\PayrollRun::query()
+            $run = \App\Models\PayrollRun::query()
                 ->where('month', $m->format('Y-m'))
-                ->where('status', 'released')->exists();
-            if ($released) {
+                ->whereRaw("LOWER(TRIM(status)) IN ('released','approved')")
+                ->lockForUpdate()->first();
+            // V138: approved run er pore OT/leave approve hole
+            // taka kokhono asto na (generate sudhu agei pore).
+            // Run draft e namiye dao — OM regenerate+approve
+            // korlei OT/leave dhukbe. Released hole ager motoi block.
+            if ($run && strtolower(trim((string) $run->status)) === 'approved') {
+                $run->payslips()->whereRaw("LOWER(TRIM(status)) = 'approved'")
+                    ->update(['status' => 'draft']);
+                $run->forceFill(['status' => 'draft',
+                    'approved_by' => null, 'approved_at' => null])->save();
+                Audit::log('payroll.demoted', $run, before: ['status' => 'approved'],
+                    after: ['status' => 'draft'],
+                    reason: 'Leave/overtime approved after payroll approval; regenerate needed.');
+                $run = null;
+            }
+            if ($run) {
                 throw new \DomainException('Payroll for '.$m->format('Y-m')
                     .' is already released. Use a payslip adjustment or advance instead.');
             }

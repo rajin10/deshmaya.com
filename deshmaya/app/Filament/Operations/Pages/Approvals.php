@@ -121,7 +121,10 @@ class Approvals extends Page
 
     protected function row(ApprovalRequest $approval): array
     {
-        $payload = $approval->payload ?? [];
+        // V137: legacy payload string/array na hole
+        // $payload['details'] crash korto.
+        $payload = is_array($approval->payload) ? $approval->payload : [];
+        $details = $payload['details'] ?? $payload['reason'] ?? null;
 
         return [
             'id' => $approval->id,
@@ -132,7 +135,7 @@ class Approvals extends Page
             'requester' => $approval->requester?->name,
             'designation' => $approval->requester?->designationLabel(),
             'age' => $approval->created_at?->diffForHumans(),
-            'details' => $payload['details'] ?? $payload['reason'] ?? null,
+            'details' => is_scalar($details) ? $details : null,
             // V124: legacy payload amount non-numeric hole blade
             // BDT 0.00 baniye dekhato — na thakle amount nai.
             'amount' => isset($payload['amount']) && is_numeric($payload['amount'])

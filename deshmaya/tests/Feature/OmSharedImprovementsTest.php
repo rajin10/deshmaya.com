@@ -1762,7 +1762,8 @@ class OmSharedImprovementsTest extends TestCase
         $this->assertTrue((bool) $admin->fresh()->is_active);
         // Admin nije onno admin ke deactivate korte pare.
         $this->actingAs($admin)->post(route('employees.update', $adminTwo->id), [
-            'is_active' => '0',
+            'is_active' => '0', 'reason' => 'Account closed',
+            'password' => 'secret-password', // V136 deactivate guard
         ])->assertSessionHas('control_status');
         $this->assertFalse((bool) $adminTwo->fresh()->is_active);
 
@@ -5737,6 +5738,281 @@ class OmSharedImprovementsTest extends TestCase
         // auth.session direct route eo ache.
         $this->assertStringContainsString("'auth.session'",
             file_get_contents(base_path('routes/web.php')));
+    }
+
+
+    public function test_v136_team_direct_deactivate_guard_admin_edit_and_leave_missing(): void
+    {
+        $om = $this->om();
+        $team = $this->staff(StaffRole::TeamMember);
+        $other = $this->staff(StaffRole::SalesManager);
+        // Team member direct thread nijer panel ei khulbe.
+        $this->actingAs($team)->post(route('conversations.direct'), [
+            'user_id' => $other->id,
+        ])->assertRedirectContains('/team/inbox?conversation=');
+        // Deactivate password+reason chara hobe na.
+        $worker = $this->staff(StaffRole::Creative);
+        $this->actingAs($om)->post(route('employees.update', $worker->id), [
+            'is_active' => '0',
+        ])->assertSessionHas('control_error');
+        $this->assertTrue((bool) $worker->fresh()->is_active);
+        $this->actingAs($om)->post(route('employees.update', $worker->id), [
+            'is_active' => '0', 'reason' => 'Left the team',
+            'password' => 'secret-password',
+        ]);
+        $this->assertFalse((bool) $worker->fresh()->is_active);
+        // Non-admin OM admin er designation bodlate parbe na.
+        $admin = $this->staff(StaffRole::OperationManager);
+        $admin->forceFill(['is_admin' => true, 'designation' => 'Owner'])->save();
+        $this->actingAs($om)->post(route('employees.update', $admin->id), [
+            'designation' => 'Hacked',
+        ])->assertSessionHas('control_error');
+        $this->assertSame('Owner', $admin->fresh()->designation);
+        // Approved leave e thakle daily update missing na.
+        $today = now('Asia/Dhaka')->toDateString();
+        \App\Models\LeaveRequest::create([
+            'user_id' => $other->id, 'type' => 'casual',
+            'from_date' => $today, 'to_date' => $today,
+            'reason' => 'Family', 'status' => 'approved',
+        ]);
+        $missing = app(\App\Services\DailyUpdateService::class)
+            ->missingForDate($today)->pluck('id');
+        $this->assertNotContains($other->id, $missing);
+        $this->assertContains($team->id, $missing);
+    }
+
+    public function test_v137_proof_path_traversal_rejected(): void
+    {
+        $path = fn ($url) => \App\Services\TaskService::legacyProofPath($url);
+        $this->assertSame('task-proofs/12/photo.jpg',
+            $path('https://example.com/storage/task-proofs/12/photo.jpg'));
+        // %2e%2e%2f traversal task-proofs er baire jabe na.
+        $this->assertNull($path(
+            'https://example.com/storage/task-proofs/12/%2e%2e%2f%2e%2e%2fsecret.txt'));
+        $this->assertNull($path(
+            'https://example.com/storage/task-proofs/12/..%2fsecret.txt'));
+        $this->assertNull($path(
+            'https://example.com/storage/task-proofs/abc/photo.jpg'));
+        $this->assertNull($path(
+            'https://example.com/storage/task-proofs/12/sub/photo.jpg'));
+        $this->assertNull($path(null));
+    }
+
+    public function test_v137_role_removed_user_cannot_file_requests(): void
+    {
+        $worker = $this->staff(StaffRole::Social);
+        $worker->forceFill(['role' => null])->save();
+        $approvals = app(\App\Services\ApprovalService::class);
+
+        foreach ([
+            fn () => $approvals->request($worker, 'other', 'Help'),
+            fn () => $approvals->requestLeave($worker, [
+                'from_date' => '2027-01-05', 'to_date' => '2027-01-05',
+                'type' => 'casual', 'reason' => 'Family']),
+            fn () => $approvals->requestOvertime($worker, [
+                'work_date' => '2027-01-05', 'minutes' => 60,
+                'reason' => 'Extra work']),
+            fn () => app(\App\Services\DailyUpdateService::class)
+                ->submit($worker, ['done' => 'Did work today']),
+        ] as $call) {
+            try {
+                $call();
+                $this->fail('Role-removed user must be blocked.');
+            } catch (\DomainException $e) {
+                $this->assertStringContainsString('role was removed', $e->getMessage());
+            }
+        }
+        $this->assertDatabaseCount('approval_requests', 0);
+        $this->assertDatabaseCount('daily_updates', 0);
+
+        // Admin role charao parbe.
+        $admin = $this->staff(StaffRole::Social);
+        $admin->forceFill(['role' => null, 'is_admin' => true])->save();
+        $this->assertSame('pending',
+            $approvals->request($admin, 'other', 'Admin request')->status);
+    }
+
+    public function test_v137_approvals_payload_non_scalar_details(): void
+    {
+        $om = $this->om();
+        $worker = $this->staff(StaffRole::Social);
+        $bad = ApprovalRequest::create(['type' => 'other',
+            'title' => 'Bad payload', 'requester_id' => $worker->id,
+            'status' => 'pending', 'payload' => ['details' => ['nested']]]);
+        $nested = ApprovalRequest::create(['type' => 'other',
+            'title' => 'Nested details', 'requester_id' => $worker->id,
+            'status' => 'pending', 'payload' => ['details' => ['nested']]]);
+        $good = ApprovalRequest::create(['type' => 'other',
+            'title' => 'Good payload', 'requester_id' => $worker->id,
+            'status' => 'pending', 'payload' => ['reason' => 'Real reason']]);
+        // Legacy string payload (array na) o crash korbe na.
+        \Illuminate\Support\Facades\DB::table('approval_requests')
+            ->where('id', $bad->id)->update(['payload' => '"legacy"']);
+
+        Auth::login($om);
+        $page = new Approvals;
+        $page->mount(app(\App\Services\ApprovalService::class));
+        $rows = collect($page->pending)->keyBy('id');
+        $this->assertNull($rows[$bad->id]['details']);
+        $this->assertNull($rows[$nested->id]['details']);
+        $this->assertSame('Real reason', $rows[$good->id]['details']);
+    }
+
+    public function test_v137_overtime_capped_at_worked_minutes(): void
+    {
+        $worker = $this->staff(StaffRole::Creative);
+        $attendance = app(\App\Services\AttendanceService::class);
+        // In 20:00, out 21:00: worked 60, shift-end theke 180 na.
+        $this->assertSame(60, $attendance->overtimeMinutes(
+            $worker->id, '2026-12-30', 60,
+            \Carbon\Carbon::parse('2026-12-30 21:00', 'Asia/Dhaka')));
+        // Normal lomba din: shift-end OT thakbe.
+        $this->assertSame(180, $attendance->overtimeMinutes(
+            $worker->id, '2026-12-30', 600,
+            \Carbon\Carbon::parse('2026-12-30 21:00', 'Asia/Dhaka')));
+    }
+
+    public function test_v137_end_break_stale_session_rejected(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse(
+            '2026-12-30 10:00:00', 'Asia/Dhaka'));
+        $worker = $this->staff(StaffRole::Creative);
+        $session = AttendanceSession::create([
+            'user_id' => $worker->id, 'work_date' => '2026-12-28',
+            'status' => 'present',
+            'check_in_at' => \Carbon\Carbon::parse(
+                '2026-12-28 09:00', 'Asia/Dhaka')->utc(),
+        ]);
+        $break = \App\Models\AttendanceBreak::create([
+            'attendance_session_id' => $session->id,
+            'started_at' => \Carbon\Carbon::parse(
+                '2026-12-28 13:00', 'Asia/Dhaka')->utc(),
+        ]);
+
+        $this->actingAs($worker)->post(route('attendance.break.end'))
+            ->assertSessionHas('attendance_error');
+        $this->assertNull($break->fresh()->ended_at);
+    }
+
+
+    public function test_v138_import_mixed_case_email_no_duplicate_and_attendance_coherence(): void
+    {
+        $om = $this->om();
+        $worker = $this->staff(StaffRole::Creative);
+        \Illuminate\Support\Facades\DB::table('users')
+            ->where('id', $worker->id)
+            ->update(['email' => 'Mixed.Case@Example.com']);
+        $service = app(\App\Services\ExportImportService::class);
+        $result = $service->importConfirm($om, 'employees', [[
+            'name' => $worker->name, 'email' => 'mixed.case@example.com',
+            'role' => 'operation_manager', 'employee_code' => '',
+            'designation' => '', 'phone' => '',
+        ]]);
+        // Dwitiyo account na, role o bodlay nai.
+        $this->assertSame(1, User::whereRaw(
+            'LOWER(email) = ?', ['mixed.case@example.com'])->count());
+        $this->assertSame(StaffRole::Creative, $worker->fresh()->role);
+        $this->assertStringContainsString('role not changed',
+            implode(' ', $result['notes']));
+
+        // Absent + time, ar check-out-only — dry-run ei badha.
+        $dry = $service->importDryRun($om, 'attendance', [[
+            'email' => 'mixed.case@example.com',
+            'date' => now('Asia/Dhaka')->subDay()->toDateString(),
+            'check_in' => '09:00', 'check_out' => '18:00',
+            'status' => 'absent',
+        ], [
+            'email' => 'mixed.case@example.com',
+            'date' => now('Asia/Dhaka')->subDays(2)->toDateString(),
+            'check_in' => '', 'check_out' => '18:00',
+            'status' => 'present',
+        ]]);
+        $this->assertSame(0, $dry['ok']);
+        $this->assertStringContainsString('absent/leave',
+            implode(' ', $dry['errors']));
+        $this->assertStringContainsString('check_out needs check_in',
+            implode(' ', $dry['errors']));
+    }
+
+    public function test_v138_approved_payroll_demoted_on_overtime_approve(): void
+    {
+        $om = $this->om();
+        $worker = $this->staff(StaffRole::SalesManager);
+        $month = now('Asia/Dhaka')->format('Y-m');
+        $run = \App\Models\PayrollRun::create(['month' => $month,
+            'status' => 'approved', 'generated_by' => $om->id,
+            'total_net' => 7000]);
+        $slip = \App\Models\Payslip::create([
+            'payroll_run_id' => $run->id, 'user_id' => $worker->id,
+            'basic' => 7000, 'net' => 7000, 'status' => 'approved']);
+        $approvals = app(\App\Services\ApprovalService::class);
+        $ot = $approvals->requestOvertime($worker, [
+            'work_date' => now('Asia/Dhaka')->toDateString(),
+            'minutes' => 60, 'reason' => 'Late packing V138',
+        ]);
+        $approvals->decideOvertime($om, $ot, 'approved');
+        $this->assertSame('approved', $ot->fresh()->status);
+        // Run draft e neme geche — regenerate e OT dhukbe.
+        $this->assertSame('draft', $run->fresh()->status);
+        $this->assertSame('draft', $slip->fresh()->status);
+    }
+
+    public function test_v138_role_removed_assignee_and_credential_url_and_report_currency(): void
+    {
+        $om = $this->om();
+        $worker = $this->staff(StaffRole::Creative);
+        $task = Task::create(['title' => 'V138 task',
+            'assigned_to' => $worker->id, 'assigned_by' => $om->id,
+            'status' => 'new', 'priority' => 'normal']);
+        \Illuminate\Support\Facades\DB::table('users')
+            ->where('id', $worker->id)->update(['role' => null]);
+        $this->actingAs($worker->fresh())
+            ->post(route('tasks.transition', $task), ['status' => 'accepted'])
+            ->assertSessionHas('task_error');
+        $this->assertSame('new', $task->fresh()->status);
+
+        // user:pass asset link clear validation error.
+        $this->actingAs($om)->post(route('tasks.store'), [
+            'title' => 'V138 credential', 'assigned_to' => $om->id,
+            'asset_title' => 'Source',
+            'asset_url' => 'https://user:pass@example.com/file',
+        ])->assertSessionHasErrors('asset_url');
+        $this->assertDatabaseMissing('tasks', ['title' => 'V138 credential']);
+
+        // Reports payment total sudhu config currency.
+        foreach ([['BDT', 100], ['USD', 100]] as [$currency, $amount]) {
+            \App\Models\Payment::create([
+                'type' => 'buyer', 'direction' => 'in',
+                'party_name' => 'V138 '.$currency, 'amount' => $amount,
+                'currency' => $currency, 'method' => 'bank',
+                'status' => 'released', 'paid_at' => now(),
+                'created_by' => $om->id]);
+        }
+        $totals = app(\App\Services\ReportService::class)->payments(
+            now('Asia/Dhaka')->startOfMonth(), now('Asia/Dhaka')->endOfMonth());
+        $this->assertSame('100.00', $totals['in_released']);
+    }
+
+    public function test_v138_daily_update_legacy_casing_guards(): void
+    {
+        $om = $this->om();
+        $worker = $this->staff(StaffRole::Creative);
+        $service = app(\App\Services\DailyUpdateService::class);
+        $update = $service->submit($worker, ['plan' => 'Plan V138'], 'submitted');
+        \Illuminate\Support\Facades\DB::table('daily_updates')
+            ->where('id', $update->id)->update(['status' => 'Submitted']);
+        // Legacy 'Submitted' review hobe, dead-end na.
+        $reviewed = $service->review($om, $update->fresh(), 'approved');
+        $this->assertSame('approved', $reviewed->status);
+        // Legacy 'Approved' rewrite hobe na.
+        \Illuminate\Support\Facades\DB::table('daily_updates')
+            ->where('id', $update->id)->update(['status' => 'Approved']);
+        try {
+            $service->submit($worker, ['plan' => 'Rewrite'], 'draft');
+            $this->fail('Approved daily update rewrite hoye gelo');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('already approved', $e->getMessage());
+        }
     }
 
 }

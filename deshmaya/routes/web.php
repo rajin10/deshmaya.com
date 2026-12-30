@@ -87,9 +87,14 @@ Route::middleware(['auth', 'auth.session', EnsureActiveAccount::class])->group(f
     Route::post('/export/shipments', [ExportOpsController::class, 'storeShipment'])
         ->middleware('throttle:20,1')->name('export.shipments.store');
     Route::post('/export/shipments/{shipment}/update', [ExportOpsController::class, 'updateShipment'])
-        ->middleware('throttle:30,1')->name('export.shipments.update');
+        ->middleware('throttle:30,1')->name('export.shipments.update')
+        // V137: stale tab e shipment delete hole raw 404 asto.
+        ->missing(fn () => redirect()->back(302, [], '/quality-export/quality-export-ops')
+            ->with('quality_error', 'That shipment was already deleted. Refresh the page.'));
     Route::post('/export/shipments/{shipment}/check', [ExportOpsController::class, 'toggleCheck'])
-        ->middleware('throttle:60,1')->name('export.shipments.check');
+        ->middleware('throttle:60,1')->name('export.shipments.check')
+        ->missing(fn () => redirect()->back(302, [], '/quality-export/quality-export-ops')
+            ->with('quality_error', 'That shipment was already deleted. Refresh the page.'));
     Route::post('/export/quality-checks', [ExportOpsController::class, 'storeQualityCheck'])
         ->middleware('throttle:30,1')->name('export.quality-checks.store');
 
@@ -155,7 +160,10 @@ Route::middleware(['auth', 'auth.session', EnsureActiveAccount::class])->group(f
     Route::post('/daily-updates/{dailyUpdate}/review', [DailyUpdateController::class, 'review'])
         ->middleware('throttle:30,1')->name('daily-updates.review');
     Route::post('/tasks/{task}/qa-review', [QualityReviewController::class, 'store'])
-        ->middleware('throttle:30,1')->name('tasks.qa-review');
+        ->middleware('throttle:30,1')->name('tasks.qa-review')
+        // V137: stale tab e task delete hole raw 404 asto.
+        ->missing(fn () => redirect()->back(302, [], '/operations/quality-review')
+            ->with('quality_error', 'That task was already deleted. Refresh the page.'));
     Route::post('/approvals', [ApprovalController::class, 'store'])
         ->middleware('throttle:20,1')->name('approvals.store');
     Route::post('/approvals/{approval}/decide', [ApprovalController::class, 'decide'])
@@ -245,6 +253,9 @@ Route::middleware(['auth', 'auth.session', EnsureActiveAccount::class])->group(f
         // V128: onno tab e delete hole raw 404 asto.
         ->missing(fn () => redirect()->back(302, [], '/sales/sales-tools')
             ->with('task_error', 'That task was already deleted. Refresh the page.'));
+    // V136: private proof photo, access check controller e.
+    Route::get('/tasks/{task}/proof-photo', [SalesToolsController::class, 'proofPhoto'])
+        ->middleware('throttle:120,1')->name('tasks.proof-photo');
     Route::post('/messages/{message}/update', [SalesToolsController::class, 'updateMessage'])
         ->middleware('throttle:30,1')->name('messages.update')
         // V128: onno tab e delete hole raw 404 asto.
@@ -304,7 +315,10 @@ Route::middleware(['auth', 'auth.session', EnsureActiveAccount::class])->group(f
         ->missing(fn () => redirect()->back(302, [], '/business-development/market')
             ->with('bd_status', 'Already deleted.'));
     Route::post('/bd/quotes/{quote}/assign', [BdMarketController::class, 'assignQuote'])
-        ->middleware('throttle:30,1')->name('bd.quotes.assign');
+        ->middleware('throttle:30,1')->name('bd.quotes.assign')
+        // V137: stale tab e enquiry delete hole raw 404 asto.
+        ->missing(fn () => redirect()->back(302, [], '/business-development/market')
+            ->with('bd_error', 'That enquiry was already deleted. Refresh the page.'));
     Route::post('/bd/tasks', [BdMarketController::class, 'storeTask'])
         ->middleware('throttle:30,1')->name('bd.tasks.store');
 });

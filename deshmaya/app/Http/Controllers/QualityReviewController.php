@@ -30,6 +30,9 @@ class QualityReviewController extends Controller
             'defect_reason' => ['nullable', 'string', 'max:500', \App\Support\TextGuard::visible()],
             'note' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
         ]);
+        // TrimStrings skipped for this route (bootstrap/app.php)
+        // so visible() sees invisible-only defect reason; trim now.
+        $validated = \App\Support\TextGuard::trimValidated($validated);
 
         // V121: checklist key/defect/note e phone-email rakha
         // jeto — key label hishebe save hoye sob page e beroto.

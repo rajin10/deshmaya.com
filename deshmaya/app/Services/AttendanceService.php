@@ -690,7 +690,10 @@ class AttendanceService
             ($workDate ?: $localOut->toDateString()).' '.config('dashboard.attendance.shift_end', '18:00'),
             $this->timezone()
         );
-        $pastShiftEnd = $localOut->gt($shiftEnd) ? (int) $shiftEnd->diffInMinutes($localOut) : 0;
+        // V137: deri kore dhuke shift-end par hole OT worked
+        // er cheye beshi hoto (in 20:00 out 21:00 -> OT 180).
+        $pastShiftEnd = $localOut->gt($shiftEnd)
+            ? min($workedMinutes, (int) $shiftEnd->diffInMinutes($localOut)) : 0;
 
         // V117: approve kora OT check-out/correction er
         // recalculate e muche jeto. Approved OT floor thakbe.

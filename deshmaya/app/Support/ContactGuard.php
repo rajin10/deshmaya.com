@@ -15,6 +15,10 @@ class ContactGuard
     /** Convert look-alike digits/marks to ASCII, drop zero-width. */
     public static function normalize(string $text): string
     {
+        // V138: HTML entity email ("john&#64;gmail.com",
+        // "john&commat;gmail.com") bypass korto — age decode.
+        $text = html_entity_decode($text,
+            ENT_QUOTES | ENT_HTML5, 'UTF-8');
         // V102: fullwidth letters, mathematical/circled digits
         // bypass korto (ｊｏｈｎ＠…, ⓪①⑦…). NFKC thakle sob
         // compatibility form ASCII hoy; na thakle niche manual
@@ -61,7 +65,9 @@ class ContactGuard
         $text = strtr($text, $map);
         // V106: URL-encoded / underscore email form bypass korto
         // ("john%40gmail.com", "john_at_gmail_dot_com").
-        $text = str_ireplace(['%40', '%2e'], ['@', '.'], $text);
+        // V138: double-encoded "%2540" o ek-i poth e asbe.
+        $text = str_ireplace(['%2540', '%252e', '%40', '%2e'],
+            ['@', '.', '@', '.'], $text);
         $text = preg_replace(
             '/([\w.+-]+)_at_([a-z][\w-]*)_dot_([a-z]{2,})/i',
             '$1@$2.$3', $text);
@@ -74,6 +80,10 @@ class ContactGuard
         // V108: "john-at-gmail-dot-com" hyphen form bypass korto.
         $text = preg_replace(
             '/([\w.+]+)-at-([a-z][\w-]*?)-dot-([a-z]{2,})/i',
+            '$1@$2.$3', $text);
+        // V137: "john-at-gmail.com" (-dot- chara) bypass korto.
+        $text = preg_replace(
+            '/([\w.+]+)-at-([a-z][\w-]*)\.([a-z]{2,})/i',
             '$1@$2.$3', $text);
         // "john[at]gmail.com" / "john at gmail dot com" -> email.
         // Word form only with a real domain after it, so
@@ -199,8 +209,13 @@ class ContactGuard
      */
     private static function emailPattern(): string
     {
-        return '/[\w.+-]+\s*@\s*(?:[\w-]+\s*\.\s*[\w.]+'
-            .'|[a-z][\w-]*\s*,\s*[a-z]{2,})/i';
+        // V137: homograph domain ("john@gmаil.com" Cyrillic а)
+        // bypass korto — \w ASCII-only, tai domain e \p{L}.
+        // "john@gmail_com" / "gmail-dot-com" / "gmail;com"
+        // obfuscation o badha: letter domain + [-_;:,] + letter
+        // TLD. "mango@1200-1300" dam pass (domain digit shuru).
+        return '/[\w.+-]+\s*@\s*(?:(?:[\w-]|\p{L})+\s*\.\s*[\w.]+'
+            .'|(?:[a-z]|\p{L})[\w\p{L}-]*\s*[,\\-_;:]\s*[a-z]{2,})/iu';
     }
 
     /**
@@ -210,7 +225,14 @@ class ContactGuard
      */
     private static function letterPhonePattern(): string
     {
-        return '/(?<![\w+])(?:\+0?\d*|0\d*|880\d*)(?:[a-zA-Z]\d+)+/u';
+        // V137: non-ASCII letter separator ("01712ক345678",
+        // Cyrillic letter) bypass korto — [a-zA-Z] sudhu chilo.
+        // Shuru 0/+ ar 9+ digit guard ek-i, tai "1200x800x600"
+        // dimension pass kore.
+        // V138: multi-letter separator ("01712call345678")
+        // bypass korto — letter-run allow, 9+ digit guard ek-i.
+        return '/(?<![\w+])(?:\+0?\d*|0\d*|880\d*)'
+            .'(?:\p{L}[\p{L}\p{M}]{0,11}\d+)+/u';
     }
 
     private static function isLetterPhone(string $run): bool

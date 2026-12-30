@@ -45,9 +45,9 @@ class QuoteRequestController extends Controller
         $product = filled($data['product_id'] ?? null)
             ? Product::query()->active()->find($data['product_id'])
             : null;
-        if (! $product) {
-            $data['product_id'] = null;
-        }
+        // V137: product_id int canonical — "1"/1/"+1" alada
+        // dedupe lock banato, double submit race korto.
+        $data['product_id'] = $product ? (int) $product->id : null;
 
         // V112: double-click / refresh e ek-i quote duibar
         // save hoye Sales list e duplicate buyer dekhato.
@@ -98,6 +98,11 @@ class QuoteRequestController extends Controller
             'phone' => $phoneKey($data['phone'] ?? null),
             'country' => \App\Support\TextGuard::normKey($data['country']),
             'product_id' => $data['product_id'] ?? null,
+            // V138: inactive product er naam snapshot dedupe e
+            // chilo na — alada product er lead duplicate bole
+            // hariye jeto.
+            'product_name' => \App\Support\TextGuard::normKey(
+                $product?->name ?? $request->input('product_name')),
             'quantity' => $quantityKey($data['quantity']),
             'unit' => $data['unit'],
             'message' => \App\Support\TextGuard::normKey($data['message'] ?? null),
@@ -124,7 +129,7 @@ class QuoteRequestController extends Controller
                 // V123: future created_at row asol lead ke
                 // duplicate bole kheye felto.
                 ->where('created_at', '<=', now())
-                ->get(['name', 'company', 'country', 'message', 'phone'])
+                ->get(['name', 'company', 'country', 'message', 'phone', 'product_name'])
                 ->contains(fn ($row) =>
                     \App\Support\TextGuard::normKey($row->name)
                         === \App\Support\TextGuard::normKey($data['name'])
@@ -134,6 +139,9 @@ class QuoteRequestController extends Controller
                         === \App\Support\TextGuard::normKey($data['country'])
                     && \App\Support\TextGuard::normKey($row->message)
                         === \App\Support\TextGuard::normKey($data['message'] ?? null)
+                    && \App\Support\TextGuard::normKey($row->product_name)
+                        === \App\Support\TextGuard::normKey(
+                            $product?->name ?? $request->input('product_name'))
                     && (! filled($data['phone'] ?? null)
                         || $phoneKey($row->phone) === $phoneKey($data['phone'])));
             if ($duplicate) {

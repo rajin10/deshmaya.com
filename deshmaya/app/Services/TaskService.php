@@ -39,6 +39,26 @@ class TaskService
         return (bool) $user && ($user->isOperationManager() || $user->is_admin);
     }
 
+    /** V136: legacy public proof URL theke storage path. */
+    public static function legacyProofPath(?string $proofUrl): ?string
+    {
+        if (! $proofUrl) {
+            return null;
+        }
+        $path = parse_url($proofUrl, PHP_URL_PATH) ?: '';
+        $pos = strpos($path, '/storage/task-proofs/');
+        if ($pos === false) {
+            return null;
+        }
+        // V137: %2e%2e%2f diye task-proofs er baire berono
+        // jeto (traversal). Decode er pore sudhu asol
+        // task-proofs/<id>/<file> shape-i cholbe.
+        $decoded = urldecode(substr($path, $pos + strlen('/storage/')));
+
+        return preg_match('#^task-proofs/\d+/[^/]+$#', $decoded)
+            ? $decoded : null;
+    }
+
     /**
      * Assign a task (optionally from an intake item) with its asset
      * bundle. $assets: list of [type,title,url,path,note,is_required].
@@ -280,6 +300,11 @@ class TaskService
 
         $isAssignee = $task->assigned_to === $actor->id;
         $isManager = $this->isManager($actor);
+        // V138: role sorano assignee direct POST e task write
+        // korte parto (daily update V137 er motoi guard).
+        if ($actor->role === null && ! $actor->is_admin) {
+            throw new \DomainException('Your role was removed. Ask Operation Manager.');
+        }
 
         if (! $isAssignee && ! $isManager) {
             throw new \DomainException('You can only update your own tasks.');
@@ -340,6 +365,9 @@ class TaskService
 
         $before = ['status' => $task->status];
         $changes = ['status' => $to];
+        // V136: purono proof photo path (legacy public URL
+        // thekeo) — bodol/rework hole file muche jabe.
+        $oldProofPath = $task->proof_path ?: self::legacyProofPath($task->proof_url);
 
         if ($to === 'blocked') {
             if (! filled($data['reason'] ?? null)) {
@@ -356,6 +384,15 @@ class TaskService
             }
             $changes['proof_url'] = $proofUrl;
             $changes['proof_note'] = $proofNote;
+            // V136: proof photo private path. Notun proof dile
+            // purono photo file muche jabe (orphan public file
+            // thakto); proof na bodlale path thakbe.
+            $keptExisting = ! filled($data['proof_url'] ?? null)
+                && ! filled($data['proof_note'] ?? null)
+                && ! array_key_exists('proof_path', $data);
+            $changes['proof_path'] = $keptExisting
+                ? $task->proof_path
+                : ($data['proof_path'] ?? null);
             // V120: proof_type sotyi kotha bolbe — caller
             // explicit photo/link/note dile tai, na hole link
             // thakle 'link', sudhu note hole 'note'. Purono
@@ -381,6 +418,7 @@ class TaskService
             $changes['proof_url'] = null;
             $changes['proof_note'] = null;
             $changes['proof_type'] = null;
+            $changes['proof_path'] = null;
             $changes['submitted_at'] = null;
         }
         // V115: blocked -> accepted e purono blocked reason
@@ -407,6 +445,24 @@ class TaskService
         }
 
         $task->update($changes);
+
+        // V137: crafted proof_path/proof_url diye onno file
+        // delete na — sudhu nijer task-proofs shape delete hobe.
+        // V138: onno task er proof path bosale delete hoto —
+        // path er task id ei task er-i hote hobe.
+        if ($oldProofPath
+            && preg_match('#^task-proofs/'.(int) $task->id.'/[^/]+$#', $oldProofPath)
+            && array_key_exists('proof_path', $changes)
+            && $changes['proof_path'] !== $oldProofPath) {
+            foreach (['local', 'public'] as $disk) {
+                try {
+                    \Illuminate\Support\Facades\Storage::disk($disk)
+                        ->delete($oldProofPath);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
+        }
 
         if ($to === 'approved' && $task->intake_item_id) {
             WorkIntakeItem::whereKey($task->intake_item_id)->update(['status' => 'done']);
@@ -450,6 +506,10 @@ class TaskService
             $item = TaskChecklist::whereKey($item->id)->lockForUpdate()->firstOrFail();
             if (! $task || ($task->assigned_to !== $actor->id && ! $this->isManager($actor))) {
                 throw new \DomainException('You can only update your own checklist.');
+            }
+            // V138: role sorano user checklist o tick korte parbe na.
+            if ($actor->role === null && ! $actor->is_admin) {
+                throw new \DomainException('Your role was removed. Ask Operation Manager.');
             }
             // V133: legacy 'Submitted'/'Approved' casing lock bypass korto.
             $status = strtolower(trim((string) $task->status));

@@ -216,6 +216,31 @@ class ReportExportController extends Controller
             && isset($data['role']) && $data['role'] !== $user->role) {
             return $this->fail($request, 'Only an admin can change an admin account role.');
         }
+        // V136: admin er identity field (designation/code/phone)
+        // non-admin OM bodlate parto — role/deactivate guard
+        // bypass. Bodol holei sudhu admin; ek-i value te badha nai.
+        if ($user->is_admin && ! $request->user()->is_admin) {
+            foreach (['designation', 'employee_code', 'phone'] as $field) {
+                if (array_key_exists($field, $data)
+                    && ($data[$field] ?: null) !== ($user->{$field} ?: null)) {
+                    return $this->fail($request,
+                        'Only an admin can change an admin account details.');
+                }
+            }
+        }
+        // V136: deactivate role change/delete er motoi sensitive —
+        // password + reason chara hobe na (sudhu confirm chilo).
+        $deactivating = ($data['is_active'] ?? true) === false
+            && $user->is_active !== false;
+        if ($deactivating && ! $roleChange) {
+            if (empty($v['reason'])
+                || \App\Support\TextGuard::invisibleOnly($v['reason'])) {
+                return $this->fail($request, 'Deactivating needs a reason.');
+            }
+            if (empty($v['password']) || ! Hash::check($v['password'], (string) $request->user()->password)) {
+                return $this->fail($request, 'Deactivating needs your password.');
+            }
+        }
         // V97: sesh active OM ke demote/deactivate korle dashboard
         // e ar OM thakto na (self-demote o hoto).
         // V118: check + save ek transaction e lock diye —

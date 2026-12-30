@@ -37,10 +37,10 @@ class TeamDashboardTest extends TestCase
         $this->actingAs($user)->get('/team')
             ->assertOk()
             ->assertSee('Desh Maya team dashboard')
-            ->assertSee("What's on your mind today?")
+            ->assertSee("What's on your mind today?", false)
             ->assertSee('Weekly goal')
             ->assertSee('Update product photos')
-            ->assertSee("Today's update")
+            ->assertSee("Today's update", false)
             ->assertSee('Inbox')
             ->assertSee('Profile');
     }

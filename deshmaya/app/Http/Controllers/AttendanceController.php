@@ -120,6 +120,13 @@ class AttendanceController extends Controller
             return $this->fail($request,
                 'This break is on a checked-out session. Ask Operation Manager to correct attendance.');
         }
+        // V137: check-out/start-break e 24h stale guard chilo,
+        // end-break e chilo na — purono session e break end
+        // kore bishal break minute boshto.
+        if ($open->check_in_at && $open->check_in_at->lt(now()->subHours(24))) {
+            return $this->fail($request,
+                'This session started over 24 hours ago. Ask Operation Manager to correct attendance.');
+        }
 
         return $this->respond($request, $attendance,
             $attendance->endBreak($request->user()),

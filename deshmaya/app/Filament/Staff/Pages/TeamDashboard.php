@@ -146,7 +146,11 @@ class TeamDashboard extends Dashboard
         $this->filled = collect([$this->update['plan'], $this->update['done'], $this->update['blockers']])
             ->filter(fn ($v) => filled(trim((string) $v)))->count();
 
-        $this->messages = Conversation::whereHas('participants', fn ($q) => $q->where('users.id', $user->id))
+        // V136: participant row thaklei preview na — observer row
+        // ar demoted OM er purono task thread inbox er motoi
+        // accessibleIds diye atkate hobe, na hole body leak hoy.
+        $this->messages = Conversation::whereIn('id',
+            app(\App\Services\ConversationService::class)->accessibleIds($user))
             ->with(['latestMessage.sender', 'participants'])
             ->orderByDesc('last_message_at')->limit(10)->get()
             ->filter(fn ($c) => $c->latestMessage)

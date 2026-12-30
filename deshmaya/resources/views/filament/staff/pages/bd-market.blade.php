@@ -27,7 +27,9 @@
                         <option value="{{ $type }}" @selected($buyerType === $type)>{{ ucwords(str_replace('_', ' ', $type)) }}</option>
                     @endforeach
                 </select>
-                @if ($country)<input type="hidden" name="country" value="{{ $country }}">@endif
+                {{-- Contact-like country label is masked; the hidden
+                     input must not carry the raw value back out. --}}
+                @if ($country && ($countryLabel ?? $country) !== 'Hidden')<input type="hidden" name="country" value="{{ $country }}">@endif
                 <input type="hidden" name="days" value="{{ $days }}">
                 <button type="submit" class="dm-btn">Filter</button>
                 <a class="dm-btn dm-btn-ghost" href="{{ url()->current() }}">Clear</a>
@@ -147,7 +149,7 @@
             @forelse ($latest as $row)
                 <div class="dm-row">
                     <span>{{ $row['product'] ?? 'Product?' }} · {{ $row['source'] }}</span>
-                    <small>{{ $row['country'] ?? '' }} · {{ ucfirst($row['status']) }} · {{ $row['when'] }} @if ($row['buyer_type']) · {{ ucwords(str_replace('_', ' ', $row['buyer_type'])) }} @endif</small>
+                    <small>{{ $row['country'] ?? '' }} · {{ ucfirst($row['status']) }} · {{ $row['when'] }} @if ($row['buyer_type']) · {{ ucwords(str_replace('_', ' ', $row['buyer_type'])) }} @endif @if (! empty($row['assignee_name'])) · {{ $row['assignee_name'] }}{{ ($row['assignee_inactive'] ?? false) ? ' · owner inactive, ask OM' : '' }} @endif</small>
                 </div>
                 @if ($row['id'] && ! ($row['can_edit'] ?? true))
                     <p class="dm-note">Closed — ask OM to change assignment.</p>
@@ -592,9 +594,18 @@ var dmContactLike=function(v){return /[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(v)
 // V134: + chara international number ar "at ... dot" email
 // o draft e theke jeto.
 ||/\b\w+\s+at\s+\w+\s+dot\s+\w+/i.test(v)
-||v.replace(/\D/g,'').length>=9;};
-var dmSaveDraft=function(k,v){if(dmContactLike(v)){localStorage.removeItem(k);
-localStorage.removeItem(k+'-at');return;}
+// V137: \D Bangla/fullwidth digit muche dito — unicode digit gono.
+||(v.match(/\p{Nd}/gu)||[]).length>=9;};
+var dmAllKeys=[tk,bk].concat(extra.map(function(f){return f.key;}));
+var dmCombined=function(){var parts=[title.value,body.value]
+.concat(extra.map(function(f){return f.el.value;}));
+return dmContactLike(parts.join(' '))
+// V138: title+body te bhag kora number (5+6 digit) alada
+// check e pass kore draft e theke jeto — miliye gono.
+||(parts.join('').match(/\p{Nd}/gu)||[]).length>=9;};
+var dmSaveDraft=function(k,v){if(dmContactLike(v)||dmCombined()){
+dmAllKeys.forEach(function(key){localStorage.removeItem(key);
+localStorage.removeItem(key+'-at');});return;}
 localStorage.setItem(k,v);localStorage.setItem(k+'-at',String(Date.now()));};
 title.addEventListener('input',function(){dmSaveDraft(tk,title.value);});
 body.addEventListener('input',function(){dmSaveDraft(bk,body.value);});
