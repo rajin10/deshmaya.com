@@ -140,7 +140,8 @@ class ConversationController extends Controller
             'audience' => ['required', 'string', 'max:40'],
             'user_ids' => ['nullable', 'array', 'max:500'],
             'user_ids.*' => ['integer', 'exists:users,id'],
-            'title' => ['nullable', 'string', 'max:255'],
+            // V139: ZWSP-only title blank announcement hoto.
+            'title' => ['nullable', 'string', 'max:255', \App\Support\TextGuard::visible()],
             'body' => ['required', 'string', 'max:5000', \App\Support\TextGuard::visible()],
             'is_urgent' => ['nullable', 'boolean'],
             'pin' => ['nullable', 'boolean'],
@@ -236,7 +237,8 @@ class ConversationController extends Controller
         $validated = $request->validate([
             'assigned_to' => ['required', 'integer', 'exists:users,id'],
             'due_at' => ['nullable', DateInput::moment()],
-            'title' => ['nullable', 'string', 'max:255'],
+            // V139: ZWSP-only title blank task title hoto.
+            'title' => ['nullable', 'string', 'max:255', \App\Support\TextGuard::visible()],
         ]);
 
         try {

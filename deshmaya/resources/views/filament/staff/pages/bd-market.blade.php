@@ -559,6 +559,7 @@ var tk='dm-bd-note-title-'+uid,bk='dm-bd-note-body-'+uid;
 var extra=[['dm-bd-note-type','type'],['dm-bd-note-country','country'],
 ['dm-bd-note-date','date'],['dm-bd-note-status','status']]
 .map(function(pair){return{el:document.getElementById(pair[0]),
+name:pair[1],
 key:'dm-bd-note-'+pair[1]+'-'+uid};}).filter(function(f){return f.el;});
 localStorage.removeItem('dm-bd-note-title');
 localStorage.removeItem('dm-bd-note-body');
@@ -597,8 +598,11 @@ var dmContactLike=function(v){return /[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(v)
 // V137: \D Bangla/fullwidth digit muche dito — unicode digit gono.
 ||(v.match(/\p{Nd}/gu)||[]).length>=9;};
 var dmAllKeys=[tk,bk].concat(extra.map(function(f){return f.key;}));
+// V139: event date er 8 digit combined count e dhukle title e
+// 1 digit thaklei draft muche jeto — date field bad dao.
 var dmCombined=function(){var parts=[title.value,body.value]
-.concat(extra.map(function(f){return f.el.value;}));
+.concat(extra.filter(function(f){return f.name!=='date';})
+.map(function(f){return f.el.value;}));
 return dmContactLike(parts.join(' '))
 // V138: title+body te bhag kora number (5+6 digit) alada
 // check e pass kore draft e theke jeto — miliye gono.

@@ -296,7 +296,8 @@ class TaskController extends Controller
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
             'due_at' => ['nullable', DateInput::moment()],
             'priority' => ['nullable', 'string', 'in:low,normal,high,urgent'],
-            'reason' => ['nullable', 'string', 'max:500'],
+            // V139: ZWSP-only reason audit e faka thakto.
+            'reason' => ['nullable', 'string', 'max:500', \App\Support\TextGuard::visible()],
             'expected_state' => ['nullable', 'string', 'max:64'],
         ]);
 

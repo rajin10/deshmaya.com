@@ -22,8 +22,11 @@ class ContactMessageController extends Controller
         SubmissionNotifier $notifier,
     ): RedirectResponse {
         $data = $request->safe()->only(['name', 'company', 'country', 'email', 'phone', 'products', 'message']);
+        // V139: Str::limit display width diye kate — combining
+        // char (width 0) onek thakle subject 180 char column
+        // cross korto, MySQL strict e lead hariye 500 hoto.
         $data['subject'] = filled($data['products'] ?? null)
-            ? Str::limit('Products: '.$data['products'], 180, '')
+            ? mb_substr(Str::limit('Products: '.$data['products'], 180, ''), 0, 180)
             : 'Contact inquiry';
         $data['message'] ??= '';
 

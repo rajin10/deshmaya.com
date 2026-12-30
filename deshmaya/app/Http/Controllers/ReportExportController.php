@@ -139,6 +139,12 @@ class ReportExportController extends Controller
         if (! $this->isManager($request->user())) {
             return $this->fail($request, 'Employee control is Operation Manager only.', 403);
         }
+        // V139: create/profile e Bangla-digit phone ASCII hoy,
+        // edit e hoto na — OM edit e phone reject hoto.
+        if (is_string($request->input('phone'))) {
+            $request->merge(['phone' => \App\Support\ContactGuard::normalize(
+                trim($request->input('phone')))]);
+        }
         $v = $request->validate([
             'role' => ['nullable', 'in:'.implode(',', array_column(StaffRole::cases(), 'value'))],
             'designation' => ['nullable', 'string', 'max:120',
@@ -207,6 +213,15 @@ class ReportExportController extends Controller
         if ($user->is_admin && ! $request->user()->is_admin
             && ($data['is_active'] ?? true) === false) {
             return $this->fail($request, 'Only an admin can deactivate an admin account.');
+        }
+        // V139: deactivate atkalo, kintu admin bondho kore
+        // rakhle non-admin OM abar active kore dite parto.
+        // Active state bodol (dui dik ei) sudhu admin.
+        if ($user->is_admin && ! $request->user()->is_admin
+            && array_key_exists('is_active', $data)
+            && (bool) $data['is_active'] !== ($user->is_active !== false)) {
+            return $this->fail($request,
+                'Only an admin can change an admin account active state.');
         }
         // V123: deactivate atkalo, kintu non-admin OM admin er
         // role bodle (jemon sales_manager) take operation-manager
@@ -472,6 +487,13 @@ class ReportExportController extends Controller
     {
         if (! $this->isManager($request->user())) {
             return $this->fail($request, 'Dashboard options control is Operation Manager only.', 403);
+        }
+        // V139: employee edit/delete e admin guard chilo,
+        // dashboard options e chilo na — non-admin OM admin
+        // er sidebar group lukiye dite parto.
+        if ($user->is_admin && ! $request->user()->is_admin) {
+            return $this->fail($request,
+                'Only an admin can change an admin account dashboard options.');
         }
         $v = $request->validate([
             'sidebar' => ['nullable', 'array', 'max:20'],

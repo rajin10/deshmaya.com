@@ -59,14 +59,29 @@ class SalesToolsController extends Controller
     protected function isSalesOrManager($user): bool
     {
         return (bool) $user && ($user->is_admin
-            || $user->role === StaffRole::SalesManager
-            || $user->role === StaffRole::OperationManager);
+            || $this->hasRole($user, StaffRole::SalesManager,
+                StaffRole::OperationManager));
     }
 
     protected function isManager($user): bool
     {
         return (bool) $user && ($user->is_admin
-            || $user->role === StaffRole::OperationManager);
+            || $this->hasRole($user, StaffRole::OperationManager));
+    }
+
+    /** V139: legacy invalid role string e enum cast 500 dito. */
+    protected function rawRole($user): ?string
+    {
+        $raw = $user?->getAttributes()['role'] ?? null;
+
+        return $raw instanceof StaffRole ? $raw->value
+            : (is_string($raw) ? $raw : null);
+    }
+
+    protected function hasRole($user, StaffRole ...$roles): bool
+    {
+        return in_array($this->rawRole($user),
+            array_map(fn (StaffRole $r) => $r->value, $roles), true);
     }
 
     protected function isStaff($user): bool
@@ -74,8 +89,9 @@ class SalesToolsController extends Controller
         // V137: Viewer read-only — quick task/greeting POST
         // korte parto. Admin hole Viewer role eo cholbe.
         return (bool) $user && ($user->is_admin
-            || ($user->role !== null
-                && $user->role !== StaffRole::Viewer));
+            || $this->hasRole($user, ...array_filter(
+                StaffRole::cases(),
+                fn (StaffRole $r) => $r !== StaffRole::Viewer)));
     }
 
     /** V94: closed quote Sales bodlate parbe na, OM/admin parbe. */
@@ -243,8 +259,8 @@ class SalesToolsController extends Controller
             if ($owner && (int) $owner->id !== (int) $quote->assigned_to
                 && ($owner->is_active === false
                 || (! $owner->is_admin
-                && $owner->role !== StaffRole::SalesManager
-                && $owner->role !== StaffRole::OperationManager))) {
+                && ! $this->hasRole($owner, StaffRole::SalesManager,
+                    StaffRole::OperationManager)))) {
                 return back()->withInput()->with('quote_form_id', $quote->id)
                     ->with('quote_error', 'Choose Sales or OM as owner.');
             }
@@ -480,7 +496,8 @@ class SalesToolsController extends Controller
         }
 
         $assignee = User::find($validated['assigned_to']);
-        if (! $assignee || ($assignee->role === null && ! $assignee->is_admin)
+        if (! $assignee || (! $assignee->is_admin
+                && ! $this->hasRole($assignee, ...StaffRole::cases()))
             || $assignee->is_active === false) {
             return back()->withInput()
                 ->with('task_error', 'Choose an active staff member.');
@@ -547,7 +564,8 @@ class SalesToolsController extends Controller
     {
         $user = $request->user();
         // V138: role sorano assignee proof submit korte parbe na.
-        if ($user->role === null && ! $user->is_admin) {
+        if (! $user->is_admin
+            && ! $this->hasRole($user, ...StaffRole::cases())) {
             return back()->withInput()
                 ->with('task_error', 'Your role was removed. Ask Operation Manager.');
         }
@@ -656,10 +674,11 @@ class SalesToolsController extends Controller
     {
         $user = $request->user();
         // V138: role sorano user private proof photo pabe na.
-        if (($user->role === null && ! $user->is_admin)
+        if ((! $user->is_admin
+                && ! $this->hasRole($user, ...StaffRole::cases()))
             || (! $this->isManager($user)
-            && (int) $task->assigned_to !== $user->id
-            && (int) $task->assigned_by !== $user->id)) {
+                && (int) $task->assigned_to !== $user->id
+                && (int) $task->assigned_by !== $user->id)) {
             return response()->json(['ok' => false,
                 'message' => 'You do not have access to this proof.'], 403);
         }

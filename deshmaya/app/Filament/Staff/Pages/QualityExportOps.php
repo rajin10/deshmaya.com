@@ -455,7 +455,10 @@ class QualityExportOps extends Page
 
         $taskCounts = Schema::hasTable('tasks')
             ? Task::query()->tap($notFuture)->where('assigned_to', $user->id)
-                ->selectRaw('status, count(*) as total')->groupBy('status')
+                // V139: legacy 'Approved'/'Cancelled' casing chart
+                // e Other hoto, cancelled demo hisab eo dhukto.
+                ->selectRaw('LOWER(TRIM(status)) as status, count(*) as total')
+                ->groupByRaw('LOWER(TRIM(status))')
                 ->pluck('total', 'status')
             : collect();
         // V120: sudhu cancelled task thakle chart sob 0 real

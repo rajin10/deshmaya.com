@@ -30,7 +30,8 @@ class ApprovalController extends Controller
                     $fail('Payload values must be short plain values.');
                 }
             }],
-            'details' => ['nullable', 'string', 'max:5000'],
+            // V139: ZWSP-only details/reason/note blank record hoto.
+            'details' => ['nullable', 'string', 'max:5000', \App\Support\TextGuard::visible()],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
         ]);
 
@@ -90,7 +91,7 @@ class ApprovalController extends Controller
             'type' => ['nullable', 'string', 'in:casual,sick,earned,unpaid,other'],
             'from_date' => ['required', DateInput::day()],
             'to_date' => ['nullable', DateInput::day(), 'after_or_equal:from_date'],
-            'reason' => ['nullable', 'string', 'max:2000'],
+            'reason' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
         ]);
 
         try {
@@ -127,7 +128,7 @@ class ApprovalController extends Controller
         $validated = $request->validate([
             'work_date' => ['required', DateInput::day()],
             'minutes' => ['required', 'integer', 'min:1', 'max:1440'],
-            'reason' => ['nullable', 'string', 'max:2000'],
+            'reason' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
         ]);
 
         try {
@@ -163,7 +164,7 @@ class ApprovalController extends Controller
     {
         return $request->validate([
             'decision' => ['required', 'string', 'in:approved,rejected'],
-            'decision_note' => ['nullable', 'string', 'max:2000'],
+            'decision_note' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
         ]);
     }
 

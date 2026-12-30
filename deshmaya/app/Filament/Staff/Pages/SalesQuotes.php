@@ -68,8 +68,18 @@ class SalesQuotes extends Page
         $user = Auth::user();
 
         return (bool) $user && ($user->is_admin
-            || $user->role === StaffRole::SalesManager
-            || $user->role === StaffRole::OperationManager);
+            || in_array(self::rawRole($user), [
+                StaffRole::SalesManager->value,
+                StaffRole::OperationManager->value], true));
+    }
+
+    /** V139: legacy invalid role string e enum cast 500 dito. */
+    protected static function rawRole($user): ?string
+    {
+        $raw = $user?->getAttributes()['role'] ?? null;
+
+        return $raw instanceof StaffRole ? $raw->value
+            : (is_string($raw) ? $raw : null);
     }
 
     public function mount(): void
@@ -110,7 +120,8 @@ class SalesQuotes extends Page
         // jaygay can_edit hisab ek-i, tai viewer agei nao.
         $viewer = Auth::user();
         $viewerManager = (bool) $viewer && ($viewer->is_admin
-            || $viewer->role === StaffRole::OperationManager);
+            || self::rawRole($viewer)
+                === StaffRole::OperationManager->value);
         $viewerId = (int) ($viewer->id ?? 0);
         $hasSalesFields = Schema::hasColumn('quote_requests', 'assigned_to');
         // V115: same-second row page 1/2 te repeat/hariye jeto.
@@ -427,22 +438,35 @@ class SalesQuotes extends Page
                 ->orderByRaw("CASE WHEN LOWER(TRIM(status)) = 'new' THEN created_at END ASC")
                 ->latest()->orderByDesc('id')
                 ->limit($this->showAllContacts ? 200 : 20)->get();
-            $handlerNames = $hasHandledBy
+            $handlers = $hasHandledBy
                 ? User::withTrashed()->whereIn('id',
                     $contactRows->pluck('handled_by')
                         ->filter()->unique())
-                    ->pluck('name', 'id')
+                    ->get()->keyBy('id')
                 : collect();
             $this->contacts = $contactRows
-                ->map(function (ContactMessage $c) use ($viewerManager, $viewerId, $hasHandledBy, $handlerNames) {
+                ->map(function (ContactMessage $c) use ($viewerManager, $viewerId, $hasHandledBy, $handlers) {
                     // V117: replied message e New/Read chip
                     // dead chilo (Sales tap ei error).
                     // V136: onno Sales claim korle contact
                     // details masked, owner naam dekhabe.
+                    // V139: handler trashed/inactive/role-bodle
+                    // gele controller claim khule dey (V138),
+                    // kintu page ekhono locked dekhaito — chip
+                    // dead, details masked, claim UI theke hoto
+                    // na. Page eo ek-i alive hisab.
                     $handledBy = $hasHandledBy ? $c->handled_by : null;
+                    $handler = $handledBy
+                        ? ($handlers[$handledBy] ?? null) : null;
+                    $handlerAlive = $handler && ! $handler->trashed()
+                        && $handler->is_active !== false
+                        && ($handler->is_admin
+                            || in_array(self::rawRole($handler), [
+                                StaffRole::SalesManager->value,
+                                StaffRole::OperationManager->value], true));
                     $canEdit = $viewerManager
                         || (! $c->isReplied()
-                            && (! $handledBy
+                            && (! $handledBy || ! $handlerAlive
                                 || (int) $handledBy === $viewerId));
 
                     return [
@@ -467,8 +491,7 @@ class SalesQuotes extends Page
                     'status' => self::knownStatus($c->status,
                         ['new', 'read', 'replied']),
                     'can_edit' => $canEdit,
-                    'owner' => $handledBy
-                        ? ($handlerNames[$handledBy] ?? null) : null,
+                    'owner' => $handlerAlive ? $handler->name : null,
                     'updated_at' => \App\Support\StaleStamp::make(
                         $c, \App\Support\StaleStamp::CONTACT),
                     'when' => $c->created_at?->diffForHumans(),

@@ -47,6 +47,18 @@ class QualityReviewController extends Controller
             return $this->fail($request,
                 'Do not put a phone number or email in the review.', 422);
         }
+        // V139: defect+note e bhag kora phone/email alada alada
+        // pass korto, eksathe dekhaito. Jora o check.
+        $parts = array_values(array_filter([
+            $validated['defect_reason'] ?? null,
+            $validated['note'] ?? null,
+        ], fn ($t) => $t !== null && trim($t) !== ''));
+        if (count($parts) > 1
+            && (\App\Support\ContactGuard::contains(implode('', $parts))
+                || \App\Support\ContactGuard::contains(implode(' ', $parts)))) {
+            return $this->fail($request,
+                'Do not put a phone number or email in the review.', 422);
+        }
         // V121: key sudhu ei task er checklist item id hobe;
         // label/onno id ele review hobe na (service o atkay,
         // kintu label-key age service porjonto pouchato).

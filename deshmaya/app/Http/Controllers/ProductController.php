@@ -23,9 +23,11 @@ class ProductController extends Controller
 
     public function category(Request $request, string $slug): View
     {
+        // V139: product admin e parent category teo bosano
+        // jay, kintu category page sudhu child niye 404 dito
+        // — product page er category link dead chilo.
         $category = Category::query()
             ->active()
-            ->whereNotNull('parent_id')
             ->where('slug', $slug)
             ->firstOrFail();
         $searchQuery = $request->query('q');
@@ -48,6 +50,13 @@ class ProductController extends Controller
 
         $selectedCategory = $requestedCategory;
         $categoryExists = $categories->contains('slug', $selectedCategory);
+        // V139: pill list e sudhu child, kintu parent category
+        // page o cholbe — na hole parent slug e sob product
+        // dekhaito, filter chupchap hariye jeto.
+        if (! $categoryExists && $selectedCategory !== null) {
+            $categoryExists = Category::query()->active()
+                ->where('slug', $selectedCategory)->exists();
+        }
 
         if (! $categoryExists) {
             $selectedCategory = null;

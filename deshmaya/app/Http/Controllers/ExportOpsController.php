@@ -29,9 +29,39 @@ class ExportOpsController extends Controller
         $user = $request->user();
         // V130: deactivated account purono session diye direct
         // POST e write korte parto (BD guard/page e badha chilo).
+        // V139: legacy invalid role string e enum cast 500 dito,
+        // raw role diyei check (403 hobe, crash na).
+        $rawRole = $user?->getAttributes()['role'] ?? null;
+        $rawRole = $rawRole instanceof StaffRole ? $rawRole->value : $rawRole;
         abort_unless($user && $user->is_active !== false && ($user->is_admin
-            || $user->role === StaffRole::QualityExport
-            || $user->role === StaffRole::OperationManager), 403);
+            || in_array($rawRole, [
+                StaffRole::QualityExport->value,
+                StaffRole::OperationManager->value,
+            ], true)), 403);
+    }
+
+    /**
+     * V139: phone/email field e bhag kore dile (product+grade,
+     * destination+note) prottek field alada pass korto, kintu
+     * page e eksathe dekhaito (BD V137 er motoi). Jora o check.
+     * Ekta field nijei contact-like hole display masked thake,
+     * tai legacy masked-keep edit atke jabe na.
+     */
+    protected function splitContact(array $texts): bool
+    {
+        $parts = array_values(array_filter($texts,
+            fn ($t) => $t !== null && trim((string) $t) !== ''));
+        if (count($parts) < 2) {
+            return false;
+        }
+        foreach ($parts as $part) {
+            if (ContactGuard::contains((string) $part)) {
+                return false;
+            }
+        }
+
+        return ContactGuard::contains(implode('', $parts))
+            || ContactGuard::contains(implode(' ', $parts));
     }
 
     /** V118: sudhu unique violation-i already-saved hote pare. */
@@ -582,6 +612,14 @@ class ExportOpsController extends Controller
             }
         }
 
+        // V139: product/grade/note e bhag kora phone/email.
+        if ($this->splitContact([$validated['product'],
+            $validated['grade'] ?? null, $validated['note'] ?? null])) {
+            throw ValidationException::withMessages([
+                'note' => 'Do not add phone or email in quality details.',
+            ]);
+        }
+
         // V106: double submit e ek-i quality check duibar record
         // hoto, hold o duibar. Sesh 10 minute e same user +
         // product + shipment + decision hole badha.
@@ -742,6 +780,26 @@ class ExportOpsController extends Controller
                     $field => 'Do not add phone or email in shipment details.',
                 ]);
             }
+        }
+        // V139: field e bhag kora phone/email — effective value
+        // (pathano na hole purono row) miliye check. Masked-keep
+        // legacy field nijei contact-like hole splitContact skip
+        // kore, tai unrelated edit atke jabe na.
+        if ($this->splitContact([
+            filled($validated['product'] ?? null)
+                ? $validated['product']
+                : ($existing?->product_name ?: $existing?->product),
+            array_key_exists('destination', $validated)
+                ? $validated['destination']
+                : ($existing?->destination ?: $existing?->country),
+            array_key_exists('origin', $validated)
+                ? $validated['origin'] : $existing?->origin,
+            array_key_exists('note', $validated)
+                ? $validated['note'] : $existing?->note,
+        ])) {
+            throw ValidationException::withMessages([
+                'note' => 'Do not add phone or email in shipment details.',
+            ]);
         }
 
         // V104: arrival departure er age hole route ulta dekhay —

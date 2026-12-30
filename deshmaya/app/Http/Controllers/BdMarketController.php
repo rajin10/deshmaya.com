@@ -25,6 +25,15 @@ use Illuminate\Validation\Rule;
  */
 class BdMarketController extends Controller
 {
+    /** V139: legacy invalid role string e enum cast 500 dito. */
+    private function rawRole(?User $user): ?string
+    {
+        $raw = $user?->getAttributes()['role'] ?? null;
+
+        return $raw instanceof StaffRole ? $raw->value
+            : (is_string($raw) ? $raw : null);
+    }
+
     private function guard(Request $request): ?RedirectResponse
     {
         $user = $request->user();
@@ -35,8 +44,10 @@ class BdMarketController extends Controller
             return back()->with('bd_error', 'Your account is inactive. Ask OM.');
         }
         if (! $user || (! $user->is_admin
-            && $user->role !== StaffRole::BusinessDevelopment
-            && $user->role !== StaffRole::OperationManager)) {
+            && ! in_array($this->rawRole($user), [
+                StaffRole::BusinessDevelopment->value,
+                StaffRole::OperationManager->value,
+            ], true))) {
             return back()->with('bd_error', 'Only Business Development can use the market workspace.');
         }
 
@@ -57,7 +68,7 @@ class BdMarketController extends Controller
         $user = $request->user();
 
         return (bool) $user && ($user->is_admin
-            || $user->role === StaffRole::OperationManager
+            || $this->rawRole($user) === StaffRole::OperationManager->value
             || $createdBy === $user->id);
     }
 
@@ -714,10 +725,14 @@ class BdMarketController extends Controller
         if (! empty($validated['assigned_to'])
             && (int) $validated['assigned_to'] !== (int) $quote->assigned_to) {
             $assignee = User::find($validated['assigned_to']);
+            // V139: legacy invalid role assignee te enum cast
+            // 500 dito; raw role diyei check.
             if (! $assignee || $assignee->is_active === false
                 || (! $assignee->is_admin
-                && $assignee->role !== StaffRole::SalesManager
-                && $assignee->role !== StaffRole::OperationManager)) {
+                && ! in_array($this->rawRole($assignee), [
+                    StaffRole::SalesManager->value,
+                    StaffRole::OperationManager->value,
+                ], true))) {
                 return back()->withInput()->with('bd_error', 'Assign to Sales or OM only.');
             }
         }
@@ -787,8 +802,13 @@ class BdMarketController extends Controller
         // guard chilo, BD te chilo na).
         if (! empty($validated['assigned_to'])) {
             $assignee = User::find($validated['assigned_to']);
+            // V139: legacy invalid role wala user select e nai,
+            // kintu crafted POST e task peye jeto (panel khulte
+            // pare na) / enum cast e 500 hoto. Valid role lagbe.
             if (! $assignee || $assignee->is_active === false
-                || ($assignee->role === null && ! $assignee->is_admin)) {
+                || (! $assignee->is_admin
+                && ! in_array($this->rawRole($assignee), array_map(
+                    fn (StaffRole $r) => $r->value, StaffRole::cases()), true))) {
                 return back()->withInput()
                     ->with('bd_error', 'Choose an active staff member.');
             }

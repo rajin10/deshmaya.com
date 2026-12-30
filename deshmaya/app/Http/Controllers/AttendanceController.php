@@ -21,8 +21,16 @@ class AttendanceController extends Controller
     public function checkIn(Request $request, AttendanceService $attendance): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
-            'note' => ['nullable', 'string', 'max:255'],
+            // V139: ZWSP-only note blank record hoto.
+            'note' => ['nullable', 'string', 'max:255', \App\Support\TextGuard::visible()],
         ]);
+        // V139: role sorano user check-in korte parbe na
+        // (daily/task V137/V138 guard er motoi). Check-out /
+        // end-break khola session bondho korte cholbe.
+        if ($request->user()->role === null && ! $request->user()->is_admin) {
+            return $this->fail($request,
+                'Your role was removed. Ask Operation Manager.');
+        }
 
         // V123: check-out er pore abar check-in dile service
         // purono session-i ferot dito, tobuo "Checked in"
@@ -87,6 +95,11 @@ class AttendanceController extends Controller
 
     public function startBreak(Request $request, AttendanceService $attendance): JsonResponse|RedirectResponse
     {
+        // V139: role sorano user notun break o start na.
+        if ($request->user()->role === null && ! $request->user()->is_admin) {
+            return $this->fail($request,
+                'Your role was removed. Ask Operation Manager.');
+        }
         // V115: check-out er pore break start e false
         // "Break started" asto, kichui hoto na.
         $open = $attendance->openSessionFor($request->user());
@@ -154,7 +167,9 @@ class AttendanceController extends Controller
             return back()->with('attendance_error', 'Correction is Operation Manager only.');
         }
         $v = $request->validate([
-            'user_id' => ['required', 'integer', 'exists:users,id'],
+            // V139: soft-deleted id te correction row banto,
+            // success message e naam faka thakto.
+            'user_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')],
             // V121: date_format e year bound chilo na — 0999
             // work_date eo correction row banto. DateInput
             // day() real date + 2000-2037 duitai check kore.

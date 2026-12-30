@@ -30,7 +30,8 @@ class MoneyController extends Controller
             // age inactive/future structure UI diye thik hoto na.
             'is_active' => ['nullable', 'boolean'],
             'effective_from' => ['nullable', DateInput::day()],
-            'reason' => ['nullable', 'string', 'max:500'],
+            // V139: ZWSP-only reason audit e faka thakto.
+            'reason' => ['nullable', 'string', 'max:500', \App\Support\TextGuard::visible()],
         ]);
         // V105: form er faka optional field null hoye asto, service
         // setake "clear" mone kore allowances/OT/deductions/mode
@@ -182,9 +183,10 @@ class MoneyController extends Controller
                     }
                 }],
             'method' => ['nullable', 'in:cash,bank,bkash,nagad,other'],
-            'reference' => ['nullable', 'string', 'max:255'],
+            // V139: ZWSP-only reference/note blank record hoto.
+            'reference' => ['nullable', 'string', 'max:255', \App\Support\TextGuard::visible()],
             'due_at' => ['nullable', DateInput::day()],
-            'note' => ['nullable', 'string', 'max:2000'],
+            'note' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
             '_idem' => ['nullable', 'string', 'max:64'],
         ]);
         $v['idem_key'] = $v['_idem'] ?? null;
@@ -202,7 +204,8 @@ class MoneyController extends Controller
         $v = $request->validate([
             'action' => ['required', 'in:approve,release,hold,refund,cancel'],
             'password' => ['nullable', 'string', 'max:1024'],
-            'reason' => ['nullable', 'string', 'max:500'],
+            // V139: approve/release eo ZWSP reason audit e faka.
+            'reason' => ['nullable', 'string', 'max:500', \App\Support\TextGuard::visible()],
         ]);
         if (in_array($v['action'], ['release', 'refund'], true) && empty($v['password'])) {
             return $this->fail($request, 'Password confirmation is required.');

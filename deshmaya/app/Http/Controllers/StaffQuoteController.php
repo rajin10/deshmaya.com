@@ -14,12 +14,37 @@ use Illuminate\Support\Facades\DB;
 /** Sales updates a buyer quote status from the Sales dashboard. */
 class StaffQuoteController extends Controller
 {
+    /** V139: legacy invalid role string e enum cast 500 dito. */
+    protected function rawRole($user): ?string
+    {
+        $raw = $user?->getAttributes()['role'] ?? null;
+
+        return $raw instanceof StaffRole ? $raw->value
+            : (is_string($raw) ? $raw : null);
+    }
+
+    protected function hasRole($user, StaffRole ...$roles): bool
+    {
+        return in_array($this->rawRole($user),
+            array_map(fn (StaffRole $r) => $r->value, $roles), true);
+    }
+
+    protected function isSalesOrManager($user): bool
+    {
+        return (bool) $user && ($user->is_admin
+            || $this->hasRole($user, StaffRole::SalesManager,
+                StaffRole::OperationManager));
+    }
+
+    protected function isManager($user): bool
+    {
+        return (bool) $user && ($user->is_admin
+            || $this->hasRole($user, StaffRole::OperationManager));
+    }
     public function updateStatus(Request $request, QuoteRequest $quote): RedirectResponse
     {
         $user = $request->user();
-        if (! $user->is_admin
-            && $user->role !== StaffRole::SalesManager
-            && $user->role !== StaffRole::OperationManager) {
+        if (! $this->isSalesOrManager($user)) {
             return back()->with('quote_error', 'Only Sales can update quotes.');
         }
 
@@ -48,16 +73,14 @@ class StaffQuoteController extends Controller
             // Owner nijer closed quote e double submit success.
             if ($quote->assigned_to !== null
                 && (int) $quote->assigned_to !== (int) $user->id
-                && ! $user->is_admin
-                && $user->role !== StaffRole::OperationManager) {
+                && ! $this->isManager($user)) {
                 return back()->with('quote_error',
                     'This quote has another owner. Ask OM to reassign.');
             }
             $isOwner = $quote->assigned_to !== null
                 && (int) $quote->assigned_to === (int) $user->id;
             if ($quote->isClosed()
-                && ! $user->is_admin
-                && $user->role !== StaffRole::OperationManager
+                && ! $this->isManager($user)
                 && ! ($isOwner
                     && $validated['status'] === strtolower(trim((string) $quote->status)))) {
                 return back()->with('quote_error', 'Closed quote is locked; ask OM.');
@@ -93,7 +116,7 @@ class StaffQuoteController extends Controller
             // na. Close kora Sales-i owner hobe — credit + dayitto.
             if ($validated['status'] === QuoteRequest::STATUS_CLOSED
                 && $quote->assigned_to === null
-                && $user->role === StaffRole::SalesManager) {
+                && $this->hasRole($user, StaffRole::SalesManager)) {
                 $changes['assigned_to'] = $user->id;
             }
             if (\Illuminate\Support\Facades\Schema::hasColumn('quote_requests', 'closed_at')) {
@@ -116,9 +139,7 @@ class StaffQuoteController extends Controller
     public function updateContactStatus(Request $request, ContactMessage $contact): RedirectResponse
     {
         $user = $request->user();
-        if (! $user->is_admin
-            && $user->role !== StaffRole::SalesManager
-            && $user->role !== StaffRole::OperationManager) {
+        if (! $this->isSalesOrManager($user)) {
             return back()->with('quote_error', 'Only Sales can update messages.');
         }
 
@@ -148,16 +169,14 @@ class StaffQuoteController extends Controller
             // risk. Reopen sudhu OM/admin (closed quote lock er moto).
             if ($contact->isReplied()
                 && $validated['status'] !== ContactMessage::STATUS_REPLIED
-                && ! $user->is_admin
-                && $user->role !== StaffRole::OperationManager) {
+                && ! $this->isManager($user)) {
                 return back()->with('quote_error',
                     'Already replied; ask OM to reopen.');
             }
 
             // V136: claim — onno Sales handle korle status
             // bodlano jabe na (duplicate reply lock-out).
-            $isManager = $user->is_admin
-                || $user->role === StaffRole::OperationManager;
+            $isManager = $this->isManager($user);
             $hasHandler = \Illuminate\Support\Facades\Schema::hasColumn(
                 'contact_messages', 'handled_by');
             // V138: handler trashed/inactive/role-bodle gele
@@ -168,10 +187,7 @@ class StaffQuoteController extends Controller
                     ->find($contact->handled_by) : null;
             $handlerAlive = $handler && ! $handler->trashed()
                 && $handler->is_active !== false
-                && ($handler->is_admin
-                    || in_array($handler->role, [
-                        StaffRole::SalesManager,
-                        StaffRole::OperationManager], true));
+                && $this->isSalesOrManager($handler);
             if ($hasHandler && ! $isManager
                 && $contact->handled_by && $handlerAlive
                 && (int) $contact->handled_by !== $user->id) {

@@ -95,8 +95,18 @@ class SalesTools extends Page
         $user = Auth::user();
 
         return (bool) $user && ($user->is_admin
-            || $user->role === StaffRole::SalesManager
-            || $user->role === StaffRole::OperationManager);
+            || in_array(self::rawRole($user), [
+                StaffRole::SalesManager->value,
+                StaffRole::OperationManager->value], true));
+    }
+
+    /** V139: legacy invalid role string e enum cast 500 dito. */
+    protected static function rawRole($user): ?string
+    {
+        $raw = $user?->getAttributes()['role'] ?? null;
+
+        return $raw instanceof StaffRole ? $raw->value
+            : (is_string($raw) ? $raw : null);
     }
 
     public function mount(): void
@@ -107,7 +117,8 @@ class SalesTools extends Page
         }
         $today = now('Asia/Dhaka')->startOfDay();
         $this->isManager = (bool) $user->is_admin
-            || $user->role === StaffRole::OperationManager;
+            || self::rawRole($user)
+                === StaffRole::OperationManager->value;
 
         $this->showAllProducts = \App\Support\QueryParam::string(request()->query('products')) === 'all';
         $this->showAllShipments = \App\Support\QueryParam::string(request()->query('shipments')) === 'all';
