@@ -27,6 +27,22 @@ class ContactMessage extends Model
         'subject' => 'Contact inquiry',
     ];
 
+    protected static function booted(): void
+    {
+        // V125: legacy "Replied" lock bypass korto.
+        static::saving(function (ContactMessage $contact) {
+            $norm = strtolower(trim((string) $contact->status));
+            if (in_array($norm, ['new', 'read', 'replied'], true)) {
+                $contact->status = $norm;
+            }
+        });
+    }
+
+    public function isReplied(): bool
+    {
+        return strtolower(trim((string) $this->status)) === self::STATUS_REPLIED;
+    }
+
     protected function casts(): array
     {
         return [

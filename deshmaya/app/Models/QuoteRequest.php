@@ -51,14 +51,32 @@ class QuoteRequest extends Model
             } catch (\Throwable) {
                 return;
             }
+            // V125: legacy "Closed"/"closed " lock bypass korto.
+            // V129: normalization ei isDirty('status') true kore
+            // legacy closed e ajker closed_at stamp dito.
+            $originalNorm = strtolower(trim((string) $quote->getOriginal('status')));
+            $norm = strtolower(trim((string) $quote->status));
+            if (in_array($norm, ['new', 'reviewing', 'quoted', 'closed'], true)) {
+                $quote->status = $norm;
+            }
             if ($quote->status === self::STATUS_CLOSED) {
-                if (! $quote->closed_at) {
+                // V125: legacy closed (closed_at null) edit korlei
+                // ajker closed_at boshe target credit barto.
+                // Sudhu transition / notun row te stamp.
+                if (! $quote->closed_at
+                    && (! $quote->exists || $originalNorm !== self::STATUS_CLOSED)) {
                     $quote->closed_at = now();
                 }
             } else {
                 $quote->closed_at = null;
             }
         });
+    }
+
+    /** V125: case/space variant legacy status o closed. */
+    public function isClosed(): bool
+    {
+        return strtolower(trim((string) $this->status)) === self::STATUS_CLOSED;
     }
 
     public function product(): BelongsTo

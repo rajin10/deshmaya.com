@@ -39,6 +39,7 @@ class Employees extends Page
     }
 
     public array $rows = [];
+    public int $rowsTotal = 0;
     public array $roleOptions = [];
     public bool $isManager = false;
 
@@ -48,6 +49,10 @@ class Employees extends Page
         $this->roleOptions = collect(StaffRole::cases())
             ->mapWithKeys(fn (StaffRole $r) => [$r->value => $r->label()])->all();
         try {
+            $this->rowsTotal = User::query()->whereNotNull('role')->count();
+            // OM user management: sob user-i edit/delete kora
+            // jabe — age limit(100) er baire keu thakle take
+            // page theke control-i kora jeto na.
             $this->rows = User::query()->whereNotNull('role')->orderBy('name')
                 ->get()->map(fn (User $u) => [
                     'id' => $u->id, 'name' => $u->name, 'email' => $u->email,

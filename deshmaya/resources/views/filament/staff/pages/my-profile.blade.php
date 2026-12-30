@@ -2,6 +2,7 @@
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
         @if (session('profile_status'))<p class="dm-note" role="status">{{ session('profile_status') }}</p> @endif
+        @if (session('profile_error'))<p class="dm-note dm-note-error" role="alert">{{ session('profile_error') }}</p> @endif
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert"> @foreach ($errors->all() as $error)<p>{{ $error }}</p> @endforeach</div> @endif
 
         <section class="dm-card dm-qcard" aria-label="My personal information" style="border-left: 4px solid #145a32">
@@ -23,6 +24,10 @@
                 <label>Photo (JPG, PNG, GIF or WebP, up to 5 MB)
                     <input type="file" name="photo" accept=".jpg,.jpeg,.png,.gif,.webp" data-dm-ext="jpg,jpeg,png,gif,webp" data-dm-max-kb="5120" aria-label="Profile photo, JPG, PNG, GIF or WebP up to 5 MB">
                 </label>
+                @if ($profile['photo_url'])
+                    {{-- V118: validation fail e tick hariye jeto. --}}
+                    <label class="dm-note"><input type="checkbox" name="remove_photo" value="1" @checked(old('remove_photo'))> Remove photo</label>
+                @endif
                 <label>Full name
                     <input name="name" required minlength="2" maxlength="120" class="dm-input" autocomplete="name" value="{{ old('name', $profile['name']) }}">
                 </label>

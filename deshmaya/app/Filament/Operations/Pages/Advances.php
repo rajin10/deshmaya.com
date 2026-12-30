@@ -45,7 +45,8 @@ class Advances extends Page
         $this->outstandingTotal = $this->isManager
             ? \App\Support\Money::format($payroll->advanceOutstandingTotal()) : '';
         if ($this->isManager) {
-            $this->staff = User::whereNotNull('role')->where('is_active', true)->orderBy('name')
+            // V122: legacy is_active null staff o picker e (service sudhu false ke inactive dhore).
+            $this->staff = User::whereNotNull('role')->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))->orderBy('name')
                 ->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all();
         }
         $this->rows = $payroll->advancesFor($user)->map(fn ($a) => [
@@ -56,7 +57,9 @@ class Advances extends Page
             'adjusted' => \App\Support\Money::format($a->adjusted_amount),
             'outstanding' => \App\Support\Money::format($a->outstanding()),
             'status' => $a->status, 'reason' => $a->reason ?? '—',
-            'given' => $a->given_at?->format('d M Y') ?? '—',
+            // given_at stored UTC; Dhaka date dekhate hobe, na hole
+            // 1 tarikh sokaler advance ager month er sesh din dekhato.
+            'given' => $a->given_at?->copy()->setTimezone('Asia/Dhaka')->format('d M Y') ?? '—',
         ])->all();
     }
 }

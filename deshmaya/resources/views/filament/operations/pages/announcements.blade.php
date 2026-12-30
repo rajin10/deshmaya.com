@@ -17,6 +17,8 @@
                     @if ($isManager)
                         <form method="POST" action="{{ route('messages.pin', $item['id']) }}">
                             @csrf
+                            {{-- V121: desired state (unpin = 0) pathao. --}}
+                            <input type="hidden" name="is_pinned" value="0">
                             <button class="dm-btn" type="submit" aria-label="Unpin announcement: {{ $item['title'] ?: 'Announcement' }}" onclick="return confirm('Unpin this announcement?')">Unpin</button>
                         </form>
                     @endif

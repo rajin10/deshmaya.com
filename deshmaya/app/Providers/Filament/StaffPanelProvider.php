@@ -71,7 +71,7 @@ abstract class StaffPanelProvider extends PanelProvider
             // by Filament as localStorage "theme"); light by default.
             ->darkMode()
             ->defaultThemeMode(ThemeMode::Light)
-            ->login()
+            ->login(\App\Filament\Auth\SyncRedirectLogin::class)
             ->passwordReset()
             ->pages($this->panelPages())
             ->navigationGroups($this->navigationGroups())
@@ -144,12 +144,30 @@ abstract class StaffPanelProvider extends PanelProvider
                     try { $ac = app(\App\Services\ActionCentreService::class)->forUser($user);
                         // Server read/working state (all devices); guarded
                         // so a pre-migration database still renders.
-                        try { $notifStates = \App\Models\NotificationState::query()
-                            ->where('user_id', $user->id)->pluck('state', 'notification_key')->all();
+                        $notifStateRows = collect();
+                        try { $notifStateRows = \App\Models\NotificationState::query()
+                            ->where('user_id', $user->id)
+                            ->get(['notification_key', 'state', 'updated_at']);
+                            $notifStates = $notifStateRows
+                                ->pluck('state', 'notification_key')->all();
                         } catch (\Throwable) {}
                         $readCount = $ac['items']->filter(fn ($it) => ($notifStates[$it['key'] ?? ''] ?? null) === 'read')->count();
-                        $notifTotal = max(0, (int) $ac['total'] - $readCount);
-                        foreach ($ac['items']->take(5) as $it) {
+                        // V115: exact total cap er beshi hole mark-all
+                        // er watermark diye cap er baire read o bad dao;
+                        // age badge 10 e atke thakto chirodin.
+                        $beyondCap = max(0, (int) $ac['total'] - $ac['items']->count());
+                        $watermark = $notifStateRows
+                            ->firstWhere('notification_key', '__all_read__')?->updated_at;
+                        $listedKeys = $ac['items']->pluck('key')->all();
+                        $readBeyond = $watermark ? min($beyondCap, $notifStateRows
+                            ->filter(fn ($r) => $r->state === 'read'
+                                && ! in_array($r->notification_key, $listedKeys, true)
+                                && $r->notification_key !== '__all_read__'
+                                && $r->updated_at >= $watermark)->count()) : 0;
+                        $notifTotal = max(0, (int) $ac['total'] - $readCount - $readBeyond);
+                        // V115: read row age bad, tarpor 5 — age top 5
+                        // read hole popover faka dekhato, unread thakleo.
+                        foreach ($ac['items']->filter(fn ($it) => ($notifStates[$it['key'] ?? ''] ?? null) !== 'read')->take(5) as $it) {
                             $type = $it['type'] ?? '';
                             $href = $isOmUser ? $it['link'] : match ($type) {
                                 'missing_check_in' => $checkinUrl,

@@ -45,7 +45,9 @@ class RolesControl extends Page
     {
         $user = Auth::user();
         $this->isManager = (bool) $user && ($user->isOperationManager() || $user->is_admin);
-        $counts = [];
+        // V124: count query fail hole sob role e fake 0 member
+        // dekhato — fail hole null, blade "—" dekhabe.
+        $counts = null;
         try {
             $counts = User::query()->whereNotNull('role')
                 ->selectRaw('role, count(*) as total')->groupBy('role')
@@ -54,7 +56,8 @@ class RolesControl extends Page
         $this->roles = collect(StaffRole::cases())->map(fn (StaffRole $r) => [
             'value' => $r->value, 'label' => $r->label(), 'color' => $r->color(),
             'badge' => $r->badge(), 'scope' => $r->scope(),
-            'flags' => $r->sensitiveFlags(), 'members' => (int) ($counts[$r->value] ?? 0),
+            'flags' => $r->sensitiveFlags(),
+            'members' => $counts === null ? null : (int) ($counts[$r->value] ?? 0),
         ])->all();
     }
 }

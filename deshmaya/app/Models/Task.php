@@ -17,6 +17,18 @@ class Task extends Model
     public const OPEN_STATUSES = ['new', 'accepted', 'in_progress', 'blocked', 'rework'];
     public const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 
+    protected static function booted(): void
+    {
+        // V131: legacy 'Submitted'/'Accepted' variant save hole
+        // canonical status ei thakbe (QuoteRequest er motoi).
+        static::saving(function (Task $task): void {
+            $norm = strtolower(trim((string) $task->status));
+            if (in_array($norm, self::STATUSES, true)) {
+                $task->status = $norm;
+            }
+        });
+    }
+
     protected $fillable = [
         'title', 'brief', 'assigned_to', 'assigned_by', 'intake_item_id',
         'status', 'priority', 'planned_start_at', 'due_at', 'started_at',

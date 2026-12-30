@@ -34,6 +34,7 @@ class Payments extends Page
     public bool $available = false;
     /** @var array<int, array<string, mixed>> */ public array $rows = [];
     /** @var array<string, mixed> */ public array $totals = [];
+    public int $totalCount = 0;
 
     public function mount(PaymentService $payments): void
     {
@@ -43,10 +44,14 @@ class Payments extends Page
         $this->available = $payments->available();
         // Totals only for manager/accounts; others see own rows only.
         $this->totals = $this->canPrepare ? $payments->totals() : [];
+        // V109: 100 cap chupchap chilo — total alada count.
+        $this->totalCount = $payments->countFor($user);
         $this->rows = $payments->listFor($user)->map(fn ($p) => [
             'id' => $p->id, 'type' => $p->type, 'direction' => $p->direction,
             'party' => $p->party_name, 'amount' => \App\Support\Money::format($p->amount, $p->currency),
             'method' => $p->method, 'status' => $p->status,
+            // V116: reference/note approving OM dekhte peto na.
+            'reference' => $p->reference, 'note' => $p->note,
             'due' => $p->due_at?->format('d M Y') ?? '—',
             'creator' => $p->creator?->name ?? '—',
         ])->all();

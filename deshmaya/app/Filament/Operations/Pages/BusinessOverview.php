@@ -58,6 +58,13 @@ class BusinessOverview extends Page
                         $bindings = array_merge($bindings, $value);
                     } elseif ($operator === 'null') {
                         $selects[] = "SUM(CASE WHEN {$column} IS NULL THEN 1 ELSE 0 END) as {$alias}";
+                    } elseif ($operator === 'blank') {
+                        // V124: faka/space-only string o missing.
+                        $selects[] = "SUM(CASE WHEN {$column} IS NULL OR TRIM({$column}) = '' THEN 1 ELSE 0 END) as {$alias}";
+                    } elseif ($operator === 'empty_json') {
+                        // V124: [] / {} save holeo field faka, gap
+                        // count e asto na.
+                        $selects[] = "SUM(CASE WHEN {$column} IS NULL OR TRIM(CAST({$column} AS CHAR)) IN ('', '[]', '{}', 'null') THEN 1 ELSE 0 END) as {$alias}";
                     } else {
                         $selects[] = "SUM(CASE WHEN {$column} {$operator} ? THEN 1 ELSE 0 END) as {$alias}";
                         $bindings[] = $value;
@@ -79,10 +86,10 @@ class BusinessOverview extends Page
         $intake = $stats(WorkIntakeItem::class, ['open' => ['status', 'in', ['new', 'organised']]]);
         $products = $stats(Product::class, [
             'active' => ['is_active', '=', true],
-            'no_sku' => ['sku', 'null', null],
-            'no_packaging' => ['packaging_options', 'null', null],
-            'no_season' => ['season_months', 'null', null],
-            'no_guide' => ['supplier_guide_title', 'null', null],
+            'no_sku' => ['sku', 'blank', null],
+            'no_packaging' => ['packaging_options', 'empty_json', null],
+            'no_season' => ['season_months', 'empty_json', null],
+            'no_guide' => ['supplier_guide_title', 'blank', null],
         ]);
 
         $note = fn (?array $row, string $key, string $suffix): string => $row === null

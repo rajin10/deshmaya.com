@@ -20,12 +20,20 @@ use App\Http\Controllers\TaskController;
 use App\Http\Controllers\SalesToolsController;
 use App\Http\Controllers\BdMarketController;
 use App\Http\Controllers\StaffQuoteController;
+use App\Http\Controllers\SyncLoginController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\QuoteRequestController;
 use App\Http\Controllers\SeoController;
 use App\Http\Middleware\DiscardHoneypotSubmission;
 use App\Http\Middleware\EnsureActiveAccount;
 use Illuminate\Support\Facades\Route;
+
+// Single Desh Maya login: every staff/admin user signs in here and is
+// redirected to their own dashboard by role. Old panel login URLs
+// redirect here too (SyncRedirectLogin).
+Route::get('/sync', [SyncLoginController::class, 'create'])->name('sync.login');
+Route::post('/sync', [SyncLoginController::class, 'store'])
+    ->middleware('throttle:10,1')->name('sync.login.store');
 
 Route::get('/robots.txt', [SeoController::class, 'robots'])->name('robots');
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
@@ -132,6 +140,9 @@ Route::middleware(['auth', EnsureActiveAccount::class])->group(function () {
         ->middleware('throttle:10,1')->name('conversations.broadcast');
     Route::post('/messages/{message}/pin', [ConversationController::class, 'pin'])
         ->middleware('throttle:30,1')->name('messages.pin');
+    // V118: private attachment, access check controller e.
+    Route::get('/messages/attachments/{attachment}', [ConversationController::class, 'attachment'])
+        ->middleware('throttle:120,1')->name('messages.attachment');
     Route::post('/messages/{message}/convert-to-task', [ConversationController::class, 'convertToTask'])
         ->middleware('throttle:20,1')->name('messages.convert-to-task');
 
@@ -191,7 +202,10 @@ Route::middleware(['auth', EnsureActiveAccount::class])->group(function () {
     Route::post('/employees/{user}/update', [ReportExportController::class, 'updateEmployee'])
         ->middleware('throttle:20,1')->name('employees.update');
     Route::post('/employees/{user}/delete', [ReportExportController::class, 'deleteEmployee'])
-        ->middleware('throttle:10,1')->name('employees.delete');
+        ->middleware('throttle:10,1')->name('employees.delete')
+        // V128 pattern: onno tab e delete hole raw 404 asto.
+        ->missing(fn () => redirect()->back(302, [], '/operations/employees')
+            ->with('control_error', 'That account was already deleted. Refresh the page.'));
     Route::post('/dashboard-options/{user}', [ReportExportController::class, 'updateDashboardOptions'])
         ->middleware('throttle:20,1')->name('dashboard-options.update');
     Route::post('/sop/templates', [ReportExportController::class, 'storeTemplate'])
@@ -199,23 +213,41 @@ Route::middleware(['auth', EnsureActiveAccount::class])->group(function () {
 
     // Sales dashboard: buyer quote status (Sales/OM only in controller).
     Route::post('/quotes/{quote}/status', [StaffQuoteController::class, 'updateStatus'])
-        ->middleware('throttle:30,1')->name('quotes.status');
+        ->middleware('throttle:30,1')->name('quotes.status')
+        // V128: onno tab e delete hole raw 404 asto.
+        ->missing(fn () => redirect()->back(302, [], '/sales/quotes')
+            ->with('quote_error', 'That quote was already deleted. Refresh the page.'));
     Route::post('/contacts/{contact}/status', [StaffQuoteController::class, 'updateContactStatus'])
-        ->middleware('throttle:30,1')->name('contacts.status');
+        ->middleware('throttle:30,1')->name('contacts.status')
+        // V128: onno tab e delete hole raw 404 asto.
+        ->missing(fn () => redirect()->back(302, [], '/sales/quotes')
+            ->with('quote_error', 'That message was already deleted. Refresh the page.'));
 
     // Sales tools: quote owner/note/follow-up, quick task, photo proof,
     // own-message edit/delete, target, shipments, greetings, price
     // notes, stock status. Role rules live in SalesToolsController.
     Route::post('/quotes/{quote}/assign', [SalesToolsController::class, 'assignQuote'])
-        ->middleware('throttle:30,1')->name('quotes.assign');
+        ->middleware('throttle:30,1')->name('quotes.assign')
+        // V128: onno tab e delete hole raw 404 asto.
+        ->missing(fn () => redirect()->back(302, [], '/sales/quotes')
+            ->with('quote_error', 'That quote was already deleted. Refresh the page.'));
     Route::post('/quotes/{quote}/details', [SalesToolsController::class, 'quoteDetails'])
-        ->middleware('throttle:30,1')->name('quotes.details');
+        ->middleware('throttle:30,1')->name('quotes.details')
+        // V128: onno tab e delete hole raw 404 asto.
+        ->missing(fn () => redirect()->back(302, [], '/sales/quotes')
+            ->with('quote_error', 'That quote was already deleted. Refresh the page.'));
     Route::post('/tasks/quick', [SalesToolsController::class, 'quickTask'])
         ->middleware('throttle:20,1')->name('tasks.quick');
     Route::post('/tasks/{task}/submit-proof', [SalesToolsController::class, 'submitProof'])
-        ->middleware('throttle:20,1')->name('tasks.submit-proof');
+        ->middleware('throttle:20,1')->name('tasks.submit-proof')
+        // V128: onno tab e delete hole raw 404 asto.
+        ->missing(fn () => redirect()->back(302, [], '/sales/sales-tools')
+            ->with('task_error', 'That task was already deleted. Refresh the page.'));
     Route::post('/messages/{message}/update', [SalesToolsController::class, 'updateMessage'])
-        ->middleware('throttle:30,1')->name('messages.update');
+        ->middleware('throttle:30,1')->name('messages.update')
+        // V128: onno tab e delete hole raw 404 asto.
+        ->missing(fn () => redirect()->back(302, [], '/sales/sales-tools')
+            ->with('conversation_error', 'That message was already deleted. Refresh the page.'));
     Route::post('/messages/{message}/delete', [SalesToolsController::class, 'deleteMessage'])
         ->middleware('throttle:30,1')->name('messages.delete');
     Route::post('/sales-target', [SalesToolsController::class, 'saveTarget'])
@@ -223,32 +255,52 @@ Route::middleware(['auth', EnsureActiveAccount::class])->group(function () {
     Route::post('/shipments', [SalesToolsController::class, 'storeShipment'])
         ->middleware('throttle:20,1')->name('shipments.store');
     Route::post('/shipments/{shipment}/update', [SalesToolsController::class, 'updateShipment'])
-        ->middleware('throttle:20,1')->name('shipments.update');
+        ->middleware('throttle:20,1')->name('shipments.update')
+        // V128: onno tab e delete hole raw 404 asto.
+        ->missing(fn () => redirect()->back(302, [], '/sales/sales-tools')
+            ->with('sales_error', 'That shipment was already deleted. Refresh the page.'));
     Route::post('/greeting-reminders', [SalesToolsController::class, 'storeGreeting'])
         ->middleware('throttle:20,1')->name('greeting-reminders.store');
     Route::post('/greeting-reminders/{reminder}/delete', [SalesToolsController::class, 'deleteGreeting'])
         ->middleware('throttle:20,1')->name('greeting-reminders.delete');
     Route::post('/price-notes', [SalesToolsController::class, 'storePriceNote'])
         ->middleware('throttle:20,1')->name('price-notes.store');
+    Route::post('/price-notes/{note}/delete', [SalesToolsController::class, 'deletePriceNote'])
+        ->middleware('throttle:20,1')->name('price-notes.delete');
     Route::post('/products/{product}/stock-status', [SalesToolsController::class, 'updateStock'])
-        ->middleware('throttle:30,1')->name('products.stock-status');
+        ->middleware('throttle:30,1')->name('products.stock-status')
+        // V128: onno tab e delete hole raw 404 asto.
+        ->missing(fn () => redirect()->back(302, [], '/sales/sales-tools')
+            ->with('sales_error', 'That product was already removed. Refresh the page.'));
     // Business Development market workspace (BD/OM/admin in controller).
     Route::post('/bd/notes', [BdMarketController::class, 'storeNote'])
         ->middleware('throttle:30,1')->name('bd.notes.store');
+    // V125: double-click / onno tab e delete hole raw 404
+    // asto — already-deleted flash diye back.
     Route::post('/bd/notes/{note}/status', [BdMarketController::class, 'updateNoteStatus'])
-        ->middleware('throttle:30,1')->name('bd.notes.status');
+        ->middleware('throttle:30,1')->name('bd.notes.status')
+        ->missing(fn () => redirect()->back(302, [], '/business-development/market')
+            ->with('bd_error', 'That note was already deleted. Refresh the page.'));
     Route::post('/bd/notes/{note}/delete', [BdMarketController::class, 'deleteNote'])
-        ->middleware('throttle:30,1')->name('bd.notes.delete');
+        ->middleware('throttle:30,1')->name('bd.notes.delete')
+        ->missing(fn () => redirect()->back(302, [], '/business-development/market')
+            ->with('bd_status', 'Already deleted.'));
     Route::post('/bd/partners', [BdMarketController::class, 'storePartner'])
         ->middleware('throttle:30,1')->name('bd.partners.store');
     Route::post('/bd/partners/{partner}/status', [BdMarketController::class, 'updatePartnerStatus'])
-        ->middleware('throttle:30,1')->name('bd.partners.status');
+        ->middleware('throttle:30,1')->name('bd.partners.status')
+        ->missing(fn () => redirect()->back(302, [], '/business-development/market')
+            ->with('bd_error', 'That partner was already deleted. Refresh the page.'));
     Route::post('/bd/partners/{partner}/delete', [BdMarketController::class, 'deletePartner'])
-        ->middleware('throttle:30,1')->name('bd.partners.delete');
+        ->middleware('throttle:30,1')->name('bd.partners.delete')
+        ->missing(fn () => redirect()->back(302, [], '/business-development/market')
+            ->with('bd_status', 'Already deleted.'));
     Route::post('/bd/targets', [BdMarketController::class, 'storeTarget'])
         ->middleware('throttle:30,1')->name('bd.targets.store');
     Route::post('/bd/targets/{target}/delete', [BdMarketController::class, 'deleteTarget'])
-        ->middleware('throttle:30,1')->name('bd.targets.delete');
+        ->middleware('throttle:30,1')->name('bd.targets.delete')
+        ->missing(fn () => redirect()->back(302, [], '/business-development/market')
+            ->with('bd_status', 'Already deleted.'));
     Route::post('/bd/quotes/{quote}/assign', [BdMarketController::class, 'assignQuote'])
         ->middleware('throttle:30,1')->name('bd.quotes.assign');
     Route::post('/bd/tasks', [BdMarketController::class, 'storeTask'])

@@ -13,25 +13,32 @@
                 <h3>Salary structure (OM sets)</h3>
                 <form method="POST" action="{{ url('/salary/structures') }}" class="dm-form-grid">
                     @csrf
-                    <select name="user_id" required aria-label="Person"><option value="">Select person…</option>@foreach ($staff as $person)<option value="{{ $person['id'] }}">{{ $person['name'] }}</option>@endforeach</select>
-                    <input name="basic" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" required placeholder="Basic BDT" aria-label="Basic BDT" value="{{ old('basic') }}">
-                    <input name="allowances_total" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="Allowances total" aria-label="Allowances total" value="{{ old('allowances_total') }}">
-                    <input name="overtime_rate_per_hour" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="Overtime / hour" aria-label="Overtime / hour" value="{{ old('overtime_rate_per_hour') }}">
-                    <input name="deductions_total" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="Fixed deductions" aria-label="Fixed deductions" value="{{ old('deductions_total') }}">
-                    <select name="mode" aria-label="Mode"><option value="">Mode: config default</option><option value="fixed">Fixed</option><option value="attendance">Attendance deduction</option></select>
+                    <input type="hidden" name="_form" value="structure">
+                    <select name="user_id" required aria-label="Person"><option value="">Select person…</option>@foreach ($staff as $person)<option value="{{ $person['id'] }}" @selected(old('_form') === 'structure' && (string) old('user_id') === (string) $person['id'])>{{ $person['name'] }}</option>@endforeach</select>
+                    <input name="basic" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" required placeholder="Basic BDT" aria-label="Basic BDT" value="{{ old('_form') === 'structure' ? old('basic') : '' }}">
+                    <input name="allowances_total" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="Allowances total (blank = keep)" aria-label="Allowances total" value="{{ old('_form') === 'structure' ? old('allowances_total') : '' }}">
+                    <input name="overtime_rate_per_hour" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="Overtime / hour (blank = keep)" aria-label="Overtime / hour" value="{{ old('_form') === 'structure' ? old('overtime_rate_per_hour') : '' }}">
+                    <input name="deductions_total" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="Fixed deductions (blank = keep)" aria-label="Fixed deductions" value="{{ old('_form') === 'structure' ? old('deductions_total') : '' }}">
+                    <select name="mode" aria-label="Mode"><option value="" @selected(old('_form') === 'structure' && ! old('mode'))>Mode: keep current</option><option value="fixed" @selected(old('_form') === 'structure' && old('mode') === 'fixed')>Fixed</option><option value="attendance" @selected(old('_form') === 'structure' && old('mode') === 'attendance')>Attendance deduction</option></select>
+                    {{-- V118: active/effective form thekei set hobe; blank = keep current. --}}
+                    <select name="is_active" aria-label="Active"><option value="" @selected(old('_form') === 'structure' && old('is_active') === null)>Active: keep current</option><option value="1" @selected(old('_form') === 'structure' && (string) old('is_active') === '1')>Active</option><option value="0" @selected(old('_form') === 'structure' && (string) old('is_active') === '0')>Inactive</option></select>
+                    <input name="effective_from" type="date" aria-label="Effective from (blank = keep)" value="{{ old('_form') === 'structure' ? old('effective_from') : '' }}">
                     <button type="submit" class="dm-btn dm-btn-primary">Save structure</button>
                 </form>
                 @if (empty($structures))<div class="dm-empty">No salary structure yet.</div>@endif
                 @if (! empty($structures))
                     <div class="dm-table-wrap"><table class="dm-table"><caption class="dm-sr-only">Salary structures</caption>
-                        <thead><tr><th scope="col">Person</th><th scope="col">Basic</th><th scope="col">Allowances</th><th scope="col">OT/hour</th><th scope="col">Deductions</th><th scope="col">Mode</th></tr></thead>
-                        <tbody>@foreach ($structures as $s)<tr><td data-label="Person"><strong>{{ $s['name'] }}</strong></td><td class="dm-num" data-label="Basic">{{ $s['basic'] }}</td><td class="dm-num" data-label="Allowances">{{ $s['allowances_total'] }}</td><td class="dm-num" data-label="OT/hour">{{ $s['overtime_rate_per_hour'] }}</td><td class="dm-num" data-label="Deductions">{{ $s['deductions_total'] }}</td><td data-label="Mode">{{ $s['mode'] }}</td></tr>@endforeach</tbody>
+                        <thead><tr><th scope="col">Person</th><th scope="col">Basic</th><th scope="col">Allowances</th><th scope="col">OT/hour</th><th scope="col">Deductions</th><th scope="col">Mode</th><th scope="col">Active</th><th scope="col">Effective</th></tr></thead>
+                        <tbody>@foreach ($structures as $s)<tr><td data-label="Person"><strong>{{ $s['name'] }}</strong></td><td class="dm-num" data-label="Basic">{{ $s['basic'] }}</td><td class="dm-num" data-label="Allowances">{{ $s['allowances_total'] }}</td><td class="dm-num" data-label="OT/hour">{{ $s['overtime_rate_per_hour'] }}</td><td class="dm-num" data-label="Deductions">{{ $s['deductions_total'] }}</td><td data-label="Mode">{{ $s['mode'] }}</td><td data-label="Active"><span class="dm-pill">{{ ($s['is_active'] ?? true) ? 'Active' : 'Inactive' }}</span></td><td data-label="Effective">{{ $s['effective_from'] ?? '—' }}</td></tr>@endforeach</tbody>
                     </table></div>
                 @endif
                 <h3>Payroll run</h3>
                 <form method="POST" action="{{ url('/payroll/generate') }}" class="dm-form-grid">
                     @csrf
-                    <input name="month" type="month" value="{{ $currentMonth }}" required aria-label="Month">
+                    {{-- V121: 2020 er ager month browser ei badha.
+                         V124: generate fail hole month current e fire jeto. --}}
+                    <input type="hidden" name="_form" value="generate">
+                    <input name="month" type="month" min="2020-01" value="{{ old('_form') === 'generate' && old('month') ? old('month') : $currentMonth }}" required aria-label="Month">
                     <button type="submit" class="dm-btn dm-btn-primary">Generate from attendance</button>
                 </form>
                 @if (empty($runs))<div class="dm-empty">No payroll run yet. Generate above.</div>@endif
@@ -58,10 +65,14 @@
                                 <td data-label="Absent/Late">{{ $p['absent'] }}/{{ $p['late'] }}</td>
                                 <td class="dm-num" data-label="Net"><strong>{{ $p['net'] }}</strong></td>
                                 <td data-label="Status"><span class="dm-pill">{{ $p['status'] }}</span></td>
-                                <td data-label="Adjust">@if ($p['status'] === 'released')<span class="dm-note">Done</span>@else<form method="POST" action="{{ url('/payslips/'.$p['id'].'/adjust') }}">@csrf
-                                    <select name="type" aria-label="Adjust type, payslip of {{ $p['name'] }}, {{ $run['month'] }}"><option value="bonus">Bonus</option><option value="deduction">Deduction</option><option value="commission">Commission</option></select>
-                                    <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" max="9999999999.99" placeholder="Amount" required aria-label="Adjust amount, payslip of {{ $p['name'] }}, {{ $run['month'] }}">
-                                    <input name="reason" placeholder="Reason" required maxlength="500" aria-label="Adjust reason, payslip of {{ $p['name'] }}, {{ $run['month'] }}">
+                                <td data-label="Adjust">@if ($p['status'] === 'released' || ($p['run_status'] ?? null) === 'released')<span class="dm-note">Done</span>@else<form method="POST" action="{{ url('/payslips/'.$p['id'].'/adjust') }}">@csrf
+                                    {{-- V109: _form gate (ek payslip er old onno payslip e na) + _idem double-submit guard. --}}
+                                    <input type="hidden" name="_form" value="adjust-{{ $p['id'] }}">
+                                    @php $dmOldAdjust = old('_form') === 'adjust-'.$p['id']; @endphp
+                                    <input type="hidden" name="_idem" value="{{ $dmOldAdjust && old('_idem') ? old('_idem') : \Illuminate\Support\Str::uuid() }}">
+                                    <select name="type" aria-label="Adjust type, payslip of {{ $p['name'] }}, {{ $run['month'] }}">@foreach (['bonus' => 'Bonus', 'deduction' => 'Deduction', 'commission' => 'Commission'] as $dmValue => $dmLabel)<option value="{{ $dmValue }}" @selected($dmOldAdjust && old('type') === $dmValue)>{{ $dmLabel }}</option>@endforeach</select>
+                                    <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" max="9999999999.99" placeholder="Amount" required aria-label="Adjust amount, payslip of {{ $p['name'] }}, {{ $run['month'] }}" value="{{ $dmOldAdjust ? old('amount') : '' }}">
+                                    <input name="reason" placeholder="Reason" required maxlength="500" aria-label="Adjust reason, payslip of {{ $p['name'] }}, {{ $run['month'] }}" value="{{ $dmOldAdjust ? old('reason') : '' }}">
                                     <button class="dm-btn" type="submit" aria-label="Apply adjustment, payslip of {{ $p['name'] }}, {{ $run['month'] }}">Apply</button></form>
                                     <form method="POST" action="{{ url('/payslips/'.$p['id'].'/hold') }}">@csrf
                                     <input type="hidden" name="hold" value="{{ $p['status'] === 'held' ? 0 : 1 }}">

@@ -2,7 +2,9 @@
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1><div class="dm-home">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
         <section class="dm-section"><div class="dm-live-head"><h2>Audit Log</h2>
-<a class="dm-btn" href="{{ route('exports.download', 'audit_log') }}">Export CSV</a></div>
+{{-- V116: date filter export eo jabe; actor/action filter export e nai — label e clear. --}}
+<a class="dm-btn" href="{{ route('exports.download', array_filter(['type' => 'audit_log', 'from' => $dateFilter ?: null, 'to' => $dateFilter ?: null])) }}">Export CSV{{ $dateFilter ? ' ('.$dateFilter.')' : ' (this month)' }}</a></div>
+@if ($actionFilter !== '' || $actorFilter !== '')<p class="dm-note">Export includes all actors/actions{{ $dateFilter ? ' for '.$dateFilter : ' this month' }} — actor/action filters apply to this list only.</p>@endif
 <form method="GET" action="{{ url()->current() }}" class="dm-form-inline" aria-label="Audit filters">
 <input name="action" value="{{ $actionFilter }}" placeholder="Action contains…" class="dm-input" aria-label="Action contains" maxlength="80">
 <select name="actor" class="dm-input" aria-label="Actor"><option value="">All actors</option>

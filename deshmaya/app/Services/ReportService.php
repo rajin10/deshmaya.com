@@ -147,10 +147,26 @@ class ReportService
             $q = QaReview::query()
                 ->whereBetween('created_at', [$from->copy()->utc(), $to->copy()->utc()]);
             if ($userId) {
-                $q->whereHas('task', fn ($t) => $t->where('assigned_to', $userId));
+                // V111: QA assignee snapshot (reassign pore credit
+                // onno joner name e jeto); legacy null hole task.
+                $hasSnapshot = \Illuminate\Support\Facades\Schema::hasColumn('qa_reviews', 'assignee_id');
+                if ($hasSnapshot) {
+                    $q->where(fn ($w) => $w->where('assignee_id', $userId)
+                        ->orWhere(fn ($w2) => $w2->whereNull('assignee_id')
+                            ->whereHas('task', fn ($t) => $t->where('assigned_to', $userId))));
+                } else {
+                    $q->whereHas('task', fn ($t) => $t->where('assigned_to', $userId));
+                }
             }
             $reviews = (clone $q)->orderBy('id')->get(['id', 'task_id', 'decision', 'score']);
-            $firstByTask = $reviews->groupBy('task_id')->map(fn ($rows) => $rows->first());
+            // V111: FTR = task er sobsomoy er prothom review.
+            // Ager mashe rework, ei mashe approve hole age
+            // first-time-right dekhaito.
+            $firstIds = QaReview::query()
+                ->whereIn('task_id', $reviews->pluck('task_id')->unique())
+                ->selectRaw('MIN(id) as id')->groupBy('task_id')->pluck('id');
+            $firstByTask = $reviews->whereIn('id', $firstIds)
+                ->groupBy('task_id')->map(fn ($rows) => $rows->first());
             $ftr = $firstByTask->where('decision', 'approved')->count();
             $scores = $reviews->pluck('score')->filter(fn ($s) => $s !== null);
 
@@ -214,7 +230,8 @@ class ReportService
     public function payments(Carbon $from, Carbon $to): array
     {
         $empty = ['in_released' => '0.00', 'out_released' => '0.00',
-            'due_total' => '0.00', 'due_count' => 0, 'refunded' => '0.00'];
+            'due_total' => '0.00', 'due_count' => 0,
+            'due_in_total' => '0.00', 'due_in_count' => 0, 'refunded' => '0.00'];
 
         return $this->guard('payments', $empty, function () use ($from, $to) {
             $released = Payment::query()->where('status', 'released')
@@ -224,8 +241,12 @@ class ReportService
             return [
                 'in_released' => number_format((float) (clone $released)->where('direction', 'in')->sum('amount'), 2, '.', ''),
                 'out_released' => number_format((float) (clone $released)->where('direction', 'out')->sum('amount'), 2, '.', ''),
-                'due_total' => number_format((float) (clone $due)->sum('amount'), 2, '.', ''),
-                'due_count' => (int) (clone $due)->count(),
+                // V119: in+out jog kore due dekhaito (PaymentService
+                // er motoi) — due_total sudhu to-pay, in alada.
+                'due_total' => number_format((float) (clone $due)->where('direction', '!=', 'in')->sum('amount'), 2, '.', ''),
+                'due_count' => (int) (clone $due)->where('direction', '!=', 'in')->count(),
+                'due_in_total' => number_format((float) (clone $due)->where('direction', 'in')->sum('amount'), 2, '.', ''),
+                'due_in_count' => (int) (clone $due)->where('direction', 'in')->count(),
                 'refunded' => number_format((float) Payment::query()->where('status', 'refunded')
                     ->whereBetween('updated_at', [$from->copy()->utc(), $to->copy()->utc()])->sum('amount'), 2, '.', ''),
             ];

@@ -32,7 +32,7 @@ class ContactGuard
         if (is_string($stripped)) {
             $text = $stripped;
         }
-        $map = ['＠' => '@', '．' => '.', '＋' => '+',
+        $map = ['＠' => '@', '．' => '.', '。' => '.', '＋' => '+',
             '－' => '-', '／' => '/', '，' => ',', '：' => ':',
             '（' => '(', '）' => ')', "\u{3000}" => ' '];
         // Fullwidth letters (manual fallback, ext-intl chara).
@@ -59,6 +59,22 @@ class ContactGuard
             }
         }
         $text = strtr($text, $map);
+        // V106: URL-encoded / underscore email form bypass korto
+        // ("john%40gmail.com", "john_at_gmail_dot_com").
+        $text = str_ireplace(['%40', '%2e'], ['@', '.'], $text);
+        $text = preg_replace(
+            '/([\w.+-]+)_at_([a-z][\w-]*)_dot_([a-z]{2,})/i',
+            '$1@$2.$3', $text);
+        $text = preg_replace(
+            '/([\w.+-]+)_at_([a-z][\w-]*)\.([a-z]{2,})/i',
+            '$1@$2.$3', $text);
+        $text = preg_replace(
+            '/([\w.+-]+)@([a-z][\w-]*)_dot_([a-z]{2,})/i',
+            '$1@$2.$3', $text);
+        // V108: "john-at-gmail-dot-com" hyphen form bypass korto.
+        $text = preg_replace(
+            '/([\w.+]+)-at-([a-z][\w-]*?)-dot-([a-z]{2,})/i',
+            '$1@$2.$3', $text);
         // "john[at]gmail.com" / "john at gmail dot com" -> email.
         // Word form only with a real domain after it, so
         // "meet at 10 dot 30" / "price at Dhaka" stay normal text.
@@ -85,8 +101,10 @@ class ContactGuard
             '$1@$2.$3',
             $text
         );
+        // {dot} o: "john{at}gmail{dot}com" age bypass korto
+        // ([dot]/(dot) dhora porto, {dot} porto na).
         $text = preg_replace(
-            '/([\w-]+)\s*(?:\[\s*dot\s*\]|\(\s*dot\s*\))\s*([a-z]{2,})/i',
+            '/([\w-]+)\s*(?:\[\s*dot\s*\]|\(\s*dot\s*\)|\{\s*dot\s*\})\s*([a-z]{2,})/i',
             '$1.$2',
             $text
         );
@@ -107,7 +125,13 @@ class ContactGuard
             .'|\b(?:18|19|20|21)\d{2}-(?:18|19|20|21)\d{2}\b'
             .'|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b'
             .'|\b(?:18|19|20|21)\d{2}\/\d{1,2}\/\d{1,2}\b'
-            .'|\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\b/i',
+            .'|\b(?:18|19|20|21)\d{2}\.\d{1,2}\.\d{1,2}\b'
+            // V106: range chara time pattern "01:71:23:45:67:8"
+            // ke time bhebe muche phone pass kore dito. Hour
+            // 0-23, minute/second 0-59 holei time.
+            // Colon-chain er majher ongsho time na: age-pore
+            // digit-colon thakle time hisebe muchbe na.
+            .'|(?<!\d:)(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?!\:\d)\s*(?:am|pm)?\b/i',
             ' ',
             $text
         );
@@ -120,7 +144,16 @@ class ContactGuard
      */
     private static function phonePattern(): string
     {
-        return '/\+?\d[\d\s\-_\/().,*|•·–—:#~;\\\\\'’]{6,}\d/u';
+        // V106: '+' / '=' separator phone bypass korto
+        // ("01712+345+678", "01712=345678").
+        // [] / {} separator o bypass korto ("01712[345]678").
+        // V108: backtick/caret/ampersand separator bypass korto.
+        // V123: emoji/symbol separator bypass korto
+        // ("01712😀345678", "01712×345678", "01712−345678"
+        // U+2212) — sob Unicode symbol (\p{S}: emoji, ×, −,
+        // currency) ar punctuation (\p{P}: §¶†‡…) separator.
+        // V127: combining mark, 880-anchor, 5-word phone o badha.
+        return '/\+?\d[\d\s\-_\/().,*|•·–—:#~;+=\[\]{}<>`^&%$!?"\\\\\'’\p{S}\p{P}\p{M}]{6,}\d/u';
     }
 
     /**
@@ -136,11 +169,75 @@ class ContactGuard
         if (strlen(preg_replace('/\D+/', '', $run)) < 9) {
             return false;
         }
-        if (preg_match('/^\d{3}(?:\s*,\s*\d{3})+$/', trim($run))) {
+        // V106: boro price "1,250,000,000" / "12,500,000.50"
+        // phone bole reject hoto — 1-3 digit prothom group +
+        // decimal shoho comma price pass.
+        if (preg_match('/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/', trim($run))
+            || preg_match('/^\d{3}(?:\s*,\s*\d{3})+$/', trim($run))
+            // V111: "1250, 1300, 1400" price list phone bole
+            // reject hoto. 0/+ diye shuru hole phone-i thakbe.
+            || preg_match('/^[1-9]\d{2,4}(?:\s*,\s*[1-9]\d{2,4})+$/', trim($run))) {
+            return false;
+        }
+        // V123: × ekhon separator, tai "1200×800×600" carton
+        // dimension 10 digit run hoye phone bole reject hoto.
+        // Shuru 1-9, protita ongsho choto (≤5/≤4 digit, decimal
+        // cholbe) hole dimension pass; shuru 0/+ hole phone-i
+        // ("01712×345678" badha). "1200x800x600" letter-jora —
+        // letterPhonePattern shuru 0/+ chara dhore na, pass.
+        if (preg_match('/^[1-9]\d{0,4}(?:\.\d+)?(?:\s*[×✕]\s*\d{1,4}(?:\.\d+)?)+$/u', trim($run))) {
             return false;
         }
 
         return true;
+    }
+
+    /**
+     * V120: email pattern ek jaygay — contains/mask sync.
+     * "john@gmail,com" comma-domain form o badha; dam
+     * "mango@1200,1300" na (domain/TLD letter lagbe).
+     */
+    private static function emailPattern(): string
+    {
+        return '/[\w.+-]+\s*@\s*(?:[\w-]+\s*\.\s*[\w.]+'
+            .'|[a-z][\w-]*\s*,\s*[a-z]{2,})/i';
+    }
+
+    /**
+     * V120: letter diye jora phone ("01712a345678") pass
+     * kore jeto. Shuru 0 ba + holei, digit kompokkhe 9 —
+     * "1200x800x600" dimension (shuru 1) ar "0.5kg" pass.
+     */
+    private static function letterPhonePattern(): string
+    {
+        return '/(?<![\w+])(?:\+0?\d*|0\d*|880\d*)(?:[a-zA-Z]\d+)+/u';
+    }
+
+    private static function isLetterPhone(string $run): bool
+    {
+        return strlen(preg_replace('/\D+/', '', $run)) >= 9;
+    }
+
+    /**
+     * V125: word diye jora phone ("01712 call 345678",
+     * "01712 x 345678") pass kore jeto. Shuru 0/+ , majhe
+     * choto word (1-6 letter), mot digit 9-15 hole phone.
+     * "500 kg, 2026 season" / price list shuru 0 na, pass.
+     */
+    private static function wordPhonePattern(): string
+    {
+        // V126: Bangla/long/multi word ("01712 কল 345678",
+        // "01712 call me 345678") o dhora porbe.
+        return '/(?<![\w+])(?:\+\d{1,3}|0\d{2,5}|880\d{2,5})'
+            .'(?:\s+\p{L}[\p{L}\p{M}]{0,11}){1,5}\s+\d{2,7}'
+            .'(?:[\s\-.]\d{2,7})*/u';
+    }
+
+    private static function isWordPhone(string $run): bool
+    {
+        $digits = strlen(preg_replace('/\D+/', '', $run));
+
+        return $digits >= 9 && $digits <= 15;
     }
 
     public static function contains(?string $text): bool
@@ -149,7 +246,7 @@ class ContactGuard
             return false;
         }
         $clean = self::clean($text);
-        if (preg_match('/[\w.+-]+\s*@\s*[\w-]+\s*\.\s*[\w.]+/', $clean)) {
+        if (preg_match(self::emailPattern(), $clean)) {
             return true;
         }
         if (preg_match_all(self::phonePattern(), $clean, $matches)) {
@@ -159,11 +256,47 @@ class ContactGuard
                 }
             }
         }
+        if (preg_match_all(self::letterPhonePattern(), $clean, $matches)) {
+            foreach ($matches[0] as $run) {
+                if (self::isLetterPhone($run)) {
+                    return true;
+                }
+            }
+        }
+        if (preg_match_all(self::wordPhonePattern(), $clean, $matches)) {
+            foreach ($matches[0] as $run) {
+                if (self::isWordPhone($run)) {
+                    return true;
+                }
+            }
+        }
 
         return false;
     }
 
     /** Short field: whole value hidden when contact-like. */
+    /**
+     * V119: legacy status form value te raw thakle page source e
+     * contact beriye jeto (display masked holeo). Known status
+     * jemon ache; legacy hole HMAC token, server miliye ney.
+     */
+    public static function statusToken(?string $status, array $known): ?string
+    {
+        if ($status === null || $status === ''
+            || in_array($status, $known, true)) {
+            return $status;
+        }
+
+        return 'legacy:'.substr(hash_hmac('sha256', $status,
+            (string) config('app.key')), 0, 32);
+    }
+
+    public static function statusMatches(?string $sent, ?string $status, array $known): bool
+    {
+        return $sent !== null && $sent !== ''
+            && hash_equals((string) self::statusToken($status, $known), $sent);
+    }
+
     public static function mask(?string $value): ?string
     {
         if ($value === null || trim($value) === '') {
@@ -184,8 +317,19 @@ class ContactGuard
         }
         $text = self::normalize($value);
         $text = preg_replace(
-            '/[\w.+-]+\s*@\s*[\w-]+\s*\.\s*[\w.]+/',
+            self::emailPattern(),
             'Hidden',
+            $text
+        );
+        // V120: letter-jora phone o mask (contains er motoi).
+        $text = preg_replace_callback(
+            self::letterPhonePattern(),
+            fn ($m) => self::isLetterPhone($m[0]) ? 'Hidden' : $m[0],
+            $text
+        );
+        $text = preg_replace_callback(
+            self::wordPhonePattern(),
+            fn ($m) => self::isWordPhone($m[0]) ? 'Hidden' : $m[0],
             $text
         );
 

@@ -3,6 +3,7 @@
     <div class="dm-home">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
                 @if (session('daily_update_status'))<p class="dm-note" role="status">{{ session('daily_update_status') }}</p>@endif
+        @if (session('daily_update_review_status'))<p class="dm-note" role="status">{{ session('daily_update_review_status') }}</p>@endif
         @if (session('daily_update_error'))<p class="dm-note dm-note-error" role="alert">{{ session('daily_update_error') }}</p>@endif
 
         <section class="dm-section" aria-label="My daily update">
@@ -17,8 +18,11 @@
 
             @if (! $available)
                 <div class="dm-empty">Coming soon.</div>
-            @elseif (($today['status'] ?? null) === 'approved')
-                <div class="dm-empty">Approved by {{ $today['reviewer'] ?? 'the Operation Manager' }}. This update is locked.</div>
+            @elseif (in_array($today['status'] ?? null, ['approved', 'submitted'], true))
+                {{-- V110: submitted eo editable form dekhato, kintu
+                     service save nito na — lekha hariye jeto.
+                     Ekhon read-only, waiting note shoho. --}}
+                <div class="dm-empty">@if (($today['status'] ?? null) === 'approved')Approved by {{ $today['reviewer'] ?? 'the Operation Manager' }}. This update is locked.@else Submitted. Waiting for OM review — ask OM if you need a correction.@endif</div>
                 <div class="dm-update-grid">
                     <div><h3>Plan</h3><p class="dm-pre">{{ $today['plan'] ?? '—' }}</p></div>
                     <div><h3>Done</h3><p class="dm-pre">{{ $today['done'] ?: '—' }}</p></div>
@@ -29,8 +33,10 @@
                 @if (($today['status'] ?? null) === 'needs_correction')
                     <p class="dm-note dm-note-error">Needs correction: {{ $today['review_note'] }}</p>
                 @endif
-                <form method="POST" action="{{ route('daily-updates.store') }}" class="dm-form" id="dm-daily-form" data-work-date="{{ $workDate }}">
+                <form method="POST" action="{{ route('daily-updates.store') }}" class="dm-form" id="dm-daily-form" data-work-date="{{ $workDate }}" data-user-id="{{ auth()->id() }}" data-saved="{{ session('daily_update_status') ? '1' : '' }}">
                     @csrf
+                    {{-- V120: moddho-rater age khola form pore submit hole porer din er update hoye jeto na — date form ei lock, past hole server reject. --}}
+                    <input type="hidden" name="work_date" value="{{ $workDate }}">
                     <label>Today's plan
                         <textarea name="plan" rows="3" class="dm-input dm-textarea" maxlength="5000" aria-label="Today's plan">{{ old('plan', $form['plan']) }}</textarea>
                     </label>
@@ -70,7 +76,9 @@
                                 <small class="dm-note">{{ $row['designation'] }}</small></span>
                             <span class="dm-pill dm-pill-{{ $row['status'] }}">{{ ucwords(str_replace('_', ' ', $row['status'])) }}</span>
                         </div>
-                        @if ($row['update'])
+                        @if (($row['update']['status'] ?? null) === 'draft')
+                            <p class="dm-note">Draft saved — not submitted yet</p>
+                        @elseif ($row['update'])
                             <div class="dm-update-grid">
                                 <div><h3>Done</h3><p class="dm-pre">{{ $row['update']['done'] ?: '—' }}</p></div>
                                 <div><h3>Blockers</h3><p class="dm-pre">{{ $row['update']['blockers'] ?: '—' }}</p></div>
@@ -79,7 +87,9 @@
                             @if ($row['update']['status'] === 'submitted')
                                 <form method="POST" action="{{ route('daily-updates.review', $row['update']['id']) }}" class="dm-form dm-form-inline">
                                     @csrf
-                                    <input name="review_note" class="dm-input" placeholder="Review note (required for correction)" maxlength="1000" aria-label="Review note for {{ $row['name'] }} (required for correction)">
+                                    {{-- V124: review fail hole note hariye jeto — _form gate e old restore. --}}
+                                    <input type="hidden" name="_form" value="review-{{ $row['update']['id'] }}">
+                                    <input name="review_note" class="dm-input" placeholder="Review note (required for correction)" maxlength="1000" aria-label="Review note for {{ $row['name'] }} (required for correction)" value="{{ old('_form') === 'review-'.$row['update']['id'] ? old('review_note') : '' }}">
                                     <button type="submit" name="decision" value="approved" class="dm-btn dm-btn-primary" aria-label="Approve daily update of {{ $row['name'] }}">Approve</button>
                                     <button type="submit" name="decision" value="needs_correction" class="dm-btn" aria-label="Needs correction, daily update of {{ $row['name'] }}" onclick="if(!this.form.review_note.value.trim()){alert('Write correction note first.');this.form.review_note.focus();return false}">Needs correction</button>
                                 </form>
@@ -93,6 +103,8 @@
                 @empty
                     <div class="dm-empty">No staff users yet.</div>
                 @endforelse
+                {{-- V118: team list cap thakle asol total bolo. --}}
+                @if (($teamTotal ?? 0) > count($team))<p class="dm-note">Showing {{ count($team) }} of {{ $teamTotal }} staff.</p>@endif
             </section>
         @endif
 
@@ -124,7 +136,14 @@
         (function () {
             var form = document.getElementById('dm-daily-form');
             if (!form || !window.localStorage) { return; }
-            var key = 'dm-daily-draft-' + (form.dataset.workDate || 'today');
+            // V115: shared browser e onno user er draft asto —
+            // key te user id. Save success holei clear, submit
+            // er somoy na (reject hole lekha hariye jeto).
+            var key = 'dm-daily-draft-' + (form.dataset.userId || 'me')
+                + '-' + (form.dataset.workDate || 'today');
+            if (form.dataset.saved) {
+                try { window.localStorage.removeItem(key); } catch (e) {}
+            }
             var fields = ['plan', 'done', 'blockers', 'tomorrow'];
             var note = document.getElementById('dm-draft-note');
             try {
@@ -133,7 +152,10 @@
                     var restored = false;
                     fields.forEach(function (name) {
                         var field = form.elements[name];
-                        if (field && saved[name] && saved[name] !== field.value) {
+                        // V124: clear kora field (faka string) o draft —
+                        // na hole auto-fill abar fire asto.
+                        if (field && Object.prototype.hasOwnProperty.call(saved, name)
+                            && typeof saved[name] === 'string' && saved[name] !== field.value) {
                             field.value = saved[name];
                             restored = true;
                         }
@@ -150,9 +172,8 @@
                     window.localStorage.setItem(key, JSON.stringify(data));
                 } catch (e) { /* storage full/blocked: ignore */ }
             });
-            form.addEventListener('submit', function () {
-                try { window.localStorage.removeItem(key); } catch (e) { /* ignore */ }
-            });
+            // Submit e clear na — server success flash ele
+            // porer load e clear hobe (upore).
         })();
     </script>
 </x-filament-panels::page>

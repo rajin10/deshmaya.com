@@ -7,6 +7,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 /**
@@ -20,28 +21,78 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
+        // V118: Bangla/fullwidth digit phone validation er
+        // age ASCII koro (ContactGuard folding) — na hole
+        // "০১৭১২..." reject hoto.
+        if (is_string($request->input('phone'))) {
+            $request->merge(['phone' => \App\Support\ContactGuard::normalize(
+                trim($request->input('phone')))]);
+        }
+
         $validated = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:120'],
-            'phone' => ['nullable', 'string', 'max:20', 'regex:/^[+0-9][0-9\s\-()]{5,19}$/'],
+            // V118: sudhu invisible char name save hoto.
+            'name' => ['required', 'string', 'min:2', 'max:120',
+                \App\Support\TextGuard::visible()],
+            // V104: 6-15 digit lagbe — age "+-----" o phone hisebe pass korto.
+            // V118: seshe digit lagbei — trailing separator
+            // ("01712-345678-") save hoto.
+            'phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?\(?(?:[0-9][\s\-()]*){5,14}[0-9]$/'],
             'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,gif,webp', 'max:5120'],
+            'remove_photo' => ['nullable', 'boolean'],
         ]);
+
+        // V126: name e phone/email dile hidden phone field
+        // bypass kore sob dashboard e raw beroto.
+        if (\App\Support\ContactGuard::contains($validated['name'])) {
+            return back()->withInput()->withErrors([
+                'name' => 'Name cannot be a phone number or email.',
+            ]);
+        }
 
         $before = ['name' => $user->name, 'phone' => $user->phone, 'photo_path' => $user->photo_path];
 
         $user->name = trim($validated['name']);
-        $user->phone = filled($validated['phone'] ?? null) ? trim($validated['phone']) : null;
+        // V106: phone field na pathale (partial/stale form) phone
+        // muche jeto. Absent mane keep, faka pathale clear.
+        if (array_key_exists('phone', $validated)) {
+            $user->phone = filled($validated['phone'])
+                ? trim($validated['phone']) : null;
+        }
 
+        // V106: photo remove korar upay chilo na. Purono file
+        // save er pore muche — save fail hole photo thakbe.
+        $oldPhoto = $user->photo_path;
+        $photoChanged = false;
         if ($request->hasFile('photo')) {
-            $old = $user->photo_path;
-            $user->photo_path = $request->file('photo')->store('profile', 'public');
-            // Replace: purono nijer profile photo muche feli, onner
-            // file na — sudhu profile/ folder er path holei.
-            if ($old && str_starts_with($old, 'profile/')) {
-                Storage::disk('public')->delete($old);
+            // V131: disk fail e store() false dey (throw na) —
+            // seta success dhore purono photo muche jeto.
+            $stored = $request->file('photo')->store('profile', 'public');
+            if (! is_string($stored) || $stored === '') {
+                return back()->withInput()->with('profile_error',
+                    'Photo could not be saved. Try again.');
             }
+            $user->photo_path = $stored;
+            $photoChanged = true;
+        } elseif (! empty($validated['remove_photo'])) {
+            $user->photo_path = null;
+            $photoChanged = true;
+        }
+
+        // V119: kichu na bodle Save dileo false audit row hoto.
+        $changed = $before['name'] !== $user->name
+            || $before['phone'] !== $user->phone
+            || $before['photo_path'] !== $user->photo_path;
+        if (! $changed) {
+            return back()->with('profile_status', 'No change — profile already like this.');
         }
 
         $user->save();
+
+        if ($photoChanged && $oldPhoto
+            && str_starts_with($oldPhoto, 'profile/')
+            && $oldPhoto !== $user->photo_path) {
+            Storage::disk('public')->delete($oldPhoto);
+        }
 
         Audit::log('profile.updated', $user, before: $before,
             after: ['name' => $user->name, 'phone' => $user->phone, 'photo_path' => $user->photo_path],
@@ -56,11 +107,27 @@ class ProfileController extends Controller
 
         $validated = $request->validate([
             'current_password' => ['required', 'string', 'current_password'],
-            'password' => ['required', 'confirmed', Password::min(8)],
+            'password' => ['required', 'string', 'max:255', 'confirmed', Password::min(8)],
         ]);
 
+        // V119: ek-i password abar "change" hole onno device
+        // logout hoye jeto, kintu password bodlato na.
+        if (Hash::check($validated['password'], $user->password)) {
+            return back()->withErrors([
+                'password' => 'New password must be different from the current password.',
+            ]);
+        }
+
         $user->password = $validated['password'];
+        // V104: purono remember-me cookie onno device e jeno
+        // password bodlanor poro login na rakhe — token rotate.
+        $user->remember_token = Str::random(60);
         $user->save();
+
+        // V118: current session er password hash refresh —
+        // na hole AuthenticateSession nijekei logout kore
+        // dito. Onno session purono hash ei invalid thakbe.
+        $request->session()->put('password_hash_web', $user->password);
 
         Audit::log('profile.password_changed', $user, actor: $user);
 

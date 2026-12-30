@@ -61,12 +61,17 @@ class WorkIntake extends Page
             return;
         }
 
-        $tasks->syncWebsiteIntake();
+        // V119: Overview manager-gate kore, ekhane chilo na —
+        // staff page khullei write path cholto.
+        if ($this->isManager) {
+            $tasks->syncWebsiteIntake();
+        }
         $load = $tasks->openLoadByUser();
 
         $this->groups = ! $this->isManager ? [] : $tasks->intakeBySource()->map(fn (array $group) => [
             'label' => $group['label'],
             'count' => $group['count'],
+            'shown' => $group['shown'] ?? $group['items']->count(),
             'oldest_label' => $group['oldest']?->diffForHumans() ?? '',
             'items' => $group['items']->map(fn (WorkIntakeItem $item) => [
                 'id' => $item->id,
@@ -86,7 +91,7 @@ class WorkIntake extends Page
 
         try {
             $this->people = User::query()->whereNotNull('role')
-                ->where('is_active', true)->orderBy('name')->limit(50)
+                ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))->orderBy('name')->limit(200) // V115: 51st staff assign hoto na; V122: null active o
                 ->get(['id', 'name', 'role', 'designation'])
                 ->map(fn (User $person) => [
                     'id' => $person->id,

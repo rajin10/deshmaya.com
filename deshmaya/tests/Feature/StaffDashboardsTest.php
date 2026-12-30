@@ -56,7 +56,7 @@ class StaffDashboardsTest extends TestCase
     public function test_staff_panels_provide_login_and_password_reset_pages(): void
     {
         foreach (['/operations', '/sales', '/business-development', '/quality-export'] as $path) {
-            $this->get("{$path}/login")->assertOk();
+            $this->get("{$path}/login")->assertRedirect('/sync');
             $this->get("{$path}/password-reset/request")->assertOk();
         }
     }
@@ -601,4 +601,201 @@ class StaffDashboardsTest extends TestCase
             'product' => 'Nope', 'decision' => 'pass',
         ])->assertForbidden();
     }
+
+    public function test_v104_shipment_clear_dates_phone_and_remember_token(): void
+    {
+        $quality = User::factory()->create();
+        $quality->forceFill(['role' => StaffRole::QualityExport])->save();
+
+        $shipment = \App\Models\Shipment::create([
+            'product' => 'Green chilli', 'product_name' => 'Green chilli',
+            'destination' => 'United Kingdom', 'country' => 'United Kingdom',
+            'origin' => 'Bangladesh', 'status' => 'packing',
+            'departure_date' => '2027-01-05', 'arrival_date' => '2027-01-12',
+            'eta' => '2027-01-12', 'note' => 'Old note',
+        ]);
+
+        // V104: edit e faka field mane clear — destination/country,
+        // origin, ETA, note sob muche jabe, product/status thakbe.
+        $this->actingAs($quality)->post("/export/shipments/{$shipment->id}/update", [
+            'product' => 'Green chilli', 'destination' => '', 'origin' => '',
+            'status' => 'packing', 'departure_date' => '2027-01-05',
+            'arrival_date' => '', 'eta' => '', 'note' => '',
+        ])->assertSessionHas('quality_status');
+        $fresh = $shipment->fresh();
+        $this->assertNull($fresh->destination);
+        $this->assertNull($fresh->country);
+        $this->assertNull($fresh->origin);
+        $this->assertNull($fresh->arrival_date);
+        $this->assertNull($fresh->eta);
+        $this->assertNull($fresh->note);
+        $this->assertSame('Green chilli', $fresh->product_name);
+        $this->assertSame('packing', $fresh->status);
+
+        // V104: arrival departure er age hole create/edit dutotei atkabe.
+        $this->actingAs($quality)->post('/export/shipments', [
+            'product' => 'Mango', 'status' => 'planned',
+            'departure_date' => '2027-02-10', 'arrival_date' => '2027-02-01',
+        ])->assertSessionHasErrors('arrival_date');
+        $this->assertSame(1, \App\Models\Shipment::count());
+
+        $this->actingAs($quality)->post("/export/shipments/{$shipment->id}/update", [
+            'product' => 'Green chilli', 'status' => 'packing',
+            'arrival_date' => '2027-01-01',
+        ])->assertSessionHasErrors('arrival_date');
+        $this->assertNull($shipment->fresh()->arrival_date);
+
+        // V104: digit chara phone pass korbe na, thik phone pass korbe.
+        $this->actingAs($quality)->post('/profile/update', [
+            'name' => 'Quality Person', 'phone' => '+-----',
+        ])->assertSessionHasErrors('phone');
+        $this->actingAs($quality)->post('/profile/update', [
+            'name' => 'Quality Person', 'phone' => '+880 1711-111111',
+        ])->assertSessionHas('profile_status');
+        $this->assertSame('+880 1711-111111', $quality->fresh()->phone);
+
+        // V104: password bodlale purono remember-me token batil.
+        $quality->forceFill(['remember_token' => 'old-remember-token'])->save();
+        $this->actingAs($quality)->post('/profile/password', [
+            'current_password' => 'password',
+            'password' => 'new-secret-456', 'password_confirmation' => 'new-secret-456',
+        ])->assertSessionHas('profile_status');
+        $this->assertNotSame('old-remember-token', $quality->fresh()->remember_token);
+        $this->assertNotEmpty($quality->fresh()->remember_token);
+    }
+
+    public function test_v105_due_timezone_daily_freeze_salary_blank_and_contact_guard(): void
+    {
+        $om = User::factory()->create();
+        $om->forceFill(['role' => StaffRole::OperationManager, 'is_active' => true])->save();
+        $worker = User::factory()->create();
+        $worker->forceFill(['role' => StaffRole::Creative, 'is_active' => true])->save();
+        $quality = User::factory()->create();
+        $quality->forceFill(['role' => StaffRole::QualityExport, 'is_active' => true])->save();
+
+        // V105: convert-to-task due_at Dhaka 18:00 mane UTC 12:00.
+        $conversations = app(\App\Services\ConversationService::class);
+        $direct = $conversations->directBetween($om, $worker);
+        $message = $conversations->send($worker, $direct, 'Photo pack ready');
+        $this->actingAs($om)->post("/messages/{$message->id}/convert-to-task", [
+            'assigned_to' => $worker->id, 'due_at' => '2026-12-31T18:00',
+        ])->assertSessionHas('conversation_status');
+        $task = \App\Models\Task::where('assigned_to', $worker->id)->latest('id')->firstOrFail();
+        $this->assertSame('2026-12-31 12:00:00', $task->due_at->format('Y-m-d H:i:s'));
+
+        // V105: reassign e due_at faka dile clear hobe.
+        $this->actingAs($om)->post("/tasks/{$task->id}/reassign", [
+            'due_at' => '', 'reason' => 'No deadline now',
+        ])->assertSessionHas('task_status');
+        $this->assertNull($task->fresh()->due_at);
+
+        // V105: daily update backdate hobe na, submitted freeze.
+        $yesterday = now('Asia/Dhaka')->subDay()->toDateString();
+        $this->actingAs($worker)->post('/daily-updates', [
+            'done' => 'Old work', 'status' => 'submitted', 'work_date' => $yesterday,
+        ])->assertSessionHas('daily_update_error');
+        $this->assertDatabaseMissing('daily_updates', ['user_id' => $worker->id, 'done' => 'Old work']);
+        $this->actingAs($worker)->post('/daily-updates', [
+            'done' => 'Today work', 'status' => 'submitted',
+        ])->assertSessionHas('daily_update_status');
+        $this->actingAs($worker)->post('/daily-updates', [
+            'done' => 'Changed after submit', 'status' => 'draft',
+        ])->assertSessionHas('daily_update_error');
+        $this->assertDatabaseHas('daily_updates', [
+            'user_id' => $worker->id, 'done' => 'Today work', 'status' => 'submitted',
+        ]);
+
+        // V105: salary form blank optional mane keep, 0 mane clear.
+        $payroll = app(\App\Services\PayrollService::class);
+        $payroll->saveStructure($om, $worker, [
+            'basic' => 30000, 'allowances_total' => 5000,
+            'overtime_rate_per_hour' => 200, 'deductions_total' => 1000, 'mode' => 'fixed',
+        ]);
+        $this->actingAs($om)->post('/salary/structures', [
+            'user_id' => $worker->id, 'basic' => 31000,
+            'allowances_total' => '', 'overtime_rate_per_hour' => '',
+            'deductions_total' => '', 'mode' => '',
+        ])->assertSessionHas('money_status');
+        $structure = \App\Models\SalaryStructure::where('user_id', $worker->id)->firstOrFail();
+        $this->assertSame('5000.00', (string) $structure->allowances_total);
+        $this->assertSame('200.00', (string) $structure->overtime_rate_per_hour);
+        $this->assertSame('1000.00', (string) $structure->deductions_total);
+        $this->assertSame('fixed', $structure->mode);
+
+        // V105: net er cheye boro deduction atkabe.
+        $run = $payroll->generateRun($om, now('Asia/Dhaka')->format('Y-m'));
+        $payslip = $run->payslips->firstWhere('user_id', $worker->id);
+        $this->actingAs($om)->post("/payslips/{$payslip->id}/adjust", [
+            'type' => 'deduction', 'amount' => 999999, 'reason' => 'Too much',
+        ])->assertSessionHas('money_error');
+        $this->assertSame((string) $payslip->net, (string) $payslip->fresh()->net);
+
+        // V105: Quality shipment/quality-check e phone/email na.
+        $this->actingAs($quality)->post('/export/shipments', [
+            'product' => 'Mango', 'status' => 'planned',
+            'note' => 'Buyer +880 1711-111111',
+        ])->assertSessionHasErrors('note');
+        $this->assertDatabaseMissing('shipments', ['product' => 'Mango']);
+        $this->actingAs($quality)->post('/export/quality-checks', [
+            'product' => 'Mango', 'decision' => 'pass',
+            'note' => 'mail buyer@example.com',
+        ])->assertSessionHasErrors('note');
+        $this->assertDatabaseMissing('quality_checks', ['product' => 'Mango']);
+    }
+
+    public function test_v106_destination_duplicate_and_profile_photo_phone(): void
+    {
+        // V106 Quality/Profile: destination 100 cap, duplicate
+        // shipment/quality check, phone absent keep, photo remove.
+        $quality = User::factory()->create();
+        $quality->forceFill([
+            'role' => StaffRole::QualityExport, 'is_active' => true,
+        ])->save();
+
+        $this->actingAs($quality)->post('/export/shipments', [
+            'product' => 'Mango V106', 'status' => 'planned',
+            'destination' => str_repeat('a', 110),
+        ])->assertSessionHasErrors('destination');
+        $this->assertDatabaseMissing('shipments',
+            ['product_name' => 'Mango V106']);
+
+        $payload = [
+            'product' => 'Mango V106', 'status' => 'planned',
+            'destination' => 'United Kingdom', 'eta' => '2027-01-10',
+        ];
+        $this->actingAs($quality)->post('/export/shipments', $payload)
+            ->assertSessionHas('quality_status');
+        $this->actingAs($quality)->post('/export/shipments', $payload)
+            ->assertSessionHas('quality_error');
+        $this->assertSame(1, \App\Models\Shipment::where(
+            'product_name', 'Mango V106')->count());
+
+        $check = ['product' => 'Mango V106', 'decision' => 'pass'];
+        $this->actingAs($quality)->post('/export/quality-checks', $check)
+            ->assertSessionHas('quality_status');
+        $this->actingAs($quality)->post('/export/quality-checks', $check)
+            ->assertSessionHas('quality_error');
+        $this->assertSame(1, \App\Models\QualityCheck::where(
+            'product', 'Mango V106')->count());
+
+        $user = User::factory()->create(['name' => 'Profile V106']);
+        $user->forceFill([
+            'role' => StaffRole::SalesManager, 'is_active' => true,
+            'phone' => '+8801712345678',
+            'photo_path' => 'profile/v106.jpg',
+        ])->save();
+        $this->actingAs($user)->post('/profile/update', [
+            'name' => 'Profile V106 New',
+        ])->assertSessionHas('profile_status');
+        $this->assertSame('+8801712345678', $user->fresh()->phone);
+        $this->assertSame('profile/v106.jpg', $user->fresh()->photo_path);
+
+        $this->actingAs($user)->post('/profile/update', [
+            'name' => 'Profile V106 New', 'phone' => '',
+            'remove_photo' => '1',
+        ])->assertSessionHas('profile_status');
+        $this->assertNull($user->fresh()->phone);
+        $this->assertNull($user->fresh()->photo_path);
+    }
+
 }

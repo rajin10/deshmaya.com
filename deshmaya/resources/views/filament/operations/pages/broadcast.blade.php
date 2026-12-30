@@ -12,18 +12,19 @@
                 <form method="POST" action="{{ route('conversations.broadcast') }}" class="dm-form" onsubmit="return confirm('Send broadcast to selected people?')">
                     @csrf
                     <label>Audience
+                        {{-- V118: error re-render e audience/manush/urgent/pin old() theke ferot — na hole audience chupchap bodle jeto. --}}
                         <select name="audience" class="dm-input" required aria-label="Audience">
-                            <option value="all">All staff</option>
+                            <option value="all" @selected(old('audience', 'all') === 'all')>All staff</option>
                             @foreach ($roleOptions as $value => $label)
-                                <option value="{{ $value }}">Role: {{ $label }}</option>
+                                <option value="{{ $value }}" @selected(old('audience') === $value)>Role: {{ $label }}</option>
                             @endforeach
-                            <option value="users">Selected people below</option>
+                            <option value="users" @selected(old('audience') === 'users')>Selected people below</option>
                         </select>
                     </label>
                     <fieldset class="dm-people-check">
                         <legend>Selected people (only for “Selected people”)</legend>
                         @forelse ($staff as $member)
-                            <label><input type="checkbox" name="user_ids[]" value="{{ $member['id'] }}">
+                            <label><input type="checkbox" name="user_ids[]" value="{{ $member['id'] }}" @checked(in_array((string) $member['id'], array_map('strval', (array) old('user_ids', [])), true))>
                                 <span>{{ $member['name'] }}<small>{{ $member['designation'] }}</small></span></label>
                         @empty
                             <p class="dm-note">No staff yet.</p>
@@ -31,8 +32,8 @@
                     </fieldset>
                     <label>Title <input name="title" maxlength="255" placeholder="Title (e.g. Announcement)" class="dm-input" aria-label="Title (e.g. Announcement)" value="{{ old('title') }}"></label>
                     <label>Message <textarea name="body" rows="4" maxlength="5000" required class="dm-input" placeholder="Broadcast message…" aria-label="Broadcast message">{{ old('body') }}</textarea></label>
-                    <label class="dm-check-row"><input type="checkbox" name="is_urgent" value="1"> Urgent</label>
-                    <label class="dm-check-row"><input type="checkbox" name="pin" value="1"> Pin as announcement</label>
+                    <label class="dm-check-row"><input type="checkbox" name="is_urgent" value="1" @checked(old('is_urgent'))> Urgent</label>
+                    <label class="dm-check-row"><input type="checkbox" name="pin" value="1" @checked(old('pin'))> Pin as announcement</label>
                     <button class="dm-btn dm-btn-primary" type="submit">Send broadcast</button>
                 </form>
             </section>
@@ -43,7 +44,8 @@
                     <div class="dm-action-row">
                         <span class="dm-pill">{{ $b['read_count'] }}/{{ $b['total'] }} read</span>
                         <span>
-                            <strong>{{ $b['title'] }}</strong>
+                            {{-- V124: title na dile recent list e faka heading. --}}
+                            <strong>{{ $b['title'] ?: 'Broadcast' }}</strong>
                             <small>{{ $b['body'] }}</small>
                             <small>{{ $b['at'] }}
                                 @if (! empty($b['unread_names'])) · Not read yet: {{ implode(', ', $b['unread_names']) }} @endif

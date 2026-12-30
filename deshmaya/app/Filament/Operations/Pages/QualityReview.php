@@ -47,8 +47,13 @@ class QualityReview extends Page
     /** @var array<int, array<string, mixed>> */
     public array $queue = [];
 
+    /** V109: queue() 100 cap — asol total queueCount() theke. */
+    public int $queueTotal = 0;
+
     /** @var array<int, array<string, mixed>> */
     public array $teamStats = [];
+
+    public int $teamStatsTotal = 0;
 
     /** @var array<string, mixed> */
     public array $ownStats = [];
@@ -69,6 +74,7 @@ class QualityReview extends Page
             return;
         }
 
+        $this->queueTotal = $quality->queueCount();
         $this->queue = $quality->queue()->map(fn (Task $task) => [
             'id' => $task->id,
             'title' => $task->title,
@@ -86,16 +92,22 @@ class QualityReview extends Page
                 'url' => safe_web_url($asset->url), 'note' => $asset->note,
             ])->all(),
             'checklist' => $task->checklist->map(fn ($item) => [
+                // V118: id diye key (label e dot/duplicate thakte pare).
+                'id' => $item->id,
                 'label' => $item->label, 'is_done' => (bool) $item->is_done,
             ])->all(),
             'past_reviews' => $task->qaReviews->map(fn ($review) => [
                 'decision' => $review->decision, 'score' => $review->score,
                 'defect_reason' => $review->defect_reason,
+                // V122: note diye rework hole history te karon
+                // dekhato na — note save hoto, show hoto na.
+                'note' => $review->note,
                 'reviewer' => $review->reviewer?->name,
                 'at' => $review->created_at?->diffForHumans(),
             ])->all(),
         ])->all();
 
+        $this->teamStatsTotal = $quality->teamStatsTotal();
         $this->teamStats = $quality->teamStats()->map(fn (array $row) => [
             'name' => $row['user']->name,
             'designation' => $row['user']->designationLabel(),

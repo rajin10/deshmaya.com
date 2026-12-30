@@ -115,4 +115,22 @@ class PresenceHeartbeatTest extends TestCase
         $this->assertSame($online->id, $team->first()->id);
         $this->assertSame('online', $team->first()->presence_status);
     }
+
+    public function test_v113_heartbeat_path_local_only_no_query(): void
+    {
+        $user = $this->staffUser();
+        $presence = app(PresenceService::class);
+
+        $presence->touch($user, true, '/operations?token=secret#x');
+        $this->assertSame('/operations',
+            UserPresence::where('user_id', $user->id)->value('current_path'));
+
+        // External / protocol-relative path store hobe na, ager tai thakbe.
+        $presence->touch($user, true, '//evil.example/steal');
+        $this->assertSame('/operations',
+            UserPresence::where('user_id', $user->id)->value('current_path'));
+        $presence->touch($user, true, 'https://evil.example/');
+        $this->assertSame('/operations',
+            UserPresence::where('user_id', $user->id)->value('current_path'));
+    }
 }

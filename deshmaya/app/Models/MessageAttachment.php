@@ -21,7 +21,10 @@ class MessageAttachment extends Model
 
     public function url(): string
     {
-        return asset('storage/'.$this->path);
+        // V118: attachment private — public storage link na,
+        // authorized download route diyei jabe (inbox er
+        // image/audio o ei route ei load hobe).
+        return route('messages.attachment', $this);
     }
 
     public function isImage(): bool

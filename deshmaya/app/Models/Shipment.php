@@ -47,6 +47,11 @@ class Shipment extends Model
         // rows only carry product_name. Keep both names in sync so
         // either creation path saves and both views show it.
         static::saving(function (Shipment $shipment): void {
+            // V131: legacy 'Held'/'Packing ' save hole canonical.
+            $norm = strtolower(trim((string) $shipment->status));
+            if (in_array($norm, self::STATUSES, true)) {
+                $shipment->status = $norm;
+            }
             if (! filled($shipment->product) && filled($shipment->product_name)) {
                 $shipment->product = $shipment->product_name;
             }

@@ -7,6 +7,7 @@
         @if (! $available)
             <div class="dm-empty">Tasks will show after the next update.</div>
         @else
+            @if (($tasksTotal ?? 0) > count($tasks))<p class="dm-note">Showing {{ count($tasks) }} of {{ $tasksTotal }} open tasks. Due date first — finish or ask OM about the rest.</p>@endif
             @forelse ($tasks as $task)
                 <article class="dm-section dm-my-task">
                     <div class="dm-live-head">
@@ -17,16 +18,18 @@
                         @if ($task['overdue']) · <span class="dm-pill dm-pill-late">Overdue</span>@endif</p>
                     @if ($task['brief'])<p>{{ $task['brief'] }}</p>@endif
                     @if (! empty($task['blocked_reason']))<p class="dm-note dm-note-error">Blocked: {{ $task['blocked_reason'] }}</p>@endif
-                    @if (in_array($task['status'], ['submitted', 'qa_review'], true))<p class="dm-note">Sent. Waiting for review.</p>@endif
+                    @if (in_array($task['status'], ['submitted', 'qa_review'], true))<p class="dm-note">Sent. Waiting for review. Checklist locked during review.</p>@endif
                     <span class="dm-progress" role="progressbar" aria-valuenow="{{ $task['progress'] }}" aria-valuemin="0" aria-valuemax="100" aria-label="Task progress: {{ $task['title'] }}"><i style="width: {{ $task['progress'] }}%"></i></span>
                     <p class="dm-note">Progress {{ $task['progress'] }}%</p>
                     @if (in_array($task['status'], ['accepted', 'in_progress'], true))
+                        @php $dmOldProgress = old('_form') === 'progress-'.$task['id'] ? (int) old('progress', $task['progress']) : $task['progress']; @endphp
                         <form method="POST" action="{{ route('tasks.transition', $task['id']) }}" class="dm-form dm-form-inline">@csrf
+                            <input type="hidden" name="_form" value="progress-{{ $task['id'] }}">
                             <input type="hidden" name="status" value="in_progress">
                             <label>Update progress
-                                <input name="progress" type="range" min="0" max="100" step="10" value="{{ $task['progress'] }}" aria-label="Progress percent, task: {{ $task['title'] }}"
+                                <input name="progress" type="range" min="0" max="100" step="10" value="{{ $dmOldProgress }}" aria-label="Progress percent, task: {{ $task['title'] }}"
                                        oninput="this.nextElementSibling.textContent = this.value + '%'">
-                                <output>{{ $task['progress'] }}%</output>
+                                <output>{{ $dmOldProgress }}%</output>
                             </label>
                             <button class="dm-btn" type="submit" aria-label="Save progress, task: {{ $task['title'] }}">Save progress</button>
                         </form>
@@ -52,10 +55,14 @@
                         <ul class="dm-checklist">
                             @foreach ($task['checklist'] as $item)
                                 <li>
-                                    <form method="POST" action="{{ route('checklist.toggle', $item['id']) }}">@csrf
+                                    @if ($task['can_toggle_checklist'] ?? true)
+                                    <form method="POST" action="{{ route('checklist.toggle', $item['id']) }}">@csrf<input type="hidden" name="is_done" value="{{ $item['is_done'] ? 0 : 1 }}">
                                         <button type="submit" class="dm-check {{ $item['is_done'] ? 'dm-check-done' : '' }}"
                                                 aria-label="{{ $item['is_done'] ? 'Reopen' : 'Mark done' }}: {{ $item['label'] }}">{{ $item['is_done'] ? '✓' : '' }}</button>
                                     </form>
+                                    @else
+                                    <span class="dm-check {{ $item['is_done'] ? 'dm-check-done' : '' }}" aria-hidden="true">{{ $item['is_done'] ? '✓' : '' }}</span><span class="dm-sr-only">({{ $item['is_done'] ? 'done' : 'not done' }}, locked during review)</span>
+                                    @endif
                                     <span @class(['dm-check-label-done' => $item['is_done']])>{{ $item['label'] }}</span>
                                 </li>
                             @endforeach
@@ -77,14 +84,18 @@
                                 <button class="dm-btn dm-btn-primary" type="submit" aria-label="Start work on task: {{ $task['title'] }}">Start work</button></form>
                         @endif
                         @if (in_array($task['status'], ['accepted', 'in_progress'], true))
+                            @php $dmOldBlocked = old('_form') === 'blocked-'.$task['id']; @endphp
                             <form method="POST" action="{{ route('tasks.transition', $task['id']) }}" class="dm-form dm-form-inline">@csrf
+                                <input type="hidden" name="_form" value="blocked-{{ $task['id'] }}">
                                 <input type="hidden" name="status" value="blocked">
-                                <input name="reason" required placeholder="Blocked reason" class="dm-input" maxlength="500" aria-label="Blocked reason, task: {{ $task['title'] }}">
+                                <input name="reason" required placeholder="Blocked reason" class="dm-input" maxlength="500" value="{{ $dmOldBlocked ? old('reason') : '' }}" aria-label="Blocked reason, task: {{ $task['title'] }}">
                                 <button class="dm-btn" type="submit" aria-label="Mark task blocked: {{ $task['title'] }}">Blocked</button></form>
+                            @php $dmOldSubmit = old('_form') === 'submit-'.$task['id']; @endphp
                             <form method="POST" action="{{ route('tasks.transition', $task['id']) }}" class="dm-form dm-form-inline">@csrf
+                                <input type="hidden" name="_form" value="submit-{{ $task['id'] }}">
                                 <input type="hidden" name="status" value="submitted">
-                                <input name="proof_url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="Proof link" class="dm-input" aria-label="Proof link, task: {{ $task['title'] }}">
-                                <input name="proof_note" maxlength="2000" placeholder="Proof note" class="dm-input" aria-label="Proof note, task: {{ $task['title'] }}">
+                                <input name="proof_url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="Proof link" class="dm-input" value="{{ $dmOldSubmit ? old('proof_url') : '' }}" aria-label="Proof link, task: {{ $task['title'] }}">
+                                <input name="proof_note" maxlength="2000" placeholder="Proof note" class="dm-input" value="{{ $dmOldSubmit ? old('proof_note') : '' }}" aria-label="Proof note, task: {{ $task['title'] }}">
                                 <button class="dm-btn dm-btn-primary" type="submit" onclick="if(!this.form.proof_url.value.trim() && !this.form.proof_note.value.trim()){alert('Give proof link or note.');return false}" aria-label="Submit proof for task: {{ $task['title'] }}">Submit proof</button></form>
                         @endif
                     </div>

@@ -59,6 +59,31 @@ class IdentityBranding extends SettingsPage
 
     public function save(SettingService $settings): void
     {
+        // V125: type ar file mile na hole (Photo+MP4) header
+        // medallion sob dashboard e bhenge jeto, save success.
+        $type = $this->data['om_media_type'] ?? null;
+        $path = $this->data['om_media_path'] ?? null;
+        if (is_array($path)) {
+            $path = collect($path)->first();
+        }
+        if (is_string($path) && $path !== '' && is_string($type)) {
+            $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+            $allowed = match ($type) {
+                'photo' => ['jpg', 'jpeg', 'png', 'webp'],
+                'gif' => ['gif'],
+                'video' => ['mp4', 'webm'],
+                default => [],
+            };
+            // Uploaded temp file er ext na thakle mime check
+            // Filament nije kore; stored path holei badha.
+            if ($allowed !== [] && $ext !== ''
+                && ! in_array($ext, $allowed, true)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'data.om_media_path' => 'File does not match the media type. '
+                        .ucfirst($type).' needs: '.implode(', ', $allowed).'.',
+                ]);
+            }
+        }
         $before = $settings->group('identity');
 
         parent::save($settings);
@@ -94,11 +119,15 @@ class IdentityBranding extends SettingsPage
                     TextInput::make('om_name')
                         ->label('Name')
                         ->maxLength(100)
+                        // V122: invisible-only name e header blank
+                        // dekhato, fallback asto na.
+                        ->rules([\App\Support\TextGuard::visible()])
                         ->helperText('Leave blank to use the Operation Manager account name.')
                         ->live(),
                     TextInput::make('om_designation')
                         ->label('Designation')
                         ->maxLength(100)
+                        ->rules([\App\Support\TextGuard::visible()])
                         ->live(),
                     Select::make('om_media_type')
                         ->label('Medallion media type')
@@ -114,12 +143,16 @@ class IdentityBranding extends SettingsPage
                         ->disk('public')
                         ->directory('identity')
                         ->visibility('public')
-                        ->acceptedFileTypes(['image/*', 'video/mp4', 'video/webm'])
+                        // V122: image/* te SVG o asto — public disk e script-ola SVG na.
+                        ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm'])
                         ->maxSize(10240),
                     FileUpload::make('om_fallback_photo')
                         ->label('Fallback photo')
                         ->helperText('Shown if the video/GIF cannot play, and as the poster frame.')
                         ->image()
+                        // V123: image() te SVG o asto — public disk e
+                        // script-ola SVG na (om_media_path er motoi).
+                        ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/gif', 'image/webp'])
                         ->disk('public')
                         ->directory('identity')
                         ->visibility('public')

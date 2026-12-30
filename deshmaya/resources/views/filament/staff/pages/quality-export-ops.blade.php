@@ -2,6 +2,10 @@
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home dm-quality-home">
         @if (session('quality_status'))<p class="dm-note" role="status">{{ session('quality_status') }}</p> @endif
+        @if (session('quality_error'))<p class="dm-note dm-note-error" role="alert">{{ session('quality_error') }}</p> @endif
+        {{-- V104: validation error age ekhane dekha jeto na — form
+             faka fire ele user bujhto na ki vul. --}}
+        @if ($errors->any())<div class="dm-note dm-note-error" role="alert"> @foreach ($errors->all() as $error)<p>{{ $error }}</p> @endforeach</div> @endif
 
         @php $dmBase = '/'.request()->segment(1); @endphp
         <nav class="dm-qtiles" aria-label="Quick access">
@@ -51,10 +55,11 @@
         </section>
 
         <div class="dm-graphs dm-qgraphs">
+            {{-- V121: destinations note e Other shoho jog total er sathe mile. --}}
             @foreach ([
                 ['key' => 'pipeline', 'title' => 'Shipment pipeline', 'sub' => 'Every stage, live count'],
                 ['key' => 'qa', 'title' => 'QA decisions · 30 days', 'sub' => $charts['qa']['avg_score'] ? 'Average score '.$charts['qa']['avg_score'].'/5' : 'Approved vs rework'],
-                ['key' => 'destinations', 'title' => 'Top destinations', 'sub' => 'Where shipments go'],
+                ['key' => 'destinations', 'title' => 'Top destinations', 'sub' => ! $charts['destinations']['demo'] && ($charts['destinations']['total'] ?? 0) > 0 ? 'Showing '.collect($charts['destinations']['rows'])->sum('total').' of '.$charts['destinations']['total'].' shipments' : 'Where shipments go'],
                 ['key' => 'week', 'title' => 'Shipments · last 7 days', 'sub' => 'New shipment per day'],
                 ['key' => 'tasks', 'title' => 'My tasks', 'sub' => 'By status'],
             ] as $chart)
@@ -88,6 +93,8 @@
                 <strong>{{ $exportProgress['documents_percent'] }}%</strong></div>
             @if ($exportProgress['demo'])
                 <p class="dm-note dm-demo-note">Demo data — real shipment ele auto bodle jabe.</p>
+            @elseif (($exportProgress['active'] ?? 0) === 0)
+                <p class="dm-note">No active shipment now. Add a new shipment to see progress.</p>
             @else
                 <p class="dm-note">{{ $exportProgress['active'] }} active shipment average.</p>
             @endif
@@ -95,32 +102,40 @@
 
         <section class="dm-card dm-qcard" aria-label="New shipment" style="border-left: 4px solid #0f766e">
             <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> New shipment</h2>
-            <form method="POST" action="{{ route('export.shipments.store') }}" class="dm-form dm-export-form">
+            @php $oldNewShipment = old('_form') === 'new_shipment'; @endphp
+            {{-- V117: create ei delivered hole ar bodlano jay na — confirm. --}}
+            <form method="POST" action="{{ route('export.shipments.store') }}" class="dm-form dm-export-form"
+                onsubmit="return this.querySelector('[name=status]').value !== 'delivered' || confirm('Mark delivered? Delivered status cannot be changed later.')">
                 @csrf
-                <label>Product <input name="product" required maxlength="160" class="dm-input" placeholder="e.g. Green chilli" value="{{ old('product') }}"></label>
-                <label>Destination <input name="destination" maxlength="120" class="dm-input" placeholder="e.g. United Kingdom" value="{{ old('destination') }}"></label>
-                <label>Origin <input name="origin" maxlength="120" class="dm-input" placeholder="Bangladesh" value="{{ old('origin') }}"></label>
+                <input type="hidden" name="_form" value="new_shipment">
+                <label>Product <input name="product" required maxlength="180" class="dm-input" placeholder="e.g. Green chilli" value="{{ $oldNewShipment ? old('product') : '' }}"></label>
+                <label>Destination <input name="destination" maxlength="100" class="dm-input" placeholder="e.g. United Kingdom" value="{{ $oldNewShipment ? old('destination') : '' }}"></label>
+                <label>Origin <input name="origin" maxlength="120" class="dm-input" placeholder="Bangladesh" value="{{ $oldNewShipment ? old('origin') : '' }}"></label>
                 <label>Status
                     <select name="status" class="dm-input" aria-label="Shipment status">
                         @foreach (['planned', 'packing', 'shipped', 'in_transit', 'delivered', 'held'] as $st)
-                            <option value="{{ $st }}">{{ ucwords(str_replace('_', ' ', $st)) }}</option>
+                            <option value="{{ $st }}" @selected(($oldNewShipment ? old('status', 'planned') : 'planned') === $st)>{{ ucwords(str_replace('_', ' ', $st)) }}</option>
                         @endforeach
                     </select></label>
-                <label>Departure <input name="departure_date" type="date" class="dm-input" value="{{ old('departure_date') }}"></label>
-                <label>Arrival <input name="arrival_date" type="date" class="dm-input" value="{{ old('arrival_date') }}"></label>
-                <label>ETA <input name="eta" type="date" class="dm-input" value="{{ old('eta') }}"></label>
-                <label>Note <input name="note" maxlength="500" class="dm-input" placeholder="Short note" value="{{ old('note') }}"></label>
+                <label>Departure <input name="departure_date" type="date" class="dm-input" value="{{ $oldNewShipment ? old('departure_date') : '' }}"></label>
+                <label>Arrival <input name="arrival_date" type="date" class="dm-input" value="{{ $oldNewShipment ? old('arrival_date') : '' }}"></label>
+                <label>ETA <input name="eta" type="date" class="dm-input" value="{{ $oldNewShipment ? old('eta') : '' }}"></label>
+                <label>Note <input name="note" maxlength="500" class="dm-input" placeholder="Short note" value="{{ $oldNewShipment ? old('note') : '' }}"></label>
                 <button type="submit" class="dm-btn dm-btn-primary dm-btn-premium">Add shipment</button>
             </form>
         </section>
 
         <section class="dm-card dm-qcard" aria-label="Shipments" style="border-left: 4px solid #0284c7">
             <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 17h18M5 17l1.5-6h11L19 17M12 11V5M8 5h8"/></svg> Shipments &amp; export steps</h2>
+            @if (($shipmentsTotal ?? 0) > count($shipments))
+                <p class="dm-note">Showing {{ count($shipments) }} of {{ $shipmentsTotal }} shipments.</p>
+            @endif
             @forelse ($shipments as $shipment)
                 <article class="dm-shipment">
                     <p class="dm-note">
                         <strong>{{ $shipment['product'] }}</strong> · {{ $shipment['route'] }}
-                        · {{ $shipment['status_label'] }} · ETA {{ $shipment['eta'] }}
+                        · {{ $shipment['status_label'] }} · {{ $shipment['eta_label'] ?? 'ETA' }} {{ $shipment['eta'] }}
+                        @if ($shipment['overdue'] ?? false)<span class="dm-pill dm-pill-late">{{ $shipment['eta_label'] ?? 'ETA' }} overdue</span>@endif
                         @if ($shipment['note'])<br>{{ $shipment['note'] }} @endif
                     </p>
                     <div class="dm-bar-row"><span>Steps</span>
@@ -131,13 +146,35 @@
                             <form method="POST" action="{{ route('export.shipments.check', $shipment['id']) }}">@csrf
                                 <input type="hidden" name="kind" value="step">
                                 <input type="hidden" name="item_key" value="{{ $step['key'] }}">
-                                <button type="submit" class="dm-tick {{ $step['done'] ? 'dm-tick-done' : '' }}"
+                                <input type="hidden" name="is_done" value="{{ $step['done'] ? 0 : 1 }}">
+                                <input type="hidden" name="expected_updated_at" value="{{ $step['note_updated_at'] ?? '' }}">
+                                @php $dmTickLocked = in_array($shipment['status'], ['held', 'delivered'], true); @endphp
+                                <button type="submit" class="dm-tick {{ $step['done'] ? 'dm-tick-done' : '' }}" @disabled($dmTickLocked)
                                     aria-pressed="{{ $step['done'] ? 'true' : 'false' }}"
-                                    aria-label="{{ $step['label'] }} {{ $step['done'] ? 'done, tap to reopen' : 'not done, tap to mark done' }}, {{ $shipment['product'] }}">
+                                    aria-label="{{ $step['label'] }} {{ $dmTickLocked ? 'locked, shipment '.$shipment['status_label'] : ($step['done'] ? 'done, tap to reopen' : 'not done, tap to mark done') }}, {{ $shipment['product'] }}">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"> @if ($step['done'])<path d="M5 13l4 4L19 7"/> @else<circle cx="12" cy="12" r="8"/> @endif</svg>
                                     {{ $step['label'] }}</button>
                             </form>
-                            @if ($step['done'] && $step['by'])<small class="dm-tick-meta">{{ $step['label'] }}: {{ $step['by'] }} · {{ $step['when'] }}</small> @endif
+                            @if ($step['done'] && $step['by'])<small class="dm-tick-meta">{{ $step['label'] }}: {{ $step['by'] }} · {{ $step['when'] }}@if ($step['note'] ?? null) · {{ $step['note'] }}@endif</small>
+                            @elseif ($step['note'] ?? null)<small class="dm-tick-meta">{{ $step['label'] }} note: {{ $step['note'] }}</small>@endif
+                            {{-- V119: tick note deyar upay chilo na (controller chilo, UI na). --}}
+                            @if (! $dmTickLocked)
+                            {{-- V124: validation error e typed tick note hariye jeto — old() restore + box open. --}}
+                            @php $dmOldTickNote = old('_form') === 'tick-note-'.$shipment['id'].'-step-'.$step['key']; @endphp
+                            <details class="dm-tick-note-box" @if ($dmOldTickNote) open @endif>
+                                <summary aria-label="Note for {{ $step['label'] }}, {{ $shipment['product'] }}">{{ ($step['note'] ?? null) ? 'Edit note' : 'Add note' }}: {{ $step['label'] }}</summary>
+                                <form method="POST" action="{{ route('export.shipments.check', $shipment['id']) }}" class="dm-form dm-form-inline">
+                                    @csrf
+                                    <input type="hidden" name="_form" value="tick-note-{{ $shipment['id'] }}-step-{{ $step['key'] }}">
+                                    <input type="hidden" name="kind" value="step">
+                                    <input type="hidden" name="item_key" value="{{ $step['key'] }}">
+                                    <input type="hidden" name="expected_updated_at" value="{{ $dmOldTickNote ? old('expected_updated_at', $step['note_updated_at'] ?? '') : ($step['note_updated_at'] ?? '') }}">
+                                    {{-- V121: note form e is_done na — stale page er purono tick note save e ferot asto; controller current tick rakhe. --}
+                                    <input name="note" maxlength="500" class="dm-input" placeholder="Short note. No phone or email." aria-label="Note for {{ $step['label'] }}" value="{{ $dmOldTickNote ? old('note') : ($step['note_input'] ?? '') }}">
+                                    <button type="submit" class="dm-btn dm-btn-ghost" aria-label="Save note for {{ $step['label'] }}">Save note</button>
+                                </form>
+                            </details>
+                            @endif
                         @endforeach
                     </div>
                     <p class="dm-note"><strong>Documents</strong> · {{ $shipment['documents_percent'] }}% ready</p>
@@ -146,36 +183,73 @@
                             <form method="POST" action="{{ route('export.shipments.check', $shipment['id']) }}">@csrf
                                 <input type="hidden" name="kind" value="document">
                                 <input type="hidden" name="item_key" value="{{ $doc['key'] }}">
-                                <button type="submit" class="dm-tick dm-tick-doc {{ $doc['done'] ? 'dm-tick-done' : '' }}"
+                                <input type="hidden" name="is_done" value="{{ $doc['done'] ? 0 : 1 }}">
+                                <input type="hidden" name="expected_updated_at" value="{{ $doc['note_updated_at'] ?? '' }}">
+                                <button type="submit" class="dm-tick dm-tick-doc {{ $doc['done'] ? 'dm-tick-done' : '' }}" @disabled($dmTickLocked)
                                     aria-pressed="{{ $doc['done'] ? 'true' : 'false' }}"
-                                    aria-label="{{ $doc['label'] }} {{ $doc['done'] ? 'ready, tap to reopen' : 'not ready, tap to mark ready' }}, {{ $shipment['product'] }}">
+                                    aria-label="{{ $doc['label'] }} {{ $dmTickLocked ? 'locked, shipment '.$shipment['status_label'] : ($doc['done'] ? 'ready, tap to reopen' : 'not ready, tap to mark ready') }}, {{ $shipment['product'] }}">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>
                                     {{ $doc['label'] }}</button>
                             </form>
+                            @if ($doc['done'] && $doc['by'])<small class="dm-tick-meta">{{ $doc['label'] }}: {{ $doc['by'] }} · {{ $doc['when'] }}@if ($doc['note'] ?? null) · {{ $doc['note'] }}@endif</small>
+                            @elseif ($doc['note'] ?? null)<small class="dm-tick-meta">{{ $doc['label'] }} note: {{ $doc['note'] }}</small>@endif
+                            @if (! $dmTickLocked)
+                            @php $dmOldTickNote = old('_form') === 'tick-note-'.$shipment['id'].'-document-'.$doc['key']; @endphp
+                            <details class="dm-tick-note-box" @if ($dmOldTickNote) open @endif>
+                                <summary aria-label="Note for {{ $doc['label'] }}, {{ $shipment['product'] }}">{{ ($doc['note'] ?? null) ? 'Edit note' : 'Add note' }}: {{ $doc['label'] }}</summary>
+                                <form method="POST" action="{{ route('export.shipments.check', $shipment['id']) }}" class="dm-form dm-form-inline">
+                                    @csrf
+                                    <input type="hidden" name="_form" value="tick-note-{{ $shipment['id'] }}-document-{{ $doc['key'] }}">
+                                    <input type="hidden" name="kind" value="document">
+                                    <input type="hidden" name="item_key" value="{{ $doc['key'] }}">
+                                    <input type="hidden" name="expected_updated_at" value="{{ $dmOldTickNote ? old('expected_updated_at', $doc['note_updated_at'] ?? '') : ($doc['note_updated_at'] ?? '') }}">
+                                    {{-- V121: note form e is_done na — stale page er purono tick note save e ferot asto; controller current tick rakhe. --}
+                                    <input name="note" maxlength="500" class="dm-input" placeholder="Short note. No phone or email." aria-label="Note for {{ $doc['label'] }}" value="{{ $dmOldTickNote ? old('note') : ($doc['note_input'] ?? '') }}">
+                                    <button type="submit" class="dm-btn dm-btn-ghost" aria-label="Save note for {{ $doc['label'] }}">Save note</button>
+                                </form>
+                            </details>
+                            @endif
                         @endforeach
                     </div>
-                    <details class="dm-edit-box">
-                        <summary>Edit shipment</summary>
-                        <form method="POST" action="{{ route('export.shipments.update', $shipment['id']) }}" class="dm-form dm-export-form">
+                    @php $oldEditShipment = old('_form') === 'edit_shipment_'.$shipment['id']; @endphp
+                    <details class="dm-edit-box" @if ($oldEditShipment) open @endif>
+                        <summary aria-label="Edit shipment: {{ $shipment['product'] }}, {{ $shipment['route'] }}">Edit shipment · {{ $shipment['product'] }}</summary>
+                        {{-- V116: delivered ekbar hole status ar bodlano jay na — accidental Save e confirm. --}}
+                        <form method="POST" action="{{ route('export.shipments.update', $shipment['id']) }}" class="dm-form dm-export-form"
+                            onsubmit="return this.querySelector('[name=status]').value !== 'delivered' || '{{ $shipment['status'] }}' === 'delivered' || confirm('Mark delivered? Delivered status cannot be changed later.')">
                             @csrf
-                            <label>Product <input name="product" required maxlength="160" class="dm-input" value="{{ $shipment['product'] }}"></label>
-                            <label>Destination <input name="destination" maxlength="120" class="dm-input" value="{{ $shipment['destination'] }}"></label>
-                            <label>Origin <input name="origin" maxlength="120" class="dm-input" value="{{ $shipment['origin'] }}"></label>
+                            <input type="hidden" name="_form" value="edit_shipment_{{ $shipment['id'] }}">
+                            <input type="hidden" name="expected_updated_at" value="{{ $oldEditShipment ? old('expected_updated_at', $shipment['updated_at'] ?? '') : ($shipment['updated_at'] ?? '') }}">
+                            <label>Product <input name="product" maxlength="180" class="dm-input" placeholder="Product name" value="{{ $oldEditShipment ? old('product', $shipment['product_input'] ?? '') : ($shipment['product_input'] ?? '') }}"></label>
+                            {{-- V118: display key masked; input e *_input (contact-like hole faka). --}}
+                            <label>Destination <input name="destination" maxlength="100" class="dm-input" value="{{ $oldEditShipment ? old('destination') : ($shipment['destination_input'] ?? $shipment['destination']) }}"></label>
+                            <label>Origin <input name="origin" maxlength="120" class="dm-input" value="{{ $oldEditShipment ? old('origin') : ($shipment['origin_input'] ?? $shipment['origin']) }}"></label>
                             <label>Status
                                 <select name="status" class="dm-input" aria-label="Shipment status, {{ $shipment['product'] }}">
+                                    @if (! in_array($shipment['status'], ['planned', 'packing', 'shipped', 'in_transit', 'delivered', 'held'], true))<option value="{{ $shipment['status'] }}" selected>{{ $shipment['status_label'] }} (current)</option>@endif
+                                    @php $dmOrder = ['planned' => 0, 'packing' => 1, 'shipped' => 2, 'in_transit' => 3, 'delivered' => 4]; @endphp
                                     @foreach (['planned', 'packing', 'shipped', 'in_transit', 'delivered', 'held'] as $st)
-                                        <option value="{{ $st }}" @selected($shipment['status'] === $st)>{{ ucwords(str_replace('_', ' ', $st)) }}</option>
+                                        {{-- V117: server reject korbe emon status option dead chilo.
+                                             V118: legacy unknown status = already left;
+                                             held/planned/packing option disabled. --}}
+                                        @php $dmLegacy = ! in_array($shipment['status'], ['planned', 'packing', 'shipped', 'in_transit', 'delivered', 'held'], true); @endphp
+                                        @php $dmInvalid = $st !== $shipment['status'] && (in_array($shipment['status'], ['delivered', 'held'], true)
+                                            || ($st === 'held' && in_array($shipment['status'], ['shipped', 'in_transit'], true))
+                                            || ($dmLegacy && in_array($st, ['planned', 'packing', 'held'], true))
+                                            || (isset($dmOrder[$shipment['status']], $dmOrder[$st]) && $dmOrder[$st] < $dmOrder[$shipment['status']])); @endphp
+                                        <option value="{{ $st }}" @disabled($dmInvalid) @selected(($oldEditShipment ? old('status', $shipment['status']) : $shipment['status']) === $st)>{{ ucwords(str_replace('_', ' ', $st)) }}</option>
                                     @endforeach
                                 </select></label>
-                            <label>Departure <input name="departure_date" type="date" class="dm-input" value="{{ $shipment['departure_input'] }}"></label>
-                            <label>Arrival <input name="arrival_date" type="date" class="dm-input" value="{{ $shipment['arrival_input'] }}"></label>
-                            <label>ETA <input name="eta" type="date" class="dm-input" value="{{ $shipment['eta_input'] }}"></label>
-                            <label>Note <input name="note" maxlength="500" class="dm-input" value="{{ $shipment['note'] }}"></label>
+                            <label>Departure <input name="departure_date" type="date" class="dm-input" value="{{ $oldEditShipment ? old('departure_date') : $shipment['departure_input'] }}"></label>
+                            <label>Arrival <input name="arrival_date" type="date" class="dm-input" value="{{ $oldEditShipment ? old('arrival_date') : $shipment['arrival_input'] }}"></label>
+                            <label>ETA <input name="eta" type="date" class="dm-input" value="{{ $oldEditShipment ? old('eta') : $shipment['eta_input'] }}"></label>
+                            <label>Note <input name="note" maxlength="500" class="dm-input" value="{{ $oldEditShipment ? old('note') : ($shipment['note_input'] ?? $shipment['note']) }}"></label>
                             <button type="submit" class="dm-btn dm-btn-primary dm-btn-premium">Save shipment</button>
                         </form>
                     </details>
                     @if (in_array($shipment['status'], ['planned', 'packing', 'held'], true))
-                    <button type="button" wire:click="toggleHold({{ $shipment['id'] }})"
+                    {{-- V121: updated_at stamp o pathao — ABA stale click atkabe. --}}
+                    <button type="button" wire:click="toggleHold({{ $shipment['id'] }}, '{{ $shipment['status'] }}', '{{ $shipment['updated_at'] ?? '' }}')"
                         wire:confirm="{{ $shipment['status'] === 'held' ? 'Release quality hold for '.$shipment['product'].'?' : 'Put '.$shipment['product'].' on quality hold?' }}"
                         aria-label="{{ $shipment['status'] === 'held' ? 'Release hold' : 'Quality hold' }}: {{ $shipment['product'] }}"
                         class="dm-btn dm-btn-premium {{ $shipment['status'] === 'held' ? 'dm-btn-primary' : 'dm-btn-hold' }}">
@@ -190,35 +264,43 @@
 
         <section class="dm-card dm-qcard" aria-label="Quality check" style="border-left: 4px solid #7c3aed">
             <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg> Quality check</h2>
+            @php $oldQualityCheck = old('_form') === 'quality_check'; @endphp
             <form method="POST" action="{{ route('export.quality-checks.store') }}" class="dm-form dm-export-form">
                 @csrf
-                <label>Product <input name="product" required maxlength="160" class="dm-input" placeholder="e.g. Green chilli" value="{{ old('product') }}"></label>
+                <input type="hidden" name="_form" value="quality_check">
+                <label>Product <input name="product" maxlength="180" class="dm-input" placeholder="e.g. Green chilli (or pick shipment)" value="{{ $oldQualityCheck ? old('product') : '' }}"></label>
                 <label>Shipment (optional)
                     <select name="shipment_id" class="dm-input" aria-label="Link shipment">
                         <option value="">No shipment link</option>
                         @foreach ($shipments as $shipment)
-                            <option value="{{ $shipment['id'] }}">{{ $shipment['product'] }} · {{ $shipment['route'] }}</option>
+                            @if ($shipment['status'] !== 'delivered')
+                            <option value="{{ $shipment['id'] }}" @selected((string) ($oldQualityCheck ? old('shipment_id') : '') === (string) $shipment['id'])>#{{ $shipment['id'] }} · {{ $shipment['product'] }} · {{ $shipment['route'] }} · {{ $shipment['status_label'] }} · {{ $shipment['eta_label'] ?? 'ETA' }} {{ $shipment['eta'] }}</option>
+                            @endif
                         @endforeach
                     </select></label>
-                <label>Grade <input name="grade" maxlength="60" class="dm-input" placeholder="e.g. A grade" value="{{ old('grade') }}"></label>
+                <label>Grade <input name="grade" maxlength="60" class="dm-input" placeholder="e.g. A grade" value="{{ $oldQualityCheck ? old('grade') : '' }}"></label>
                 <label>Score (1-5)
                     <select name="score" class="dm-input" aria-label="Quality score">
                         <option value="">No score</option>
-                        @foreach ([5, 4, 3, 2, 1] as $score)<option value="{{ $score }}">{{ $score }}/5</option> @endforeach
+                        @foreach ([5, 4, 3, 2, 1] as $score)<option value="{{ $score }}" @selected((string) ($oldQualityCheck ? old('score') : '') === (string) $score)>{{ $score }}/5</option> @endforeach
                     </select></label>
-                <label>Moisture / defect note <input name="note" maxlength="1000" class="dm-input" placeholder="Short note" value="{{ old('note') }}"></label>
+                <label>Moisture / defect note <input name="note" maxlength="1000" class="dm-input" placeholder="Short note" value="{{ $oldQualityCheck ? old('note') : '' }}"></label>
                 <label>Decision
                     <select name="decision" required class="dm-input" aria-label="Quality decision">
-                        <option value="pass">Pass</option>
-                        <option value="hold">Hold</option>
+                        <option value="pass" @selected(($oldQualityCheck ? old('decision', 'pass') : 'pass') === 'pass')>Pass</option>
+                        <option value="hold" @selected($oldQualityCheck && old('decision') === 'hold')>Hold</option>
                     </select></label>
                 <button type="submit" class="dm-btn dm-btn-primary dm-btn-premium">Save quality check</button>
             </form>
+            @if (($qualityChecksTotal ?? 0) > count($qualityChecks))
+                <p class="dm-note">Latest {{ count($qualityChecks) }} of {{ $qualityChecksTotal }} quality checks.</p>
+            @endif
             @forelse ($qualityChecks as $check)
                 <p class="dm-note"><strong>{{ $check['product'] }}</strong> — {{ $check['decision'] }}
                     @if ($check['grade']) · {{ $check['grade'] }} @endif
                     @if ($check['score']) · {{ $check['score'] }}/5 @endif
                     · {{ $check['by'] }} · {{ $check['when'] }}
+                    @if ($check['shipment_label'] ?? null)<br>Shipment: {{ $check['shipment_label'] }} @endif
                     @if ($check['note'])<br>{{ $check['note'] }} @endif</p>
             @empty
                 <p class="dm-note">No quality check yet. First check save korlei ekhane dekhabe.</p>
@@ -227,6 +309,7 @@
 
         <section class="dm-card dm-qcard" aria-label="Recent QA decisions" style="border-left: 4px solid #0284c7">
             <h2>Recent QA decisions</h2>
+            @if (($qaTotal ?? 0) > count($qa))<p class="dm-note">Latest {{ count($qa) }} of {{ $qaTotal }} QA decisions.</p>@endif
             @forelse ($qa as $review)
                 <p class="dm-note"><strong>{{ $review['task'] }}</strong> — {{ $review['decision'] }}
                     @if ($review['score']) · {{ $review['score'] }}/5 @endif

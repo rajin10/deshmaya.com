@@ -58,19 +58,41 @@ class ApprovalService
             throw new \DomainException('Unknown approval type: '.$type);
         }
 
-        $approval = ApprovalRequest::create([
-            'type' => $type,
-            'title' => $title,
-            'payload' => $payload,
-            'requester_id' => $requester->id,
-            'status' => 'pending',
-        ]);
+        // V121: dedupe check transaction er baire chilo —
+        // ekshathe double submit e duitai check pass kore
+        // twin pending banto. Requester row lock kore
+        // check+create vitore (requestLeave er moto).
+        return DB::transaction(function () use ($requester, $type, $title, $payload) {
+            User::whereKey($requester->id)->lockForUpdate()->first();
 
-        Audit::log('approval.requested', $approval, after: [
-            'type' => $type, 'title' => $title,
-        ], actor: $requester);
+            // V114: double submit e ek-i approval duibar queue te
+            // jeto; ekta decide hole twin pending thakto. 2 minute
+            // er hubohu ek pending thakle setai ferot.
+            $existing = ApprovalRequest::query()
+                ->where('requester_id', $requester->id)
+                ->where('type', $type)->where('title', $title)
+                ->where('status', 'pending')
+                ->where('created_at', '>=', now()->subMinutes(2))
+                ->latest('id')->limit(5)->get()
+                ->first(fn ($a) => ($a->payload ?? []) == $payload);
+            if ($existing) {
+                return $existing->fresh(['requester', 'decider']);
+            }
 
-        return $approval->fresh(['requester', 'decider']);
+            $approval = ApprovalRequest::create([
+                'type' => $type,
+                'title' => $title,
+                'payload' => $payload,
+                'requester_id' => $requester->id,
+                'status' => 'pending',
+            ]);
+
+            Audit::log('approval.requested', $approval, after: [
+                'type' => $type, 'title' => $title,
+            ], actor: $requester);
+
+            return $approval->fresh(['requester', 'decider']);
+        });
     }
 
     /** OM decision. Only pending requests can be decided, once. */
@@ -95,6 +117,17 @@ class ApprovalService
                 ->lockForUpdate()->firstOrFail();
             if ($approval->status !== 'pending') {
                 throw new \DomainException('This approval has already been decided.');
+            }
+            // V119: reject reason sudhu JS e badha chilo — direct
+            // POST e reason charai reject hoto, requester "—" dekhto.
+            if ($decision === 'rejected'
+                && ($note === null || \App\Support\TextGuard::invisibleOnly($note))) {
+                throw new \DomainException('Write the reason for rejecting.');
+            }
+            // V125: released payroll month er leave/OT approve
+            // hole taka kokhono asto na, keu janto na.
+            if ($decision === 'approved') {
+                $this->assertPayrollOpenForApproval($approval);
             }
             $before = ['status' => $approval->status];
             $approval->update([
@@ -141,7 +174,11 @@ class ApprovalService
         }
 
         try {
+            // V120: leave/overtime mirror row limit kheye
+            // nito, purono generic request hariye jeto. Mirror
+            // bad diyei limit (page eo alada list ache).
             return ApprovalRequest::query()->where('requester_id', $user->id)
+                ->whereNotIn('type', ['leave', 'overtime'])
                 ->with(['requester', 'decider'])
                 ->orderByDesc('created_at')->limit($limit)->get();
         } catch (\Throwable $e) {
@@ -185,19 +222,22 @@ class ApprovalService
             throw new \DomainException('Leave cannot be more than 62 days.');
         }
 
-        // V91: overlap leave double-count hoto — unpaid leave salary
-        // theke duibar katto, attendance note o duplicate hoto.
-        // Pending/approved overlap badha; rejected hole abar chaite pare.
-        $overlap = LeaveRequest::where('user_id', $user->id)
-            ->whereIn('status', ['pending', 'approved'])
-            ->whereDate('from_date', '<=', $to)
-            ->whereDate('to_date', '>=', $from)
-            ->exists();
-        if ($overlap) {
-            throw new \DomainException('Leave already requested for these dates.');
-        }
-
         return DB::transaction(function () use ($user, $data, $from, $to) {
+            // V110: check transaction er baire chilo — ekshathe
+            // double submit e duita overlap leave save hoto.
+            // User row lock kore check vitore.
+            User::whereKey($user->id)->lockForUpdate()->first();
+            // V91: overlap leave double-count hoto — unpaid leave
+            // salary theke duibar katto. Pending/approved badha.
+            $overlap = LeaveRequest::where('user_id', $user->id)
+                ->whereIn('status', ['pending', 'approved'])
+                ->whereDate('from_date', '<=', $to)
+                ->whereDate('to_date', '>=', $from)
+                ->exists();
+            if ($overlap) {
+                throw new \DomainException('Leave already requested for these dates.');
+            }
+
             $leave = LeaveRequest::create([
                 'user_id' => $user->id,
                 'type' => in_array($data['type'] ?? null, LeaveRequest::TYPES, true)
@@ -232,18 +272,20 @@ class ApprovalService
 
         $workDate = Carbon::parse($data['work_date'])->toDateString();
 
-        // V91: ek din e duplicate overtime approve hole salary te
-        // minute jog hoye double taka asto. Pending/approved badha;
-        // rejected hole abar chaite pare.
-        $duplicate = OvertimeRequest::where('user_id', $user->id)
-            ->whereIn('status', ['pending', 'approved'])
-            ->whereDate('work_date', $workDate)
-            ->exists();
-        if ($duplicate) {
-            throw new \DomainException('Overtime already requested for this date.');
-        }
-
         return DB::transaction(function () use ($user, $data, $workDate, $minutes) {
+            // V110: check baire chilo — concurrent double submit
+            // e duita OT, approve hole double taka. Lock vitore.
+            User::whereKey($user->id)->lockForUpdate()->first();
+            // V91: duplicate overtime approve hole double taka.
+            // Pending/approved badha; rejected hole abar pare.
+            $duplicate = OvertimeRequest::where('user_id', $user->id)
+                ->whereIn('status', ['pending', 'approved'])
+                ->whereDate('work_date', $workDate)
+                ->exists();
+            if ($duplicate) {
+                throw new \DomainException('Overtime already requested for this date.');
+            }
+
             $overtime = OvertimeRequest::create([
                 'user_id' => $user->id,
                 'work_date' => $workDate,
@@ -271,8 +313,14 @@ class ApprovalService
             return $leave->fresh(['user', 'decider']);
         }
 
-        $this->assertDecidable($actor, $leave->status, $decision);
+        // V111: stale model diye decided leave ulta hoto
+        // (attendance mark theke jeto). Lock + fresh check.
         DB::transaction(function () use ($actor, $leave, $decision, $note) {
+            $leave = LeaveRequest::whereKey($leave->id)->lockForUpdate()->firstOrFail();
+            $this->assertDecidable($actor, $leave->status, $decision, $note);
+            if ($decision === 'approved') {
+                $this->assertPayrollOpen($leave->from_date, $leave->to_date);
+            }
             $leave->update(['status' => $decision, 'decided_by' => $actor->id,
                 'decision_note' => $note]);
             if ($decision === 'approved') {
@@ -295,8 +343,12 @@ class ApprovalService
             return $overtime->fresh(['user', 'decider']);
         }
 
-        $this->assertDecidable($actor, $overtime->status, $decision);
         DB::transaction(function () use ($actor, $overtime, $decision, $note) {
+            $overtime = OvertimeRequest::whereKey($overtime->id)->lockForUpdate()->firstOrFail();
+            $this->assertDecidable($actor, $overtime->status, $decision, $note);
+            if ($decision === 'approved') {
+                $this->assertPayrollOpen($overtime->work_date, $overtime->work_date);
+            }
             $overtime->update(['status' => $decision, 'decided_by' => $actor->id,
                 'decision_note' => $note]);
             if ($decision === 'approved') {
@@ -335,7 +387,7 @@ class ApprovalService
         }
     }
 
-    protected function assertDecidable(User $actor, string $status, string $decision): void
+    protected function assertDecidable(User $actor, string $status, string $decision, ?string $note = null): void
     {
         if (! $this->isManager($actor)) {
             throw new \DomainException('Only the Operation Manager can decide this request.');
@@ -347,6 +399,54 @@ class ApprovalService
 
         if ($status !== 'pending') {
             throw new \DomainException('This request has already been decided.');
+        }
+
+        // V119: fallback path eo reject reason lagbe.
+        if ($decision === 'rejected'
+            && ($note === null || \App\Support\TextGuard::invisibleOnly($note))) {
+            throw new \DomainException('Write the reason for rejecting.');
+        }
+    }
+
+    /** V125: released month er leave/OT approve hole taka asto na. */
+    protected function assertPayrollOpen($from, $to): void
+    {
+        if (! Schema::hasTable('payroll_runs') || ! $from) {
+            return;
+        }
+        $start = Carbon::parse((string) $from)->startOfMonth();
+        $end = Carbon::parse((string) ($to ?: $from))->startOfMonth();
+        // Legacy ulta/huge range (2000-2037) hole hajar month
+        // query loop hoto; leave max 62 din, tai 6 month er
+        // beshi span mane date-i vul — clear error dao.
+        if ($end->lt($start) || $start->diffInMonths($end) > 6) {
+            throw new \DomainException(
+                'Leave/overtime dates look wrong. Check the dates, then decide again.');
+        }
+        for ($m = $start->copy(); $m->lte($end); $m->addMonth()) {
+            $released = \App\Models\PayrollRun::query()
+                ->where('month', $m->format('Y-m'))
+                ->where('status', 'released')->exists();
+            if ($released) {
+                throw new \DomainException('Payroll for '.$m->format('Y-m')
+                    .' is already released. Use a payslip adjustment or advance instead.');
+            }
+        }
+    }
+
+    protected function assertPayrollOpenForApproval(ApprovalRequest $approval): void
+    {
+        $payload = is_array($approval->payload) ? $approval->payload : [];
+        if ($approval->type === 'leave' && ! empty($payload['leave_request_id'])) {
+            $leave = LeaveRequest::find($payload['leave_request_id']);
+            if ($leave) {
+                $this->assertPayrollOpen($leave->from_date, $leave->to_date);
+            }
+        } elseif ($approval->type === 'overtime' && ! empty($payload['overtime_request_id'])) {
+            $ot = OvertimeRequest::find($payload['overtime_request_id']);
+            if ($ot) {
+                $this->assertPayrollOpen($ot->work_date, $ot->work_date);
+            }
         }
     }
 
@@ -404,6 +504,27 @@ class ApprovalService
     }
 
     /**
+     * Note column varchar(255): lomba check-in note er seshe
+     * tag jog korle overflow e puro update fail hoto (catch
+     * e chupchap), leave status-i boshto na. Tag rekhe
+     * ager lekha chhoto koro.
+     */
+    protected function noteWithTag(?string $note, string $tag): string
+    {
+        $note = trim((string) $note);
+        if (str_contains($note, $tag) && mb_strlen($note) <= 255) {
+            return $note;
+        }
+        $combined = trim(($note !== '' ? $note.' · ' : '').$tag);
+        if (mb_strlen($combined) <= 255) {
+            return $combined;
+        }
+        $keep = 255 - mb_strlen(' · '.$tag);
+
+        return rtrim(mb_substr($note, 0, max(0, $keep))).' · '.$tag;
+    }
+
+    /**
      * Approved leave marks attendance status leave for each date
      * (creating the day row when absent). A day already checked in
      * keeps its real times; the leave approval is noted instead of
@@ -431,16 +552,19 @@ class ApprovalService
                         'note' => 'Approved leave #'.$leave->id,
                     ]);
                 } elseif (! $session->check_in_at) {
+                    // V111: note ekbar-i (re-approve e duplicate na).
+                    $tag = 'Approved leave #'.$leave->id;
                     $session->update([
                         'status' => AttendanceSession::LEAVE,
-                        'note' => trim(($session->note ? $session->note.' · ' : '')
-                            .'Approved leave #'.$leave->id),
+                        'note' => $this->noteWithTag($session->note, $tag),
                     ]);
                 } else {
-                    $session->update([
-                        'note' => trim(($session->note ? $session->note.' · ' : '')
-                            .'Leave approved #'.$leave->id.' (checked in)'),
-                    ]);
+                    $tag = 'Leave approved #'.$leave->id.' (checked in)';
+                    if (! str_contains((string) $session->note, $tag)) {
+                        $session->update([
+                            'note' => $this->noteWithTag($session->note, $tag),
+                        ]);
+                    }
                 }
 
                 $date->addDay();

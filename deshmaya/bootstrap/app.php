@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\CountPageView;
+use App\Http\Middleware\ScalarOldInput;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,6 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
         $middleware->append(CountPageView::class);
+        // V120: web group er seshe (StartSession er pore) —
+        // array _old_input blade 500 korto.
+        $middleware->web(append: [ScalarOldInput::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

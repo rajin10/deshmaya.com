@@ -15,10 +15,10 @@ class DailyUpdateController extends Controller
     public function store(Request $request, DailyUpdateService $updates): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
-            'plan' => ['nullable', 'string', 'max:5000'],
-            'done' => ['nullable', 'string', 'max:5000'],
-            'blockers' => ['nullable', 'string', 'max:5000'],
-            'tomorrow' => ['nullable', 'string', 'max:5000'],
+            'plan' => ['nullable', 'string', 'max:5000', \App\Support\TextGuard::visible()],
+            'done' => ['nullable', 'string', 'max:5000', \App\Support\TextGuard::visible()],
+            'blockers' => ['nullable', 'string', 'max:5000', \App\Support\TextGuard::visible()],
+            'tomorrow' => ['nullable', 'string', 'max:5000', \App\Support\TextGuard::visible()],
             'status' => ['nullable', 'string', 'in:draft,submitted'],
             'work_date' => ['nullable', DateInput::day()],
         ]);
@@ -43,7 +43,7 @@ class DailyUpdateController extends Controller
 
         $validated = $request->validate([
             'decision' => ['required', 'string', 'in:approved,needs_correction'],
-            'review_note' => ['nullable', 'string', 'max:2000'],
+            'review_note' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
         ]);
 
         try {
@@ -51,6 +51,13 @@ class DailyUpdateController extends Controller
                 $validated['decision'], $validated['review_note'] ?? null);
         } catch (\DomainException $e) {
             return $this->fail($request, $e->getMessage(), 422);
+        }
+
+        // V126: review flash alada key — na hole OM er nijer
+        // unsaved draft localStorage theke muche jeto.
+        if (! $request->expectsJson()) {
+            return back()->with('daily_update_review_status',
+                'Daily update '.$update->statusLabel().'.');
         }
 
         return $this->ok($request, 'Daily update '.$update->statusLabel().'.',

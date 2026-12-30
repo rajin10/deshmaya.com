@@ -141,4 +141,53 @@ class ConversationTest extends TestCase
             ->where('type', 'system')->pluck('body')->implode(' ');
         $this->assertStringContainsString('Accepted', $bodies);
     }
+
+    public function test_v118_attachment_private_route_and_delete_removes_file(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $om = $this->staffUser(StaffRole::OperationManager);
+        $worker = $this->staffUser(StaffRole::ContentLead);
+        $outsider = $this->staffUser(StaffRole::Social);
+        $service = app(ConversationService::class);
+        $direct = $service->directBetween($om, $worker);
+
+        $this->actingAs($worker)->post(
+            route('conversations.messages.store', $direct->id), [
+                'body' => 'Private file',
+                'attachments' => [\Illuminate\Http\UploadedFile::fake()
+                    ->create('note.pdf', 10, 'application/pdf')],
+            ])->assertSessionHas('conversation_status');
+
+        // Notun file private local disk e, public e na.
+        $this->assertCount(1, \Illuminate\Support\Facades\Storage::disk('local')->allFiles());
+        $this->assertSame([], \Illuminate\Support\Facades\Storage::disk('public')->allFiles());
+
+        $attachment = \App\Models\MessageAttachment::firstOrFail();
+        $this->assertStringContainsString('/messages/attachments/', $attachment->url());
+
+        // Participant route diye pabe (pdf inline), outsider 403.
+        $this->actingAs($om)->get($attachment->url())->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+        $this->actingAs($outsider)->get($attachment->url())->assertForbidden();
+
+        // Legacy public file o auth-gated route diyei asbe.
+        \Illuminate\Support\Facades\Storage::disk('public')
+            ->put('conversations/legacy.pdf', 'legacy');
+        $legacyMessage = $service->send($worker, $direct, 'Legacy');
+        $legacy = $legacyMessage->attachments()->create([
+            'path' => 'conversations/legacy.pdf',
+            'original_name' => 'legacy.pdf',
+            'mime' => 'application/pdf', 'size' => 6,
+        ]);
+        $this->actingAs($om)->get($legacy->url())->assertOk();
+        $this->actingAs($outsider)->get($legacy->url())->assertForbidden();
+
+        // Delete hole row + file duitai jabe, route 404.
+        $message = $attachment->message;
+        $service->deleteMessage($worker, $message);
+        $this->assertDatabaseMissing('message_attachments', ['id' => $attachment->id]);
+        $this->assertSame([], \Illuminate\Support\Facades\Storage::disk('local')->allFiles());
+        $this->actingAs($om)->get($attachment->url())->assertNotFound();
+    }
 }

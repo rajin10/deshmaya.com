@@ -55,8 +55,10 @@
                             @if ($c['unread'] > 0)<span class="dm-pill dm-pill-present"><span aria-hidden="true">{{ $c['unread'] }}</span><span class="dm-sr-only">{{ $c['unread'] }} unread</span></span>@endif
                         </a>
                     @empty
-                        <div class="dm-empty">No conversations yet. Start a 1:1 above, or assign a task — its thread appears here.</div>
+                        {{-- V124: search/filter e na mille "yet" bhul message. --}}
+                        <div class="dm-empty">@if ($search !== '' || $typeFilter !== '')No chat matches this search/filter. Clear it to see all chats. @else No conversations yet. Start a 1:1 above, or assign a task — its thread appears here.@endif</div>
                     @endforelse
+                    @if (($conversationsTotal ?? 0) > count($conversations))<p class="dm-note">Showing {{ count($conversations) }} of {{ $conversationsTotal }} chats.@if (empty($search)) Search to find older.@endif</p>@endif
                 </section>
 
                 <section class="dm-section" aria-label="Open conversation">
@@ -66,6 +68,7 @@
                             <h2>{{ $open['title'] }}</h2>
                             <span class="dm-note">{{ implode(', ', $open['participants']) }}</span>
                         </div>
+                        @if (! empty($open['messages_capped']))<p class="dm-note">Showing latest 200 of {{ $open['messages_total'] }} messages.</p>@endif
                         <div class="dm-thread" id="dm-thread" aria-label="Messages">
                             @forelse ($open['messages'] as $m)
                                 <article class="dm-msg {{ $m['own'] ? 'dm-msg-own' : '' }} {{ $m['type'] === 'system' ? 'dm-msg-system' : '' }}">
@@ -88,14 +91,20 @@
                                         @endforeach
                                         @if (! empty($m['mentions']))<small>Mentioned: {{ implode(', ', $m['mentions']) }}</small>@endif
                                         <span class="dm-msg-actions">
+                                            @if (! empty($m['can_pin']))
                                             <form method="POST" action="{{ route('messages.pin', $m['id']) }}">@csrf
+                                                {{-- V121: desired state pathao, double submit e ultabe na. --}}
+                                                <input type="hidden" name="is_pinned" value="{{ $m['pinned'] ? 0 : 1 }}">
                                                 <button class="dm-btn" type="submit" aria-label="{{ $m['pinned'] ? 'Unpin' : 'Pin' }} message from {{ $m['sender'] }} at {{ $m['at'] }}">{{ $m['pinned'] ? 'Unpin' : 'Pin' }}</button></form>
+                                            @endif
                                             @if ($m['own'] && $m['type'] !== 'system')
-                                                <details>
+                                                {{-- V109: _form gate — compose/edit fail hole old body sob form e dhukto. --}}
+                                                <details @if (old('_form') === 'edit-'.$m['id']) open @endif>
                                                     <summary class="dm-btn" aria-label="Edit my message at {{ $m['at'] }}">Edit</summary>
                                                     <form method="POST" action="{{ route('messages.update', $m['id']) }}" class="dm-form">
                                                         @csrf
-                                                        <textarea name="body" rows="2" maxlength="5000" required class="dm-input" aria-label="Edit message">{{ old('body', $m['body']) }}</textarea>
+                                                        <input type="hidden" name="_form" value="edit-{{ $m['id'] }}">
+                                                        <textarea name="body" rows="2" maxlength="5000" required class="dm-input" aria-label="Edit message">{{ old('_form') === 'edit-'.$m['id'] ? old('body') : $m['body'] }}</textarea>
                                                         <button class="dm-btn dm-btn-primary" type="submit" aria-label="Save edited message at {{ $m['at'] }}">Save</button>
                                                     </form>
                                                 </details>
@@ -104,13 +113,15 @@
                                             @endif
                                             @if ($isManager)
                                                 <form method="POST" action="{{ route('messages.convert-to-task', $m['id']) }}" class="dm-form dm-form-inline">@csrf
+                                                    <input type="hidden" name="_form" value="convert-{{ $m['id'] }}">
+                                                    @php $dmOldConvert = old('_form') === 'convert-'.$m['id']; @endphp
                                                     <select name="assigned_to" required class="dm-input" aria-label="Assign to, message by {{ $m['sender'] }} at {{ $m['at'] }}">
                                                         <option value="">Assign to…</option>
                                                         @foreach ($staff as $member)
-                                                            <option value="{{ $member['id'] }}">{{ $member['name'] }}</option>
+                                                            <option value="{{ $member['id'] }}" @selected($dmOldConvert && (string) old('assigned_to') === (string) $member['id'])>{{ $member['name'] }}</option>
                                                         @endforeach
                                                     </select>
-                                                    <input type="datetime-local" name="due_at" class="dm-input" aria-label="Due date, message by {{ $m['sender'] }} at {{ $m['at'] }}">
+                                                    <input type="datetime-local" name="due_at" class="dm-input" aria-label="Due date, message by {{ $m['sender'] }} at {{ $m['at'] }}" value="{{ $dmOldConvert ? old('due_at') : '' }}">
                                                     <button class="dm-btn" type="submit" aria-label="Make task from message by {{ $m['sender'] }} at {{ $m['at'] }}">Make task</button></form>
                                             @endif
                                         </span>
@@ -123,7 +134,8 @@
                         <form method="POST" enctype="multipart/form-data"
                               action="{{ route('conversations.messages.store', $open['id']) }}" class="dm-form">
                             @csrf
-                            <textarea name="body" rows="3" maxlength="5000" class="dm-input" placeholder="Write a message…" aria-label="Message">{{ old('body') }}</textarea>
+                            <input type="hidden" name="_form" value="compose">
+                            <textarea name="body" rows="3" maxlength="5000" class="dm-input" placeholder="Write a message…" aria-label="Message">{{ old('_form') === 'compose' ? old('body') : '' }}</textarea>
                             <label class="dm-note">Attach file / photo / voice
                                 <input type="file" name="attachments[]" aria-label="Attach files, photo, audio, PDF, doc, sheet, text or zip, up to 5 files, each up to 10 MB" multiple data-dm-max-files="5" data-dm-max-kb="10240" data-dm-ext="jpg,jpeg,png,gif,webp,pdf,mp3,wav,ogg,m4a,webm,mp4,aac,doc,docx,xls,xlsx,txt,zip" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.mp3,.wav,.ogg,.m4a,.webm,.mp4,.aac,.doc,.docx,.xls,.xlsx,.txt,.zip">
                             </label>
@@ -132,7 +144,7 @@
                                 <span class="dm-note" id="dm-voice-status" role="status"></span>
                                 <input type="file" name="attachments[]" id="dm-voice-file" accept=".mp3,.wav,.ogg,.m4a,.webm,.mp4,.aac" data-dm-ext="mp3,wav,ogg,m4a,webm,mp4,aac" data-dm-max-files="5" data-dm-max-kb="10240" aria-label="Recorded voice, up to 10 MB" hidden>
                             </span>
-                            <label class="dm-note"><input type="checkbox" name="is_urgent" value="1"> Urgent — goes to action centre</label>
+                            <label class="dm-note"><input type="checkbox" name="is_urgent" value="1" @checked(old('_form') === 'compose' && old('is_urgent'))> Urgent — goes to action centre</label>
                             <button class="dm-btn dm-btn-primary" type="submit">Send</button>
                         </form>
                     @else
@@ -174,6 +186,14 @@
                         var type = recorder.mimeType || 'audio/webm';
                         var ext = type.indexOf('mp4') !== -1 ? 'mp4' : (type.indexOf('ogg') !== -1 ? 'ogg' : 'webm');
                         var file = new File(chunks, 'voice-note.' + ext, { type: type });
+                        // V122: boro voice Send e reject hoye
+                        // recording hariye jeto — agei bolo.
+                        if (file.size > 10240 * 1024) {
+                            voiceFile.value = '';
+                            recordBtn.textContent = 'Record again';
+                            if (voiceStatus) { voiceStatus.textContent = 'Voice too long. Record a shorter one.'; }
+                            return;
+                        }
                         var transfer = new DataTransfer();
                         transfer.items.add(file);
                         voiceFile.files = transfer.files;

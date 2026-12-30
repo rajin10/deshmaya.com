@@ -69,6 +69,9 @@ class Inbox extends Page
 
     public int $unreadTotal = 0;
 
+    /** Accessible conversation total (list cap 100). */
+    public int $conversationsTotal = 0;
+
     /** @var array<int, array<string, mixed>> */
     public array $conversations = [];
 
@@ -103,9 +106,20 @@ class Inbox extends Page
                 'designation' => $member->designationLabel(), 'initials' => $member->initials(), 'role_color' => $member->role?->color() ?? '#145a32', 'presence' => $presence->statusFor($member), 'photo_url' => $member->photo_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($member->photo_path) : null,
             ])->values()->all();
 
-        $list = $conversations->inboxFor($user,
-            in_array($this->typeFilter, Conversation::TYPES, true) ? $this->typeFilter : null,
-            $this->search ?: null);
+        // V110: open chat age load+markRead, tarpor list —
+        // na hole khola chat ei "1 unread" dekhaito.
+        $openId = QueryParam::int(request()->query('conversation'));
+        if ($openId > 0) {
+            $this->open = $this->loadThread($conversations, $user, $openId);
+        }
+        // V112: total filter/search shoho — na hole search e
+        // "Showing 3 of 120 chats" bhul dekhaito.
+        $filterType = in_array($this->typeFilter, Conversation::TYPES, true)
+            ? $this->typeFilter : null;
+        $this->conversationsTotal = $conversations->inboxCount(
+            $user, $filterType, $this->search ?: null);
+
+        $list = $conversations->inboxFor($user, $filterType, $this->search ?: null);
 
         // V103: filter/search e badge bodle jeto; total alada count.
         $this->unreadTotal = $conversations->unreadCount($user);
@@ -118,16 +132,14 @@ class Inbox extends Page
             'last_sender' => $c->latestMessage?->sender?->name ?? 'System',
             'last_at' => $c->last_message_at?->diffForHumans(),
             'urgent' => (bool) $c->latestMessage?->is_urgent,
-            'participants' => $c->participants->map(fn ($p) => [
-                'name' => $p->name,
-                'presence' => $presence->statusFor($p),
-            ])->all(),
+            // V116: observer (markRead row) participant list e na.
+            'participants' => $c->participants
+                ->reject(fn ($p) => ($p->pivot->role ?? null) === 'observer')
+                ->map(fn ($p) => [
+                    'name' => $p->name,
+                    'presence' => $presence->statusFor($p),
+                ])->values()->all(),
         ])->all();
-
-        $openId = QueryParam::int(request()->query('conversation'));
-        if ($openId > 0) {
-            $this->open = $this->loadThread($conversations, $user, $openId);
-        }
     }
 
     protected function loadThread(ConversationService $conversations, $user, int $id): ?array
@@ -140,19 +152,30 @@ class Inbox extends Page
 
         // Latest 200, shown oldest-first. (Ascending + limit hid
         // every message after the first 200.)
+        $loadedAt = now();
         $messages = $conversation->messages()
             ->with(['sender', 'attachments', 'mentions'])
             ->reorder('created_at', 'desc')->reorder('id', 'desc')
             ->limit(200)->get()->reverse()->values();
 
-        $conversations->markRead($user, $conversation);
+        // V112: load er pore asa message na dekhei read hobe na —
+        // dekhano sesh message porjontoi mark.
+        $conversations->markRead($user, $conversation,
+            $messages->max('created_at') ?? $loadedAt);
+
+        // V109: 200 cap chupchap chilo — total thakle note dekhabe.
+        $messagesTotal = $conversation->messages()->count();
 
         return [
+            'messages_total' => $messagesTotal,
+            'messages_capped' => $messagesTotal > $messages->count(),
             'id' => $conversation->id,
             'type' => $conversation->type,
             'title' => $conversation->displayTitle($user),
             'task_title' => $conversation->task?->title,
-            'participants' => $conversation->participants->pluck('name')->all(),
+            'participants' => $conversation->participants
+                ->reject(fn ($p) => ($p->pivot->role ?? null) === 'observer')
+                ->pluck('name')->values()->all(),
             'messages' => $messages->map(fn ($m) => [
                 'id' => $m->id,
                 'sender' => $m->sender?->name ?? 'System',
@@ -164,6 +187,9 @@ class Inbox extends Page
                 'pinned' => (bool) $m->is_pinned,
                 'edited' => (bool) $m->edited_at,
                 'own' => $m->sender_id === $user->id,
+                // V110: pin button sobai dekhto, service sudhu
+                // sender/OM ke dito — click e error asto.
+                'can_pin' => $m->sender_id === $user->id || $this->isManager,
                 'at' => $m->created_at?->copy()->setTimezone('Asia/Dhaka')->format('d M, g:i A'),
                 'mentions' => $m->mentions->pluck('name')->all(),
                 'attachments' => $m->attachments->map(fn ($a) => [

@@ -72,14 +72,15 @@ class Broadcast extends Page
         ])->all();
 
         $this->recent = Conversation::query()->where('type', 'broadcast')
-            ->with('latestMessage')->orderByDesc('last_message_at')->limit(10)->get()
+            ->with('firstMessage')->orderByDesc('last_message_at')->limit(10)->get()
             ->map(function (Conversation $c) use ($conversations) {
                 $receipts = $conversations->readReceipts($c);
 
                 return [
                     'id' => $c->id,
                     'title' => $c->title,
-                    'body' => $c->latestMessage?->body,
+                    // V117: reply ele ghoshona bodle jeto.
+                    'body' => $c->firstMessage?->body,
                     'at' => $c->last_message_at?->diffForHumans(),
                     'read_count' => $receipts->where('has_read', true)->count(),
                     'total' => $receipts->count(),

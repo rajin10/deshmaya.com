@@ -64,7 +64,7 @@ class ActionCentre extends Page
 
         $result = $actions->forUser($user);
         $type = QueryParam::string(request()->query('type'));
-        $this->typeFilter = in_array($type, ['approval', 'quality', 'overdue', 'blocked', 'not_started', 'missing_check_in', 'missing_daily_update', 'urgent_message', 'intake'], true) ? $type : '';
+        $this->typeFilter = in_array($type, ['approval', 'quality', 'overdue', 'blocked', 'not_started', 'missing_check_in', 'missing_daily_update', 'urgent_message', 'intake', 'payment_due', 'payroll_draft'], true) ? $type : '';
         $this->items = $this->typeFilter === ''
             ? $result['items']->all()
             : $result['items']->where('type', $this->typeFilter)->values()->all();

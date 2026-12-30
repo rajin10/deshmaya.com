@@ -14,6 +14,7 @@ use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -40,9 +41,15 @@ class QualityExportOps extends Page
 
     public array $shipments = [];
 
+    public int $shipmentsTotal = 0;
+
     public array $qa = [];
 
+    public int $qaTotal = 0;
+
     public array $qualityChecks = [];
+
+    public int $qualityChecksTotal = 0;
 
     public array $exportProgress = [];
 
@@ -55,9 +62,30 @@ class QualityExportOps extends Page
     {
         $user = Auth::user();
 
-        return (bool) $user && ($user->is_admin
+        // V123: deactivated account purono session diye page/
+        // toggleHold write korte parto — canAccessPanel er
+        // motoi is_active false hole badha (null = active).
+        return (bool) $user && $user->is_active !== false
+            && ($user->is_admin
             || $user->role === StaffRole::QualityExport
             || $user->role === StaffRole::OperationManager);
+    }
+
+    /** V118: legacy field e contact thakle display mask. */
+    private function maskContact(?string $value): ?string
+    {
+        return \App\Support\ContactGuard::mask($value);
+    }
+
+    private function maskText(?string $value): ?string
+    {
+        return \App\Support\ContactGuard::maskText($value);
+    }
+
+    /** Edit input e raw contact dekhano jabe na; faka thakbe. */
+    private function inputValue(?string $value): ?string
+    {
+        return \App\Support\ContactGuard::contains($value) ? '' : $value;
     }
 
     public function mount(): void
@@ -67,8 +95,15 @@ class QualityExportOps extends Page
             return;
         }
 
+        // V125: future-created shipment/QC count/list e asto.
+        $notFuture = fn ($q) => $q->where(fn ($w) => $w
+            ->whereNull('created_at')->orWhere('created_at', '<=', now()));
+        // V131: legacy 'Held' pipeline e Other, pulse e held —
+        // norm status diyei count.
         $counts = Schema::hasTable('shipments')
-            ? Shipment::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status')
+            ? Shipment::query()->tap($notFuture)
+                ->selectRaw('LOWER(TRIM(status)) as status, count(*) as total')
+                ->groupByRaw('LOWER(TRIM(status))')->pluck('total', 'status')
             : collect();
 
         $this->pipeline = [];
@@ -80,18 +115,42 @@ class QualityExportOps extends Page
             ];
         }
 
+        // V116: legacy status pipeline e chilo na — row jog
+        // total er sathe milto na.
+        $legacyTotal = (int) collect($counts)
+            ->reject(fn ($total, $status) => in_array($status, Shipment::STATUSES, true))
+            ->sum();
+        if ($legacyTotal > 0) {
+            $this->pipeline[] = [
+                'status' => 'other', 'label' => 'Other (legacy)',
+                'total' => $legacyTotal,
+            ];
+        }
+
+        $this->shipmentsTotal = (int) collect($counts)->sum();
         $shipmentModels = Schema::hasTable('shipments')
             // V103: active age — purono held shipment 20 delivered
             // er niche hariye gele release kora jeto na.
-            ? Shipment::query()
-                ->orderByRaw("CASE WHEN status = 'delivered' THEN 1 ELSE 0 END")
-                ->latest()->limit(20)->get()
+            // Limit 100; er beshi hole blade e "showing X of Y".
+            ? Shipment::query()->tap($notFuture)
+                ->orderByRaw("CASE WHEN LOWER(TRIM(status)) = 'delivered' THEN 1 ELSE 0 END")
+                // V115: overdue ETA age — age newest first e
+                // 10 din overdue in-transit niche lukiye thakto.
+                // V119: arrival-only overdue sob ETA row er
+                // niche porto (Sales V116 er moto coalesce).
+                ->orderByRaw('COALESCE(eta, arrival_date) is null')
+                ->orderByRaw('COALESCE(eta, arrival_date)')
+                ->latest()->limit(100)->get()
             : collect();
 
         // Export step + document ticks, one query for all shipments.
         $checks = Schema::hasTable('shipment_checks') && $shipmentModels->isNotEmpty()
+            // V124: legacy duplicate tick row thakle first()
+            // jeta peto setai dekhaito — sobcheye notun tai asol.
             ? ShipmentCheck::query()->whereIn('shipment_id', $shipmentModels->pluck('id'))
-                ->with('doneBy:id,name')->get()->groupBy('shipment_id')
+                ->with('doneBy:id,name')
+                ->orderByDesc('updated_at')->orderByDesc('id')
+                ->get()->groupBy('shipment_id')
             : collect();
 
         $tickRows = function (array $items, $rows, string $kind) {
@@ -104,7 +163,12 @@ class QualityExportOps extends Page
                     'by' => $row?->is_done ? ($row->doneBy?->name ?? '—') : null,
                     'when' => $row?->is_done && $row->done_at
                         ? $row->done_at->timezone('Asia/Dhaka')->format('d M, h:i A') : null,
-                    'note' => $row?->note,
+                    // V118: legacy tick note eo contact thakte pare.
+                    'note' => $this->maskText($row?->note),
+                    // V119: tick note edit input (masked hole faka).
+                    'note_input' => $this->inputValue($row?->note) ?? '',
+                    // V122: note form er stale stamp.
+                    'note_updated_at' => $row?->updated_at?->toDateTimeString(),
                 ];
             })->all();
         };
@@ -115,65 +179,161 @@ class QualityExportOps extends Page
             $docs = $tickRows(Shipment::DOCUMENTS, $rows, 'document');
             $pct = fn (array $list) => (int) round(collect($list)->where('done', true)->count() / max(1, count($list)) * 100);
 
+            // V118: legacy product/destination/origin/note e
+            // contact thakle display masked; edit input eo raw
+            // dekhano jabe na (faka thakbe, "Hidden" save hobe na).
+            $rawProduct = $s->product_name ?: $s->product;
+            $rawDestination = $s->destination ?: $s->country;
+
             return [
                 'id' => $s->id,
-                'product' => $s->product_name ?: $s->product ?: 'Shipment #'.$s->id,
-                'destination' => $s->destination ?: $s->country,
-                'origin' => $s->origin,
-                'route' => trim(($s->origin ?: 'Bangladesh').' → '.($s->destination ?: $s->country ?: '—')),
-                'status' => $s->status,
-                'status_label' => $s->statusLabel(),
+                'product' => $this->maskContact($rawProduct) ?: 'Shipment #'.$s->id,
+                // V115: placeholder label edit input e boshe save
+                // hole "Shipment #5" asol product hoye jeto.
+                'product_input' => $this->inputValue($rawProduct) ?: '',
+                // V130: legacy "Delivered" overdue dekhaito.
+                'overdue' => strtolower(trim((string) $s->status)) !== 'delivered'
+                    && ($s->eta ?? $s->arrival_date)
+                    && ($s->eta ?? $s->arrival_date)->toDateString()
+                        < now('Asia/Dhaka')->toDateString(),
+                'destination' => $this->maskContact($rawDestination),
+                'destination_input' => $this->inputValue($rawDestination),
+                'origin' => $this->maskContact($s->origin),
+                'origin_input' => $this->inputValue($s->origin),
+                'route' => trim(($this->maskContact($s->origin) ?: 'Bangladesh').' → '.($this->maskContact($rawDestination) ?: '—')),
+                // V119: legacy status raw snapshot/form e jeto.
+                // V131: known variant ('Held') canonical status —
+                // na hole tick/hold/edit lock ulta-palta hoto.
+                'status' => in_array(strtolower(trim((string) $s->status)),
+                    Shipment::STATUSES, true)
+                    ? strtolower(trim((string) $s->status))
+                    : \App\Support\ContactGuard::statusToken(
+                        $s->status, Shipment::STATUSES),
+                'status_label' => $this->maskContact($s->statusLabel()) ?: 'No status',
                 'eta' => $s->eta?->format('d M Y') ?? $s->arrival_date?->format('d M Y') ?? '—',
+                // V124: arrival date ke ETA bola hoto (BD page e
+                // V122 fix, Quality te baki chilo).
+                'eta_label' => $s->eta ? 'ETA' : ($s->arrival_date ? 'Arrival' : 'ETA'),
                 'eta_input' => $s->eta?->format('Y-m-d'),
                 'departure_input' => $s->departure_date?->format('Y-m-d'),
                 'arrival_input' => $s->arrival_date?->format('Y-m-d'),
-                'note' => $s->note,
+                'note' => $this->maskText($s->note),
+                'note_input' => $this->inputValue($s->note),
+                // V109: edit form er stale guard stamp.
+                'updated_at' => $s->updated_at?->toDateTimeString(),
                 'steps' => $steps, 'steps_percent' => $pct($steps),
                 'documents' => $docs, 'documents_percent' => $pct($docs),
             ];
         })->all();
 
+        // V109: QC list cap 10 silent chilo — total blade e.
+        $this->qualityChecksTotal = Schema::hasTable('quality_checks')
+            ? QualityCheck::query()->tap($notFuture)->count() : 0;
         $this->qualityChecks = Schema::hasTable('quality_checks')
-            ? QualityCheck::query()->with('checkedBy:id,name')->latest()->limit(10)->get()
+            ? QualityCheck::query()->tap($notFuture)->with(['checkedBy:id,name',
+                    'shipment:id,product_name,product,destination,country,status'])
+                ->latest()->orderByDesc('id')->limit(10)->get()
+                // V118: legacy QC product/grade/note masked.
                 ->map(fn (QualityCheck $c) => [
-                    'product' => $c->product,
-                    'grade' => $c->grade,
-                    'note' => $c->note,
-                    'decision' => ucfirst($c->decision),
-                    'score' => $c->score,
+                    'product' => $this->maskContact($c->product),
+                    'grade' => $this->maskContact($c->grade),
+                    'note' => $this->maskText($c->note),
+                    // V121: unknown/legacy decision raw dekhano
+                    // jabe na — known label, na hole Hidden.
+                    'decision' => in_array($c->decision, QualityCheck::DECISIONS, true)
+                        ? ucfirst($c->decision) : 'Hidden',
+                    // V122: legacy score 1-5 er baire hole raw na.
+                    'score' => $c->score !== null && $c->score >= 1 && $c->score <= 5 ? (int) $c->score : null,
                     'by' => $c->checkedBy?->name ?? '—',
                     'when' => $c->created_at?->timezone('Asia/Dhaka')->format('d M, h:i A'),
+                    // V115: kon shipment e hold, history te bojha jeto na.
+                    'shipment_label' => $c->shipment
+                        ? '#'.$c->shipment->id.' · '
+                            .($this->maskContact($c->shipment->product_name ?: $c->shipment->product) ?: '—')
+                            .' → '.($this->maskContact($c->shipment->destination ?: $c->shipment->country) ?: '—')
+                            .(filled(trim((string) $c->shipment->status))
+                                ? ' ('.$this->maskContact(str_replace('_', ' ', (string) $c->shipment->status)).')'
+                                : '')
+                        : null,
                 ])->all()
             : [];
 
-        // Export progress: active shipment gulor average step/document %.
-        $active = collect($this->shipments)->where('status', '!=', 'delivered');
+        // Export progress: SOB active shipment er average
+        // step/document %. Age list er limit (20) er moddhe
+        // thaka shipment diyei count/average hoto — 20 er
+        // beshi active thakle progress vul dekhato.
+        $activeIds = Schema::hasTable('shipments')
+            ? Shipment::query()->tap($notFuture)
+                // V130: legacy "Delivered" active progress e dhukto.
+                ->where(fn ($q) => $q->whereRaw("LOWER(TRIM(status)) != 'delivered'")
+                    ->orWhereNull('status'))
+                ->pluck('id')
+            : collect();
+        $activeChecks = Schema::hasTable('shipment_checks') && $activeIds->isNotEmpty()
+            ? ShipmentCheck::query()->whereIn('shipment_id', $activeIds)
+                ->orderByDesc('updated_at')->orderByDesc('id')
+                ->get()->groupBy('shipment_id')
+            : collect();
+        $percentFor = function (array $items, string $kind) use ($activeIds, $activeChecks) {
+            return $activeIds->map(function ($id) use ($items, $kind, $activeChecks) {
+                // V124: duplicate tick er purono done row percent
+                // e count hoto, list e notun not-done dekhaito —
+                // jog milto na. Proti key te notun row tai dhoro.
+                $done = collect($activeChecks[$id] ?? [])
+                    ->unique(fn ($c) => $c->kind.'|'.$c->item_key)
+                    ->filter(fn ($c) => $c->kind === $kind && $c->is_done
+                        && array_key_exists($c->item_key, $items))
+                    ->count();
+
+                return (int) round($done / max(1, count($items)) * 100);
+            });
+        };
+        // V115: sob delivered holeo demo 67/60 dekhato —
+        // demo sudhu ekdom shipment na thakle.
         $this->exportProgress = [
-            'demo' => $active->isEmpty(),
-            'steps_percent' => $active->isEmpty() ? 67 : (int) round($active->avg('steps_percent')),
-            'documents_percent' => $active->isEmpty() ? 60 : (int) round($active->avg('documents_percent')),
-            'active' => $active->count(),
+            'demo' => $this->shipmentsTotal === 0,
+            'steps_percent' => $this->shipmentsTotal === 0 ? 67
+                : ($activeIds->isEmpty() ? 0
+                    : (int) round($percentFor(Shipment::STEPS, 'step')->avg())),
+            'documents_percent' => $this->shipmentsTotal === 0 ? 60
+                : ($activeIds->isEmpty() ? 0
+                    : (int) round($percentFor(Shipment::DOCUMENTS, 'document')->avg())),
+            'active' => $activeIds->count(),
         ];
 
+        // V127: future QA total/list e asto, demo badge muchto.
+        $this->qaTotal = Schema::hasTable('qa_reviews')
+            ? QaReview::query()->tap($notFuture)->count() : 0;
         $this->qa = Schema::hasTable('qa_reviews')
-            ? QaReview::query()->with(['task:id,title', 'reviewer:id,name'])->latest()->limit(10)->get()
+            ? QaReview::query()->tap($notFuture)->with(['task:id,title', 'reviewer:id,name'])->latest()->orderByDesc('id')->limit(10)->get()
                 ->map(fn (QaReview $r) => [
-                    'task' => $r->task?->title ?? 'Task #'.$r->task_id,
-                    'decision' => ucfirst((string) $r->decision),
-                    'score' => $r->score,
+                    // V120: task title e contact thakle raw asto.
+                    'task' => $this->maskText($r->task?->title) ?: 'Task #'.$r->task_id,
+                    // V121: QC er motoi QA decision known-only.
+                    'decision' => in_array($r->decision, QaReview::DECISIONS, true)
+                        ? ucfirst((string) $r->decision) : 'Hidden',
+                    'score' => $r->score !== null && $r->score >= 1 && $r->score <= 5 ? (int) $r->score : null,
                     'reviewer' => $r->reviewer?->name ?? '—',
                     'when' => $r->created_at?->timezone('Asia/Dhaka')->format('d M, h:i A'),
                 ])->all()
             : [];
 
+        // V130: legacy "Held"/"Packing" pulse e porto na.
+        $pulseCount = fn (array $names) => (int) collect($counts)
+            ->filter(fn ($total, $status) => in_array(
+                strtolower(trim((string) $status)), $names, true))->sum();
         $this->pulse = [
-            'held' => (int) ($counts['held'] ?? 0),
-            'packing' => (int) ($counts['packing'] ?? 0),
-            'in_transit' => (int) ($counts['in_transit'] ?? 0) + (int) ($counts['shipped'] ?? 0),
+            'held' => $pulseCount(['held']),
+            'packing' => $pulseCount(['packing']),
+            'in_transit' => $pulseCount(['in_transit', 'shipped']),
+            // V128: future created_at task pulse/chart e
+            // asto (shipment/QC te bad chilo, task e na).
             'qa_waiting' => Schema::hasTable('tasks')
-                ? Task::whereIn('status', ['submitted', 'qa_review'])->count() : 0,
+                ? Task::query()->tap($notFuture)
+                    ->whereIn('status', ['submitted', 'qa_review'])->count() : 0,
             'my_open' => Schema::hasTable('tasks')
-                ? Task::where('assigned_to', $user->id)->whereIn('status', Task::OPEN_STATUSES)->count() : 0,
+                ? Task::query()->tap($notFuture)->where('assigned_to', $user->id)
+                    ->whereIn('status', Task::OPEN_STATUSES)->count() : 0,
             'products' => Schema::hasTable('products') ? Product::active()->count() : 0,
         ];
 
@@ -188,6 +348,10 @@ class QualityExportOps extends Page
      */
     private function buildCharts($user, $counts): array
     {
+        // V127: $notFuture sudhu mount() e chilo — chart e
+        // undefined variable, puro Quality page crash korto.
+        $notFuture = fn ($q) => $q->where(fn ($w) => $w
+            ->whereNull('created_at')->orWhere('created_at', '<=', now()));
         $bar = function (array $rows): array {
             $max = max(1, ...array_map(fn ($r) => (int) $r['total'], $rows ?: [['total' => 0]]));
             foreach ($rows as &$row) {
@@ -200,35 +364,74 @@ class QualityExportOps extends Page
         $shipmentTotal = (int) collect($counts)->sum();
         $pipelineRows = collect($this->pipeline)->map(fn ($s) => [
             'label' => $s['label'], 'total' => $s['total'],
-            'class' => $s['status'] === 'held' ? 'dm-bar-alert' : ($s['status'] === 'packing' ? 'dm-bar-warn' : ''),
+            'class' => $s['status'] === 'held' ? 'dm-bar-alert'
+                : (in_array($s['status'], ['packing', 'other'], true) ? 'dm-bar-warn' : ''),
         ])->all();
 
         $qaCounts = Schema::hasTable('qa_reviews')
-            ? QaReview::query()->where('created_at', '>=', now()->subDays(30))
-                ->selectRaw('decision, count(*) as total, avg(score) as avg_score')
+            ? QaReview::query()->whereBetween('created_at', [now()->subDays(30), now()])
+                // count(score) null score bad dey; avg(score) o.
+                // V122: legacy score average 5 er beshi banato.
+                ->selectRaw('decision, count(*) as total, count(case when score between 1 and 5 then 1 end) as scored_total, avg(case when score between 1 and 5 then score end) as avg_score')
                 ->groupBy('decision')->get()->keyBy('decision')
             : collect();
         $qaTotal = (int) $qaCounts->sum('total');
+        // V115: 30 din e QA na thakle demo asto, niche real
+        // purono decision thakleo. Demo sudhu all-time 0 hole.
+        $qaAllTime = Schema::hasTable('qa_reviews')
+            ? QaReview::query()->tap($notFuture)->count() : 0; // V127
         $qaRows = collect(QaReview::DECISIONS)->map(fn ($d) => [
             'label' => ucfirst($d),
             'total' => (int) ($qaCounts[$d]->total ?? 0),
             'class' => $d === 'rework' ? 'dm-bar-warn' : '',
         ])->all();
-        $avgScore = $qaTotal > 0
-            ? round((float) $qaCounts->sum(fn ($r) => (float) ($r->avg_score ?? 0) * (int) $r->total) / $qaTotal, 1)
+        // V121: legacy QA decision chart theke hariye jeto —
+        // row jog total/average er sathe milto na. Other dao.
+        $qaLegacy = (int) $qaCounts
+            ->reject(fn ($r, $d) => in_array($d, QaReview::DECISIONS, true))
+            ->sum('total');
+        if ($qaLegacy > 0) {
+            $qaRows[] = ['label' => 'Other', 'total' => $qaLegacy,
+                'class' => 'dm-bar-warn'];
+        }
+        // Average er denominator sudhu score deya review:
+        // score chara review count korle average kom dekhato.
+        $qaScored = (int) $qaCounts->sum('scored_total');
+        $avgScore = $qaScored > 0
+            ? round((float) $qaCounts->sum(fn ($r) => (float) ($r->avg_score ?? 0) * (int) ($r->scored_total ?? 0)) / $qaScored, 1)
             : null;
 
-        $destinations = Schema::hasTable('shipments')
-            ? Shipment::query()->selectRaw('destination, country, count(*) as total')
+        // V114: destination variant ("United Kingdom" /
+        // "united  kingdom" / NBSP) alada bar hoto.
+        $destinationRows = Schema::hasTable('shipments')
+            ? Shipment::query()->tap($notFuture)->selectRaw('destination, country, count(*) as total') // V126: chart total er sathe milto na
                 ->groupBy('destination', 'country')->get()
-                ->groupBy(fn ($r) => $r->destination ?: $r->country ?: '—')
-                ->map(fn ($g, $name) => ['label' => (string) $name, 'total' => (int) $g->sum('total'), 'class' => ''])
-                ->sortByDesc('total')->take(5)->values()->all()
-            : [];
+                ->groupBy(fn ($r) => \App\Support\TextGuard::normKey(
+                    $r->destination ?: $r->country) ?: '—')
+                ->map(fn ($g) => [
+                    // V118: legacy destination contact-like hole mask.
+                    'label' => (string) ($this->maskContact($g->sortByDesc('total')->first()->destination
+                        ?: $g->sortByDesc('total')->first()->country) ?: '—'),
+                    'total' => (int) $g->sum('total'), 'class' => ''])
+                // V121: masked destination prottekta alada
+                // "Hidden" bar hoto — ek bucket e jog koro.
+                ->groupBy('label')
+                ->map(fn ($g, $label) => ['label' => (string) $label,
+                    'total' => (int) $g->sum('total'), 'class' => ''])
+                ->sortByDesc('total')->values()
+            : collect();
+        // V121: top 5 er baire shipment hariye jeto — baki
+        // sob "Other" row te, total er sathe mile jabe.
+        $destinations = $destinationRows->take(5)->all();
+        $destinationRest = (int) $destinationRows->slice(5)->sum('total');
+        if ($destinationRest > 0) {
+            $destinations[] = ['label' => 'Other',
+                'total' => $destinationRest, 'class' => 'dm-bar-warn'];
+        }
 
         $weekStart = now('Asia/Dhaka')->subDays(6)->startOfDay();
         $byDay = Schema::hasTable('shipments')
-            ? Shipment::query()->where('created_at', '>=', $weekStart->copy()->utc())
+            ? Shipment::query()->whereBetween('created_at', [$weekStart->copy()->utc(), now()])
                 ->pluck('created_at')
                 ->countBy(fn ($at) => $at->copy()->setTimezone('Asia/Dhaka')->format('Y-m-d'))
             : collect();
@@ -239,17 +442,34 @@ class QualityExportOps extends Page
         })->all();
 
         $taskCounts = Schema::hasTable('tasks')
-            ? Task::where('assigned_to', $user->id)
+            ? Task::query()->tap($notFuture)->where('assigned_to', $user->id)
                 ->selectRaw('status, count(*) as total')->groupBy('status')
                 ->pluck('total', 'status')
             : collect();
-        $taskTotal = (int) collect($taskCounts)->sum();
-        $taskRows = collect(['new', 'accepted', 'in_progress', 'submitted', 'rework', 'approved'])
+        // V120: sudhu cancelled task thakle chart sob 0 real
+        // dekhaito, Demo badge asto na. Cancelled bad diye hisab.
+        $taskTotal = (int) collect($taskCounts)->sum()
+            - (int) ($taskCounts['cancelled'] ?? 0);
+        // V116: blocked/qa_review chart e chilo na — task
+        // hariye jeto. Cancelled bad diye sob status.
+        $taskRows = collect(Task::STATUSES)
+            ->reject(fn ($s) => $s === 'cancelled')
             ->map(fn ($s) => [
-                'label' => ucwords(str_replace('_', ' ', $s)),
+                'label' => $s === 'qa_review' ? 'QA review'
+                    : ucwords(str_replace('_', ' ', $s)),
                 'total' => (int) ($taskCounts[$s] ?? 0),
-                'class' => $s === 'rework' ? 'dm-bar-warn' : '',
-            ])->all();
+                'class' => $s === 'blocked' ? 'dm-bar-alert'
+                    : (in_array($s, ['rework', 'qa_review'], true) ? 'dm-bar-warn' : ''),
+            ])->values()->all();
+        // V121: legacy task status chart e chilo na, kintu
+        // total e chilo — all-zero real chart, demo o na.
+        $taskLegacy = (int) collect($taskCounts)
+            ->reject(fn ($t, $s) => in_array($s, Task::STATUSES, true))
+            ->sum();
+        if ($taskLegacy > 0) {
+            $taskRows[] = ['label' => 'Other', 'total' => $taskLegacy,
+                'class' => 'dm-bar-warn'];
+        }
 
         $demo = fn (array $rows, array $values) => collect($rows)->values()
             ->map(fn ($r, $i) => [...$r, 'total' => $values[$i] ?? 0])->all();
@@ -257,9 +477,11 @@ class QualityExportOps extends Page
         return [
             'pipeline' => ['demo' => $shipmentTotal === 0,
                 'rows' => $bar($shipmentTotal === 0 ? $demo($pipelineRows, [4, 6, 3, 2, 5, 1]) : $pipelineRows)],
-            'qa' => ['demo' => $qaTotal === 0, 'avg_score' => $avgScore,
-                'rows' => $bar($qaTotal === 0 ? $demo($qaRows, [8, 2]) : $qaRows)],
+            'qa' => ['demo' => $qaAllTime === 0, 'avg_score' => $avgScore,
+                'rows' => $bar($qaAllTime === 0 ? $demo($qaRows, [8, 2]) : $qaRows)],
+            // V121: total blade er "showing X of Y" note er jonno.
             'destinations' => ['demo' => $shipmentTotal === 0,
+                'total' => $shipmentTotal,
                 'rows' => $bar($shipmentTotal === 0
                     ? [['label' => 'United Kingdom', 'total' => 6, 'class' => ''],
                         ['label' => 'Malaysia', 'total' => 4, 'class' => ''],
@@ -268,44 +490,84 @@ class QualityExportOps extends Page
             'week' => ['demo' => $shipmentTotal === 0,
                 'rows' => $bar($shipmentTotal === 0 ? $demo($weekRows, [1, 2, 1, 3, 2, 4, 2]) : $weekRows)],
             'tasks' => ['demo' => $taskTotal === 0,
-                'rows' => $bar($taskTotal === 0 ? $demo($taskRows, [2, 1, 3, 1, 1, 5]) : $taskRows)],
+                'rows' => $bar($taskTotal === 0 ? $demo($taskRows, [2, 1, 3, 0, 1, 1, 5, 1]) : $taskRows)],
         ];
     }
 
     /** Quality hold / release — the one sensitive flag this role holds. */
-    public function toggleHold(int $shipmentId): void
+    public function toggleHold(int $shipmentId, ?string $expected = null, ?string $expectedUpdatedAt = null): void
     {
         abort_unless(static::canAccess(), 403);
 
-        $shipment = Shipment::findOrFail($shipmentId);
-        $user = Auth::user();
-        $stamp = now('Asia/Dhaka')->format('d M Y, h:i A');
+        // V118: lock chara duijon ek sathe hold/release korle
+        // stale check purono snapshot e pass kore ulta hoto.
+        // Locked row te sob check abar; flash/mount commit er pore.
+        [$flashKey, $message] = DB::transaction(function () use ($shipmentId, $expected, $expectedUpdatedAt) {
+            $shipment = Shipment::query()->whereKey($shipmentId)
+                ->lockForUpdate()->firstOrFail();
+            if ($shipment->created_at && $shipment->created_at->gt(now())) {
+                return ['quality_error', 'Shipment not found. Refresh the page.'];
+            }
+            // V108: stale page e hold click ulta hoye release kore
+            // dito. Page jeta dekheche seta na mille kichu hobe na.
+            if ($expected !== null && $shipment->status !== $expected
+                && ! \App\Support\ContactGuard::statusMatches(
+                    $expected, $shipment->status, Shipment::STATUSES)) {
+                return ['quality_error', 'Shipment changed just now — please check the new status.'];
+            }
+            // V121: status ghure abar ager jaygay ele (hold ->
+            // release -> hold) stale page er expected status
+            // mile jeto, click e ulta toggle hoto. Stamp check;
+            // stamp na pathale purono call ager motoi cholbe.
+            if (is_string($expectedUpdatedAt) && $expectedUpdatedAt !== ''
+                && $expectedUpdatedAt !== $shipment->updated_at?->toDateTimeString()) {
+                return ['quality_error', 'Changed in another tab. Refresh the page.'];
+            }
+            $user = Auth::user();
+            $beforeStatus = $shipment->status;
 
-        // V103: hold shudhu planned/packing theke — delivered/shipped
-        // shipment hold hoye status noshto hoto. Release packing e.
-        if ($shipment->status === 'held') {
-            $shipment->status = 'packing';
-            $note = "Quality hold released by {$user->name} ({$stamp})";
-            $message = 'Hold released — shipment back to packing.';
-        } elseif (in_array($shipment->status, ['planned', 'packing'], true)) {
-            $shipment->status = 'held';
-            $note = "Quality hold by {$user->name} ({$stamp})";
-            $message = 'Shipment on quality hold.';
-        } else {
-            session()->flash('quality_status', 'This shipment already left — quality hold is not possible now.');
-            $this->mount();
+            // V103: hold shudhu planned/packing theke — delivered/shipped
+            // shipment hold hoye status noshto hoto. Release packing e.
+            // V131: legacy 'Held'/'Packing ' toggle e atke jeto.
+            $normStatus = strtolower(trim((string) $shipment->status));
+            if ($normStatus === 'held') {
+                // V117: planned theke hold hole release e packing
+                // hoye jeto, packing shuru-i hoy ni. Hold er ager
+                // status audit theke ferot (packing hole packing-i).
+                $preHold = null;
+                try {
+                    if (Schema::hasTable('audit_logs')) {
+                        $lastHold = \App\Models\AuditLog::query()
+                            ->where('action', 'shipment.quality_hold')
+                            ->where('subject_type', Shipment::class)
+                            ->where('subject_id', $shipment->id)
+                            ->latest('id')->first();
+                        $preHold = $lastHold?->before['status'] ?? null;
+                    }
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+                $shipment->status = in_array($preHold, ['planned', 'packing'], true)
+                    ? $preHold : 'packing';
+                $message = 'Hold released — shipment back to '.$shipment->status.'.';
+            } elseif (in_array($normStatus, ['planned', 'packing'], true)) {
+                $shipment->status = 'held';
+                $message = 'Shipment on quality hold.';
+            } else {
+                return ['quality_status', 'This shipment already left — quality hold is not possible now.'];
+            }
+            // V116: user note e stamp jog kore 500 char e kata
+            // hoto — note er suru hariye jeto. Hold/release ke
+            // koreche audit log ei thake, note untouched.
+            $shipment->save();
+            Audit::log('shipment.quality_hold', $shipment,
+                before: ['status' => $beforeStatus],
+                after: ['status' => $shipment->status], actor: $user);
 
-            return;
-        }
-        // V103: note column 500 char — stamp jog hote hote overflow
-        // crash hoto. Shesh ongsho rekhe cap; history audit log e.
-        $full = trim(($shipment->note ? $shipment->note.' | ' : '').$note);
-        $shipment->note = mb_strlen($full) > 500 ? mb_substr($full, -500) : $full;
-        $shipment->save();
-        Audit::log('shipment.quality_hold', $shipment,
-            after: ['status' => $shipment->status], actor: $user);
+            return ['quality_status', $message];
+        });
 
-        session()->flash('quality_status', $message);
+        session()->flash($flashKey, $message);
         $this->mount();
     }
 }

@@ -147,4 +147,59 @@ class AttendanceTest extends TestCase
         $this->assertSame(2, $totals['present_days']);
         $this->assertSame(1, $totals['leave_days']);
     }
+
+    public function test_v118_correction_checkout_closes_open_break(): void
+    {
+        $this->setDhakaTime('09:00:00');
+        $user = $this->staffUser();
+        $om = $this->staffUser(StaffRole::OperationManager);
+        $attendance = app(AttendanceService::class);
+        $session = $attendance->checkIn($user);
+
+        $this->setDhakaTime('13:00:00');
+        $attendance->startBreak($user);
+        $this->assertNotNull($session->fresh()->openBreak());
+
+        $corrected = $attendance->correct($session->fresh(), $om,
+            ['check_out_at' => Carbon::parse('2026-12-28 18:00:00', 'Asia/Dhaka')],
+            'Forgot checkout');
+
+        $break = $corrected->breaks->first();
+        $this->assertNotNull($break->ended_at);
+        $this->assertSame('18:00', $break->ended_at->copy()
+            ->setTimezone('Asia/Dhaka')->format('H:i'));
+        $this->assertSame(300, (int) $break->minutes);
+        // 09:00-18:00 = 540, break 300, worked 240.
+        $this->assertSame(240, (int) $corrected->worked_minutes);
+    }
+
+    public function test_v118_past_date_no_checkout_worked_zero_today_live(): void
+    {
+        $this->setDhakaTime('12:00:00');
+        $user = $this->staffUser();
+        $om = $this->staffUser(StaffRole::OperationManager);
+        $attendance = app(AttendanceService::class);
+
+        // Gotokal check-in, check-out nai: correction e aj
+        // porjonto live span save hobe na.
+        $past = AttendanceSession::create([
+            'user_id' => $user->id, 'work_date' => '2026-12-27',
+            'check_in_at' => Carbon::parse('2026-12-27 09:00:00', 'Asia/Dhaka')
+                ->utc()->format('Y-m-d H:i:s'),
+            'status' => 'present', 'worked_minutes' => 0,
+        ]);
+        $correctedPast = $attendance->correct($past, $om,
+            ['note' => 'Checked'], 'Review');
+        $this->assertSame(0, (int) $correctedPast->worked_minutes);
+
+        // Ajker khola session e live worked thakbe (onno
+        // user, karon gotokal er khola session check-in atkay).
+        $todayUser = $this->staffUser(StaffRole::Creative);
+        $this->setDhakaTime('09:00:00');
+        $today = $attendance->checkIn($todayUser);
+        $this->setDhakaTime('12:00:00');
+        $correctedToday = $attendance->correct($today->fresh(), $om,
+            ['note' => 'Checked'], 'Review');
+        $this->assertSame(180, (int) $correctedToday->worked_minutes);
+    }
 }

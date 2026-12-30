@@ -87,10 +87,10 @@ class ExportImportService
             throw new \DomainException('Payment export is Operation Manager / Accounts only.');
         }
 
-        [$fromAt, $toAt] = $this->range($from, $to);
+        [$fromAt, $toAt, $clamped] = $this->range($from, $to);
         $own = $manager ? null : $actor->id;
 
-        return match ($type) {
+        [$headers, $rows] = match ($type) {
             'attendance' => $this->attendanceRows($fromAt, $toAt, $own),
             'tasks' => $this->taskRows($fromAt, $toAt, $own),
             'daily_updates' => $this->updateRows($fromAt, $toAt, $own),
@@ -98,6 +98,16 @@ class ExportImportService
             'payslips' => $this->payslipRows($fromAt, $toAt, $own),
             'audit_log' => $this->auditRows($fromAt, $toAt),
         };
+
+        // V119: range clamp chupchap chilo — file complete mone
+        // hoto. Truncation marker er moto ekhaneo marker row.
+        if ($clamped) {
+            array_unshift($rows, array_pad(
+                ['# NOTE: date range was limited to 366 days (years 2000-2037). Export a smaller range for older rows.'],
+                count($headers), ''));
+        }
+
+        return [$headers, $rows];
     }
 
     public function auditExport(User $actor, string $type, int $rows): void
@@ -117,9 +127,12 @@ class ExportImportService
         $errors = [];
         $ok = 0;
         $seenCodes = [];
+        $seenEmails = [];
+        $seenAttendance = [];
 
         foreach ($rows as $i => $row) {
-            $rowErrors = $this->validateImportRow($type, $row, $seenCodes);
+            $rowErrors = $this->validateImportRow($type, $row, $seenCodes,
+                $seenEmails, $seenAttendance);
             if ($rowErrors) {
                 foreach ($rowErrors as $error) {
                     $errors[] = 'Row '.($i + 2).': '.$error;
@@ -143,9 +156,12 @@ class ExportImportService
         $this->assertImporter($actor, $type);
         $result = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => [], 'notes' => []];
         $seenCodes = [];
+        $seenEmails = [];
+        $seenAttendance = [];
 
         foreach ($rows as $i => $row) {
-            $rowErrors = $this->validateImportRow($type, $row, $seenCodes);
+            $rowErrors = $this->validateImportRow($type, $row, $seenCodes,
+                $seenEmails, $seenAttendance);
             if ($rowErrors) {
                 $result['skipped']++;
                 foreach ($rowErrors as $error) {
@@ -164,7 +180,9 @@ class ExportImportService
             } catch (\Throwable $e) {
                 report($e);
                 $result['skipped']++;
-                $result['errors'][] = 'Row '.($i + 2).': '.$e->getMessage();
+                // V114: raw SQL error OM ke dekhano hoto.
+                $result['errors'][] = 'Row '.($i + 2)
+                    .': could not save this row. Check duplicate email/code or date, then try again.';
             }
         }
 
@@ -194,7 +212,7 @@ class ExportImportService
      * @param  array<string, string>  $seenCodes
      * @return array<int, string>
      */
-    protected function validateImportRow(string $type, array $row, array &$seenCodes = []): array
+    protected function validateImportRow(string $type, array $row, array &$seenCodes = [], array &$seenEmails = [], array &$seenAttendance = []): array
     {
         $errors = [];
         $get = fn (string $key) => trim((string) ($row[$key] ?? ''));
@@ -212,8 +230,17 @@ class ExportImportService
         }
 
         if ($type === 'employees') {
-            if ($get('name') === '') {
+            if ($get('name') === ''
+                || \App\Support\TextGuard::invisibleOnly($get('name'))) {
                 $errors[] = 'name is required.';
+            }
+            // Name/designation sob dashboard e dekha jay —
+            // CSV diye phone/email bosale hidden phone bypass.
+            if (\App\Support\ContactGuard::contains($get('name'))) {
+                $errors[] = 'name cannot be a phone number or email.';
+            }
+            if (\App\Support\ContactGuard::contains($get('designation'))) {
+                $errors[] = 'designation cannot be a phone number or email.';
             }
             if (! filter_var($get('email'), FILTER_VALIDATE_EMAIL)) {
                 $errors[] = 'valid email is required.';
@@ -221,8 +248,40 @@ class ExportImportService
             if ($get('role') !== '' && ! StaffRole::tryFrom($get('role'))) {
                 $errors[] = 'role must be one of: '.implode(', ', array_column(StaffRole::cases(), 'value')).'.';
             }
-            foreach (['name', 'email', 'employee_code', 'designation', 'phone'] as $field) {
+            // V119: notun row e operation_manager dile CSV diyei
+            // full OM account banto (password+reason gate bypass).
+            // Age employee banao, role Employee page theke dao.
+            if ($get('role') === StaffRole::OperationManager->value
+                && filter_var($get('email'), FILTER_VALIDATE_EMAIL)
+                && ! $this->userByEmail($get('email'))) {
+                $errors[] = 'role operation_manager cannot be created by import — create the employee first, then set the role on the Employee page with password and reason.';
+            }
+            // V122: role blank + notun email = role-charai
+            // active orphan account banto. Existing user er
+            // blank role mane "keep" — seta thakbe.
+            if ($get('role') === ''
+                && filter_var($get('email'), FILTER_VALIDATE_EMAIL)
+                && ! $this->userByEmail($get('email'))) {
+                $errors[] = 'role is required for a new employee.';
+            }
+            foreach (['email', 'phone'] as $field) {
                 $tooLong($field);
+            }
+            // V122: import cap profile/edit cap er cheye boro
+            // chilo — 200-char name import hole pore profile
+            // save-i hoto na.
+            foreach (['name' => 120, 'designation' => 120, 'employee_code' => 40] as $field => $cap) {
+                if (mb_strlen($get($field)) > $cap) {
+                    $errors[] = $field.' is too long (max '.$cap.' characters).';
+                }
+            }
+            // V115: profile/employee-edit er phone rule ekhaneo —
+            // ajgubi lomba phone import hole employee nijer
+            // profile save korte parto na.
+            if ($get('phone') !== ''
+                && (mb_strlen($get('phone')) > 20
+                    || ! preg_match('/^\+?\(?(?:[0-9][\s\-()]*){5,14}[0-9]$/', $get('phone')))) {
+                $errors[] = 'phone must be a real phone number (max 20 characters).';
             }
             $code = $get('employee_code');
             if ($code !== '') {
@@ -238,6 +297,18 @@ class ExportImportService
                     $seenCodes[$key] = $email;
                 }
             }
+            // Ek file e ek email duibar thakle dry run "2 ok"
+            // bolto, confirm e porer row ager ta overwrite
+            // kore dito — prothom row er data hariye jeto.
+            if (filter_var($get('email'), FILTER_VALIDATE_EMAIL)) {
+                $emailKey = strtolower($get('email'));
+                if (isset($seenEmails[$emailKey])) {
+                    $errors[] = 'email '.$get('email')
+                        .' is used twice in this file. Keep one row per person.';
+                } elseif ($errors === []) {
+                    $seenEmails[$emailKey] = true;
+                }
+            }
         } elseif ($type === 'tasks') {
             if ($get('title') === '') {
                 $errors[] = 'title is required.';
@@ -245,16 +316,27 @@ class ExportImportService
             $tooLong('title');
             if (! filter_var($get('assignee_email'), FILTER_VALIDATE_EMAIL)) {
                 $errors[] = 'valid assignee_email is required.';
-            } elseif (! $this->userByEmail($get('assignee_email'))) {
+            } elseif (! ($assignee = $this->userByEmail($get('assignee_email')))) {
                 $errors[] = 'assignee not found for email '.$get('assignee_email').'.';
+            } elseif ($assignee->is_active === false
+                || ($assignee->role === null && ! $assignee->is_admin)) {
+                // V110: UI assign e inactive/no-role badha chilo,
+                // CSV import e chilo na — kaj hariye jeto.
+                $errors[] = 'assignee '.$get('assignee_email').' is not active staff.';
             }
-            if ($get('due_at') !== '' && ! strtotime($get('due_at'))) {
-                $errors[] = 'due_at is not a readable date/time.';
-            } elseif (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $get('due_at'), $m)
-                && ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
-                // strtotime rolls 2026-02-31 over to 3 March; the
-                // task would land on a day nobody typed.
-                $errors[] = 'due_at date does not exist (check the day/month).';
+            // V119: "next Friday" / "+3 days" pass korto, confirm
+            // onno dine hole deadline chupchap sore jeto; time
+            // range o check hoto na. Strict date/time sudhu.
+            if ($get('due_at') !== ''
+                && (! preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/', $get('due_at'), $m)
+                    // V121: year bound chilo na — 0999/2040 due
+                    // TIMESTAMP column e crash / hariye jeto.
+                    || (int) $m[1] < 2000 || (int) $m[1] > 2037
+                    || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])
+                    || (isset($m[4]) && $m[4] !== ''
+                        && ((int) $m[4] > 23 || (int) $m[5] > 59
+                            || (int) ($m[6] ?? 0) > 59)))) {
+                $errors[] = 'due_at must be YYYY-MM-DD or YYYY-MM-DD HH:MM (real date, years 2000-2037, 00:00-23:59).';
             }
             if ($get('priority') !== '' && ! in_array($get('priority'), Task::PRIORITIES, true)) {
                 $errors[] = 'priority must be low, normal, high or urgent.';
@@ -266,8 +348,26 @@ class ExportImportService
                 $errors[] = 'employee not found for email '.$get('email').'.';
             }
             if (! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $get('date'), $m)
+                // V121: 0999 attendance import hoye purono
+                // payroll/report e dhukto; year 2000-2037.
+                || (int) $m[1] < 2000 || (int) $m[1] > 2037
                 || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
-                $errors[] = 'date must be a real YYYY-MM-DD date.';
+                $errors[] = 'date must be a real YYYY-MM-DD date (years 2000-2037).';
+            } elseif ($get('date') > now($this->timezone())->toDateString()) {
+                // V110: future attendance import hoye payroll/
+                // report e dhuke jeto.
+                $errors[] = 'date cannot be in the future.';
+            }
+            // V110: check_out check_in er age hole worked 0,
+            // kintu present hishebe save hoto.
+            if ($get('check_in') !== '' && $get('check_out') !== ''
+                && preg_match('/^\d{1,2}:\d{2}/', $get('check_in'))
+                && preg_match('/^\d{1,2}:\d{2}/', $get('check_out'))) {
+                $toMin = fn (string $t) => ((int) explode(':', $t)[0]) * 60
+                    + (int) explode(':', $t)[1];
+                if ($toMin($get('check_out')) <= $toMin($get('check_in'))) {
+                    $errors[] = 'check_out must be after check_in.';
+                }
             }
             foreach (['check_in', 'check_out'] as $field) {
                 if ($get($field) === '') {
@@ -280,9 +380,63 @@ class ExportImportService
                     $errors[] = $field.' must be HH:MM (00:00-23:59).';
                 }
             }
+            // V117: ajker future time (10tay 23:59 check-out)
+            // import hoye future worked hour banto; ek side
+            // time purono onno side er sathe ulta holeo save hoto.
+            $nowLocal = now($this->timezone());
+            if ($get('date') === $nowLocal->toDateString()) {
+                foreach (['check_in', 'check_out'] as $field) {
+                    if (preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $get($field), $t)
+                        && sprintf('%02d:%02d:%02d', $t[1], $t[2], $t[3] ?? 0)
+                            > $nowLocal->format('H:i:s')) {
+                        $errors[] = $field.' cannot be in the future today.';
+                    }
+                }
+            }
+            $importUser = $this->userByEmail($get('email'));
+            if ($importUser && preg_match('/^\d{4}-\d{2}-\d{2}$/', $get('date'))) {
+                $existingSession = AttendanceSession::query()
+                    ->where('user_id', $importUser->id)
+                    ->whereDate('work_date', $get('date'))->first();
+                $effIn = $get('check_in') !== '' ? $get('check_in')
+                    : $existingSession?->check_in_at?->copy()
+                        ->setTimezone($this->timezone())->format('H:i:s');
+                $effOut = $get('check_out') !== '' ? $get('check_out')
+                    : $existingSession?->check_out_at?->copy()
+                        ->setTimezone($this->timezone())->format('H:i:s');
+                if ($effIn && $effOut
+                    && preg_match('/^\d{1,2}:\d{2}/', (string) $effIn)
+                    && preg_match('/^\d{1,2}:\d{2}/', (string) $effOut)
+                    && strtotime((string) $effOut) <= strtotime((string) $effIn)
+                    && ! ($get('check_in') !== '' && $get('check_out') !== '')) {
+                    $errors[] = 'check_in/check_out ulta hobe purono time er sathe — duita time-i pathao.';
+                }
+                // V123: sudhu email+date row (status/time sob
+                // faka) notun session e 'present' baniye dito —
+                // keu asole asheni, payroll e present. Purono
+                // session thakle blank mane keep, seta cholbe;
+                // blank status + time thakleo ager moto derive.
+                if (! $existingSession
+                    && $get('status') === ''
+                    && $get('check_in') === '' && $get('check_out') === '') {
+                    $errors[] = 'status or check_in/check_out is required — an email and date alone cannot mark present.';
+                }
+            }
             $statuses = ['present', 'late', 'absent', 'leave', 'half_day'];
             if ($get('status') !== '' && ! in_array($get('status'), $statuses, true)) {
                 $errors[] = 'status must be one of: '.implode(', ', $statuses).'.';
+            }
+            // Ek file e ekjon er ek din duibar thakle porer
+            // row ager time/status overwrite kore dito.
+            if (filter_var($get('email'), FILTER_VALIDATE_EMAIL)
+                && preg_match('/^\d{4}-\d{2}-\d{2}$/', $get('date'))) {
+                $dayKey = strtolower($get('email')).'|'.$get('date');
+                if (isset($seenAttendance[$dayKey])) {
+                    $errors[] = 'attendance for '.$get('email').' on '
+                        .$get('date').' is used twice in this file. Keep one row per day.';
+                } elseif ($errors === []) {
+                    $seenAttendance[$dayKey] = true;
+                }
             }
         }
 
@@ -328,15 +482,40 @@ class ExportImportService
     protected function importTask(User $actor, array $row): string
     {
         $assignee = $this->userByEmail(trim((string) $row['assignee_email']));
+        // V115: concurrent confirm / re-import e ek-i task
+        // duibar banto. Same actor er hubohu task 10 minute e
+        // thakle skip (recurring kaj pore abar import hobe).
+        $dueAt = ($row['due_at'] ?? '') !== ''
+            ? Carbon::parse(trim((string) $row['due_at']), $this->timezone())->utc() : null;
+        // V126: CSV import e buyer contact raw jeto non-Sales
+        // assignee er kache (create path e mask chilo).
+        $canSeeContact = in_array($assignee->role,
+            [\App\Enums\StaffRole::OperationManager, \App\Enums\StaffRole::SalesManager], true);
+        $mask = fn ($v) => $canSeeContact ? $v
+            : \App\Support\ContactGuard::maskText($v);
+        // V127: dedupe raw text diye hoto, stored masked —
+        // contact thakle re-import e duplicate banto.
+        $maskedTitle = $mask(trim((string) $row['title']));
+        $maskedBrief = $mask(trim((string) ($row['brief'] ?? '')) ?: null);
+        $duplicate = Task::query()
+            ->where('assigned_by', $actor->id)
+            ->where('assigned_to', $assignee->id)
+            ->where('title', $maskedTitle)
+            ->where('created_at', '>=', now()->subMinutes(10))
+            ->get()
+            ->contains(fn ($t) => ($t->brief ?? null) === $maskedBrief
+                && $t->due_at?->toDateTimeString() === $dueAt?->toDateTimeString());
+        if ($duplicate) {
+            return 'skipped';
+        }
         Task::create([
-            'title' => trim((string) $row['title']),
-            'brief' => trim((string) ($row['brief'] ?? '')) ?: null,
+            'title' => $maskedTitle,
+            'brief' => $maskedBrief,
             'assigned_to' => $assignee->id,
             'assigned_by' => $actor->id,
             'status' => 'new',
             'priority' => ($row['priority'] ?? '') !== '' ? trim((string) $row['priority']) : 'normal',
-            'due_at' => ($row['due_at'] ?? '') !== ''
-                ? Carbon::parse(trim((string) $row['due_at']), $this->timezone())->utc() : null,
+            'due_at' => $dueAt,
         ]);
 
         return 'created';
@@ -351,19 +530,58 @@ class ExportImportService
             ? Carbon::parse($date.' '.trim((string) $row['check_in']), $tz) : null;
         $checkOut = ($row['check_out'] ?? '') !== ''
             ? Carbon::parse($date.' '.trim((string) $row['check_out']), $tz) : null;
-        $worked = ($checkIn && $checkOut && $checkOut->gt($checkIn))
-            ? $checkIn->diffInMinutes($checkOut) : 0;
-
         $existing = AttendanceSession::query()
             ->where('user_id', $user->id)->whereDate('work_date', $date)->first();
+        // V115: blank cell mane keep (employee import er moto) —
+        // age sudhu status correction row asol check-in/out,
+        // worked/break/overtime muche dito.
+        // V116: ek side time dileo worked/break/overtime muche
+        // jeto. Effective time (notun ?? purono) diye worked;
+        // ek side hole purono break bad, break/overtime thake.
+        // Dui side-i notun holei break/overtime zero (V110).
+        $hasTimes = $checkIn !== null || $checkOut !== null;
+        $bothTimes = $checkIn !== null && $checkOut !== null;
+        $effectiveIn = $checkIn ?? $existing?->check_in_at;
+        $effectiveOut = $checkOut ?? $existing?->check_out_at;
+        $existingBreak = (int) ($existing?->break_minutes ?? 0);
+        $worked = ($effectiveIn && $effectiveOut && $effectiveOut->gt($effectiveIn))
+            ? max(0, (int) $effectiveIn->diffInMinutes($effectiveOut)
+                - ($bothTimes ? 0 : $existingBreak))
+            : 0;
+        // V110: overwrite e purono late/break/overtime
+        // theke jeto, notun time er sathe milto na.
+        // V116: check-in na bodlale late o thakbe.
+        // V117: import e late sobsomoy 0 chilo — 11tay
+        // check-in o late hoto na, payroll/report miss.
+        // V118: effective check-in thekei late (ek side
+        // bodlaleo stale late thakbe na), status blank ba
+        // present/late hole late diye derive (leave/absent
+        // explicit thakle setai), overtime recalculate er
+        // ek-i formula — age bothTimes e 0, ek side e stale.
+        $attendance = app(AttendanceService::class);
+        $lateMinutes = $effectiveIn
+            ? $attendance->lateMinutes($effectiveIn->copy()->utc())
+            : (int) ($existing?->late_minutes ?? 0);
+        $rowStatus = trim((string) ($row['status'] ?? ''));
+        $status = $rowStatus !== '' ? $rowStatus
+            : ($existing?->status ?? 'present');
+        if ($effectiveIn && in_array($status, ['present', 'late'], true)) {
+            $status = $lateMinutes > 0 ? 'late' : 'present';
+        }
         $data = [
             'user_id' => $user->id,
             'work_date' => $date,
-            'check_in_at' => $checkIn?->copy()->utc(),
-            'check_out_at' => $checkOut?->copy()->utc(),
-            'status' => ($row['status'] ?? '') !== '' ? trim((string) $row['status']) : 'present',
-            'worked_minutes' => $worked,
-            'note' => 'Imported from CSV',
+            'check_in_at' => $checkIn?->copy()->utc() ?? $existing?->check_in_at,
+            'check_out_at' => $checkOut?->copy()->utc() ?? $existing?->check_out_at,
+            'status' => $status,
+            'worked_minutes' => $hasTimes ? $worked : (int) ($existing?->worked_minutes ?? 0),
+            'late_minutes' => $lateMinutes,
+            'break_minutes' => $bothTimes ? 0 : $existingBreak,
+            'overtime_minutes' => $hasTimes
+                ? $attendance->overtimeMinutes($user->id, $date, $worked,
+                    $effectiveOut?->copy()->utc())
+                : (int) ($existing?->overtime_minutes ?? 0),
+            'note' => $existing?->note ?: 'Imported from CSV',
         ];
 
         if ($existing) {
@@ -406,9 +624,10 @@ class ExportImportService
         return (string) config('dashboard.attendance.timezone', 'Asia/Dhaka');
     }
 
-    /** @return array{0: Carbon, 1: Carbon} */
+    /** @return array{0: Carbon, 1: Carbon, 2: bool} */
     protected function range(?string $from, ?string $to): array
     {
+        $clamped = false;
         $tz = $this->timezone();
         $fromAt = $from && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)
             ? Carbon::parse($from, $tz)->startOfDay()
@@ -417,7 +636,28 @@ class ExportImportService
             ? Carbon::parse($to, $tz)->endOfDay()
             : Carbon::now($tz)->endOfMonth();
 
-        return [$fromAt, $toAt];
+        // V126: ek bound future/past hole ulta range e faka
+        // CSV asto ("no data" mone hoto). Bound swap + marker.
+        if ($fromAt->gt($toAt)) {
+            [$fromAt, $toAt] = [$toAt->copy()->startOfDay(), $fromAt->copy()->endOfDay()];
+            $clamped = true;
+        }
+        // V117: 2000-9999 range e payslip export 96k month
+        // array banaito. Range 366 din e simito, year sane.
+        if ($fromAt->year < 2000) {
+            $fromAt = Carbon::parse('2000-01-01', $tz)->startOfDay();
+            $clamped = true;
+        }
+        if ($toAt->year > 2037) {
+            $toAt = Carbon::parse('2037-12-31', $tz)->endOfDay();
+            $clamped = true;
+        }
+        if ($fromAt->diffInDays($toAt) > 366) {
+            $fromAt = $toAt->copy()->subDays(366)->startOfDay();
+            $clamped = true;
+        }
+
+        return [$fromAt, $toAt, $clamped];
     }
 
     protected function rows(string $table, array $headers, callable $fn): array
@@ -427,7 +667,17 @@ class ExportImportService
                 return [$headers, []];
             }
 
-            return [$headers, $fn()];
+            $rows = $fn();
+            // V110: 5000 cap chupchap chilo — file complete
+            // mone hoto. 5001 ana hoy, beshi hole marker row.
+            if (count($rows) > 5000) {
+                $rows = array_slice($rows, 0, 5000);
+                $rows[] = array_pad(
+                    ['# TRUNCATED: more than 5000 rows. Narrow the date range and export again.'],
+                    count($headers), '');
+            }
+
+            return [$headers, $rows];
         } catch (\Throwable $e) {
             report($e);
 
@@ -448,7 +698,7 @@ class ExportImportService
                 $q->where('user_id', $own);
             }
 
-            return $q->limit(5000)->get()->map(fn ($s) => [
+            return $q->limit(5001)->get()->map(fn ($s) => [
                 $s->work_date?->format('Y-m-d'), $s->user?->name, $s->user?->email, $s->status,
                 $s->check_in_at?->setTimezone($this->timezone())->format('Y-m-d H:i'),
                 $s->check_out_at?->setTimezone($this->timezone())->format('Y-m-d H:i'),
@@ -470,7 +720,7 @@ class ExportImportService
                 $q->where('assigned_to', $own);
             }
 
-            return $q->limit(5000)->get()->map(fn ($t) => [
+            return $q->limit(5001)->get()->map(fn ($t) => [
                 $t->id, $t->title, $t->assignee?->name, $t->assignee?->email, $t->status,
                 $t->priority, $t->due_at?->setTimezone($this->timezone())->format('Y-m-d H:i'),
                 $t->completed_at?->setTimezone($this->timezone())->format('Y-m-d H:i'),
@@ -489,9 +739,15 @@ class ExportImportService
                 ->orderBy('work_date');
             if ($own) {
                 $q->where('user_id', $own);
+            } else {
+                // V121: manager export e sobar draft update er
+                // lekha beriye jeto — team list e draft text
+                // hide (V120), CSV diyeo dekha jabe na. Nijer
+                // export e nijer draft thakbe.
+                $q->where('status', '!=', 'draft');
             }
 
-            return $q->limit(5000)->get()->map(fn ($u) => [
+            return $q->limit(5001)->get()->map(fn ($u) => [
                 $u->work_date?->format('Y-m-d'), $u->user?->name, $u->user?->email,
                 $u->status, $u->plan, $u->done, $u->blockers, $u->tomorrow,
             ])->all();
@@ -505,10 +761,14 @@ class ExportImportService
 
         return $this->rows('payments', $headers, fn () => Payment::query()
             ->whereBetween('created_at', [$from->copy()->utc(), $to->copy()->utc()])
-            ->orderBy('id')->limit(5000)->get()
+            ->orderBy('id')->limit(5001)->get()
             ->map(fn ($p) => [$p->id, $p->type, $p->direction, $p->party_name, $p->amount,
                 $p->currency, $p->method, $p->reference, $p->status,
-                $p->due_at?->format('Y-m-d'), $p->paid_at?->format('Y-m-d H:i'), $p->note])->all());
+                $p->due_at?->format('Y-m-d'),
+                // V110: paid_at UTC beroto, dashboard Dhaka —
+                // moddho-rater payment ager din dekhaito.
+                $p->paid_at?->setTimezone($this->timezone())->format('Y-m-d H:i'),
+                $p->note])->all());
     }
 
     protected function payslipRows(Carbon $from, Carbon $to, ?int $own): array
@@ -526,10 +786,14 @@ class ExportImportService
             $q = Payslip::query()->with(['user:id,name,email', 'run:id,month'])
                 ->whereHas('run', fn ($r) => $r->whereIn('month', $months));
             if ($own) {
-                $q->where('user_id', $own);
+                // V106: nijer CSV te draft payslip o beriye jeto —
+                // page e V103 hide kora draft export diye dekha jeto.
+                // Page er niyom ei: approved/released/held sudhu.
+                $q->where('user_id', $own)
+                    ->whereIn('status', ['approved', 'released', 'held']);
             }
 
-            return $q->limit(5000)->get()->map(fn ($s) => [
+            return $q->limit(5001)->get()->map(fn ($s) => [
                 $s->run?->month, $s->user?->name, $s->user?->email, $s->basic, $s->allowances,
                 $s->overtime_amount, $s->bonus, $s->deductions, $s->advance_adjusted,
                 $s->absent_days, $s->late_days, $s->net, $s->status,
@@ -545,7 +809,7 @@ class ExportImportService
         return $this->rows('audit_logs', $headers, fn () => AuditLog::query()
             ->with('actor:id,name,email')
             ->whereBetween('created_at', [$from->copy()->utc(), $to->copy()->utc()])
-            ->orderByDesc('id')->limit(5000)->get()
+            ->orderByDesc('id')->limit(5001)->get()
             ->map(fn ($a) => [$a->id,
                 $a->created_at?->setTimezone($this->timezone())->format('Y-m-d H:i:s'),
                 $a->actor?->name, $a->actor?->email, $a->action,

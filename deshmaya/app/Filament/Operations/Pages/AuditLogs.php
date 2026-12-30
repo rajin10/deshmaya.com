@@ -62,6 +62,22 @@ class AuditLogs extends Page
         try {
             $this->actors = User::query()->whereNotNull('role')->orderBy('name')->limit(100)
                 ->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all();
+            // V115: cap er baire actor filter hole select "All"
+            // dekhato kintu query filter korto — actor ta list e dao.
+            // V124: non-numeric/nai emon actor holeo eki obostha
+            // (select All, list faka) — filter tai bad dao.
+            if ($this->actorFilter !== '' && ! ctype_digit($this->actorFilter)) {
+                $this->actorFilter = '';
+            }
+            if ($this->actorFilter !== ''
+                && ! collect($this->actors)->contains('id', (int) $this->actorFilter)) {
+                $actor = User::query()->find((int) $this->actorFilter, ['id', 'name']);
+                if ($actor) {
+                    $this->actors[] = ['id' => $actor->id, 'name' => $actor->name];
+                } else {
+                    $this->actorFilter = '';
+                }
+            }
             $q = AuditLog::query()->with('actor:id,name')->orderByDesc('id');
             if ($this->actionFilter !== '') LikeSearch::apply($q, 'action', $this->actionFilter);
             if ($this->actorFilter !== '') $q->where('actor_id', (int) $this->actorFilter);

@@ -52,6 +52,12 @@ class Conversation extends Model
         return $this->hasOne(Message::class)->latestOfMany();
     }
 
+    /** V117: broadcast er asol ghoshona prothom message. */
+    public function firstMessage(): HasOne
+    {
+        return $this->hasOne(Message::class)->oldestOfMany();
+    }
+
     public function displayTitle(?User $viewer = null): string
     {
         if (filled($this->title)) {

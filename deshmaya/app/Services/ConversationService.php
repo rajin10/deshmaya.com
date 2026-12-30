@@ -49,7 +49,9 @@ class ConversationService
     public function staffUsers(): Collection
     {
         try {
-            return User::query()->whereNotNull('role')
+            // V129: role-null admin owner broadcast/picker e asto na.
+            return User::query()
+                ->where(fn ($q) => $q->whereNotNull('role')->orWhere('is_admin', true))
                 ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))
                 ->orderBy('name')->get();
         } catch (\Throwable $e) {
@@ -64,21 +66,43 @@ class ConversationService
         return $this->staffUsers()->filter(fn (User $u) => $this->isManager($u))->values();
     }
 
-    public function canAccess(?User $user, Conversation $conversation): bool
+    /** V120: role soriye neya / non-staff account er access nai. */
+    public function isActiveStaff(?User $user): bool
     {
-        if (! $user || ! $this->available()) {
+        return (bool) $user && $user->is_active !== false
+            && ($user->role !== null || $user->is_admin);
+    }
+
+    public function canAccess(?User $user, ?Conversation $conversation): bool
+    {
+        // V131: orphan legacy message (conversation nai) edit/
+        // delete e TypeError 500 hoto.
+        if (! $user || ! $conversation || ! $this->available() || ! $this->isActiveStaff($user)) {
             return false;
         }
 
+        // Legacy row te type/role case alada ('Direct',
+        // 'Observer') hole exact match e private 1:1 manager
+        // er kache khule jeto, observer o member hoye jeto.
+        $type = strtolower(trim((string) $conversation->type));
         $row = $conversation->participantRows()
             ->where('user_id', $user->id)->first();
+        // V116: markRead e bana 'observer' row access dey na —
+        // non-recipient manager demote hole purono broadcast
+        // porte parto. Manager hole niche work-channel rule.
+        // V131: manager er observer row direct thread eo access
+        // dito (private 1:1 leak) — observer sobar jonnoi row
+        // na; manager work-channel rule diyei dhukbe.
+        if ($row && strtolower(trim((string) $row->role)) === 'observer') {
+            $row = null;
+        }
         if ($row) {
             // V101/V102: OM thaka obosthay sob task thread e admin
             // participant hoye jay, markRead e member row o bane.
             // Demote holeo purono thread pore/likhte parto. Task
             // thread er jekono row sudhu manager hole, ba nijer
             // assign kora/pawa task hole cholbe.
-            if ($conversation->type === 'task'
+            if ($type === 'task'
                 && ! $this->isManager($user)) {
                 $task = $conversation->task;
 
@@ -90,7 +114,9 @@ class ConversationService
         }
 
         // OM sees every work channel; direct 1:1 stays private.
-        return $this->isManager($user) && $conversation->type !== 'direct';
+        // Unknown/faka legacy type work channel dhora hobe na.
+        return $this->isManager($user)
+            && in_array($type, ['task', 'team', 'broadcast'], true);
     }
 
     protected function assertAccess(User $user, Conversation $conversation): void
@@ -103,10 +129,78 @@ class ConversationService
     protected function ensureParticipants(Conversation $conversation, array $userIds, array $adminIds = []): void
     {
         foreach (array_unique(array_filter($userIds)) as $id) {
-            ConversationParticipant::firstOrCreate(
-                ['conversation_id' => $conversation->id, 'user_id' => (int) $id],
-                ['role' => in_array((int) $id, $adminIds, true) ? 'admin' : 'member']
-            );
+            // V120: ekshathe first-open e firstOrCreate unique
+            // hit kore 500 dito. insertOrIgnore + refetch.
+            ConversationParticipant::insertOrIgnore([[
+                'conversation_id' => $conversation->id,
+                'user_id' => (int) $id,
+                'role' => in_array((int) $id, $adminIds, true) ? 'admin' : 'member',
+                'created_at' => now(), 'updated_at' => now(),
+            ]]);
+            $row = ConversationParticipant::query()
+                ->where('conversation_id', $conversation->id)
+                ->where('user_id', (int) $id)->first();
+            if (! $row) {
+                continue;
+            }
+            // V116: age observer thakle asol member hisebe upgrade —
+            // na hole access filter e atke thakto.
+            // V131: legacy 'Observer' exact match e upgrade hoto na.
+            if (strtolower(trim((string) $row->role)) === 'observer') {
+                $row->update(['role' => in_array((int) $id, $adminIds, true) ? 'admin' : 'member']);
+            }
+        }
+    }
+
+    private function hasUniqueKey(): bool
+    {
+        try {
+            return Schema::hasColumn('conversations', 'unique_key');
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
+     * V120: unique_key diye ekta-i conversation. Column na
+     * thakle null (caller purono firstOrCreate e jabe).
+     * Ekshathe create hole unique atkay, winner tai ferot.
+     */
+    private function uniqueConversation(string $key, array $attributes): ?Conversation
+    {
+        if (! $this->hasUniqueKey()) {
+            return null;
+        }
+        $existing = Conversation::where('unique_key', $key)->first();
+        if ($existing) {
+            return $existing;
+        }
+        try {
+            $conversation = new Conversation($attributes);
+            $conversation->forceFill(['unique_key' => $key]);
+            $conversation->save();
+
+            return $conversation;
+        } catch (\Illuminate\Database\QueryException $e) {
+            $existing = Conversation::where('unique_key', $key)->first();
+            if (! $existing) {
+                throw $e;
+            }
+
+            return $existing;
+        }
+    }
+
+    /** V120: purono (key chara) row te key stamp, parle. */
+    private function stampUniqueKey(Conversation $conversation, string $key): void
+    {
+        if (! $this->hasUniqueKey() || filled($conversation->getAttribute('unique_key'))) {
+            return;
+        }
+        try {
+            $conversation->forceFill(['unique_key' => $key])->save();
+        } catch (\Illuminate\Database\QueryException $e) {
+            // Onno row age key niyeche; purono tai thakbe.
         }
     }
 
@@ -118,10 +212,21 @@ class ConversationService
         }
 
         try {
-            $conversation = Conversation::firstOrCreate(
-                ['type' => 'task', 'task_id' => $task->id],
-                ['title' => 'Task: '.$task->title, 'created_by' => $task->assigned_by]
-            );
+            // V120: purono thread age, na hole unique_key diye
+            // ekta-i (concurrent first-open duplicate na).
+            $conversation = Conversation::query()->where('type', 'task')
+                ->where('task_id', $task->id)->orderBy('id')->first()
+                ?? $this->uniqueConversation('task:'.$task->id, [
+                    'type' => 'task', 'task_id' => $task->id,
+                    // V105: lomba task title varchar(255) overflow.
+                    'title' => mb_substr('Task: '.$task->title, 0, 255),
+                    'created_by' => $task->assigned_by,
+                ])
+                ?? Conversation::firstOrCreate(
+                    ['type' => 'task', 'task_id' => $task->id],
+                    ['title' => mb_substr('Task: '.$task->title, 0, 255), 'created_by' => $task->assigned_by]
+                );
+            $this->stampUniqueKey($conversation, 'task:'.$task->id);
 
             $managerIds = $this->managers()->pluck('id')->all();
             $this->ensureParticipants($conversation,
@@ -144,11 +249,17 @@ class ConversationService
             ->whereHas('participantRows', fn ($q) => $q->where('user_id', $b->id))
             ->first();
 
+        $key = 'direct:'.min($a->id, $b->id).':'.max($a->id, $b->id);
         if ($existing) {
+            $this->stampUniqueKey($existing, $key);
+
             return $existing->fresh(['participants']);
         }
 
-        $conversation = Conversation::create([
+        // V120: concurrent first-open e duita 1:1 banto.
+        $conversation = $this->uniqueConversation($key, [
+            'type' => 'direct', 'created_by' => $a->id,
+        ]) ?? Conversation::create([
             'type' => 'direct', 'created_by' => $a->id,
         ]);
         $this->ensureParticipants($conversation, [$a->id, $b->id]);
@@ -164,10 +275,17 @@ class ConversationService
         }
 
         try {
-            $conversation = Conversation::firstOrCreate(
-                ['type' => 'team'],
-                ['title' => 'Team Channel', 'created_by' => $actor?->id]
-            );
+            $conversation = Conversation::query()->where('type', 'team')
+                ->orderBy('id')->first()
+                ?? $this->uniqueConversation('team', [
+                    'type' => 'team', 'title' => 'Team Channel',
+                    'created_by' => $actor?->id,
+                ])
+                ?? Conversation::firstOrCreate(
+                    ['type' => 'team'],
+                    ['title' => 'Team Channel', 'created_by' => $actor?->id]
+                );
+            $this->stampUniqueKey($conversation, 'team');
             $staff = $this->staffUsers();
             $this->ensureParticipants($conversation, $staff->pluck('id')->all(),
                 $this->managers()->pluck('id')->all());
@@ -202,6 +320,36 @@ class ConversationService
         }
 
         return DB::transaction(function () use ($actor, $recipients, $body, $title, $urgent) {
+            // V112: double click / retry te ek broadcast duibar
+            // jeto, sobai duita announcement peto. Actor lock kore
+            // 2 minute er moddhe ek-i title/body/audience thakle
+            // ager tai ferot (notun kore pathano hobe na).
+            User::whereKey($actor->id)->lockForUpdate()->first();
+            $wantedIds = collect([$actor->id])
+                ->merge($recipients->pluck('id'))->unique()->sort()->values()->all();
+            $recent = Conversation::query()->where('type', 'broadcast')
+                ->where('created_by', $actor->id)
+                ->where('title', $title ?: 'Announcement')
+                ->where('created_at', '>=', now()->subMinutes(2))
+                ->latest('id')->limit(5)->get();
+            foreach ($recent as $candidate) {
+                $first = $candidate->messages()->orderBy('id')->first();
+                $firstBody = $first?->body;
+                $participantIds = $candidate->participantRows()
+                    ->pluck('user_id')->map(fn ($id) => (int) $id)
+                    ->sort()->values()->all();
+                // V114: urgent flag alada hole notun broadcast
+                // (normal er por urgent pathale hariye jeto).
+                if ($firstBody === $body && $participantIds === $wantedIds
+                    && (bool) ($first?->is_urgent ?? false) === $urgent) {
+                    $existing = $candidate->fresh(['participants', 'messages']);
+                    $existing->setAttribute('_broadcast_message_id',
+                        $candidate->messages()->orderBy('id')->value('id'));
+
+                    return $existing;
+                }
+            }
+
             $conversation = Conversation::create([
                 'type' => 'broadcast',
                 'title' => $title ?: 'Announcement',
@@ -211,12 +359,18 @@ class ConversationService
                 array_merge([$actor->id], $recipients->pluck('id')->all()),
                 [$actor->id]);
 
-            $this->send($actor, $conversation, $body, [], $urgent);
+            // V110: pin er jonno created message id rakha —
+            // latest() nile instant reply pin hoye jeto.
+            $message = $this->send($actor, $conversation, $body, [], $urgent);
+            $conversation->setAttribute('_broadcast_message_id', $message->id);
             Audit::log('conversation.broadcast', $conversation, after: [
                 'recipients' => $recipients->count(), 'urgent' => $urgent,
             ], actor: $actor);
 
-            return $conversation->fresh(['participants', 'messages']);
+            $fresh = $conversation->fresh(['participants', 'messages']);
+            $fresh->setAttribute('_broadcast_message_id', $message->id);
+
+            return $fresh;
         });
     }
 
@@ -228,18 +382,42 @@ class ConversationService
     {
         $this->assertAccess($actor, $conversation);
 
-        if (! filled($body) && $attachments === []) {
+        // V125: ZWSP-only message blank bubble hoto.
+        if ((! filled($body)
+                || \App\Support\TextGuard::invisibleOnly($body))
+            && $attachments === []) {
             throw new \DomainException('Message needs text or an attachment.');
         }
 
-        return DB::transaction(function () use ($actor, $conversation, $body, $attachments, $urgent) {
+        // V118: UploadedFile ekhane store hole fail e orphan
+        // file jome jeto; path mone rekhe catch e muche dao.
+        // Array attachment caller er (controller cleanup kore).
+        $uploadedPaths = [];
+        try {
+            return $this->sendInTransaction($actor, $conversation, $body, $attachments, $urgent, $uploadedPaths);
+        } catch (\Throwable $e) {
+            foreach ($uploadedPaths as $path) {
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($path);
+            }
+            throw $e;
+        }
+    }
+
+    /** @param  array<int, string>  $uploadedPaths */
+    protected function sendInTransaction(User $actor, Conversation $conversation, ?string $body, array $attachments, bool $urgent, array &$uploadedPaths): Message
+    {
+        return DB::transaction(function () use ($actor, $conversation, $body, $attachments, $urgent, &$uploadedPaths) {
             $stored = [];
             foreach ($attachments as $attachment) {
                 if ($attachment instanceof UploadedFile) {
+                    // V118: private local disk — public link e
+                    // keu file pabe na, route diye access check.
+                    $path = $attachment->store('conversations/'.$conversation->id, 'local');
+                    $uploadedPaths[] = $path;
                     $stored[] = [
-                        'path' => $attachment->store('conversations/'.$conversation->id, 'public'),
-                        'original_name' => $attachment->getClientOriginalName(),
-                        'mime' => $attachment->getMimeType(),
+                        'path' => $path,
+                        'original_name' => mb_substr((string) $attachment->getClientOriginalName(), 0, 255), // V108: lomba naam varchar(255) overflow 500 + orphan file
+                        'mime' => mb_substr((string) $attachment->getMimeType(), 0, 100),
                         'size' => $attachment->getSize(),
                     ];
                 } elseif (is_array($attachment) && filled($attachment['path'] ?? null)) {
@@ -326,17 +504,38 @@ class ConversationService
         }
     }
 
-    public function markRead(User $user, Conversation $conversation): void
+    /**
+     * Mark read up to $upTo (default now). V112: inbox load er
+     * pore asa message na dekhei read hoye jeto, ar purono
+     * timestamp diye last_read_at pichiyeo jeto. Sudhu samne
+     * egobe, $upTo er pore na.
+     */
+    public function markRead(User $user, Conversation $conversation, ?\Carbon\Carbon $upTo = null): void
     {
         if (! $this->available()) {
             return;
         }
 
         try {
-            ConversationParticipant::updateOrCreate(
-                ['conversation_id' => $conversation->id, 'user_id' => $user->id],
-                ['last_read_at' => now()]
-            );
+            $target = $upTo ?? now();
+            $row = ConversationParticipant::query()
+                ->where('conversation_id', $conversation->id)
+                ->where('user_id', $user->id)->first();
+            if (! $row) {
+                // V116: recipient na hoye porle (manager broadcast
+                // dekhle) permanent member row banto — receipt e
+                // asto, demote holeo access thakto. Observer row
+                // sudhu last_read_at rakhe, access/receipt dey na.
+                // role column string(20), 'observer' safe.
+                ConversationParticipant::create([
+                    'conversation_id' => $conversation->id,
+                    'user_id' => $user->id,
+                    'role' => 'observer',
+                    'last_read_at' => $target,
+                ]);
+            } elseif (! $row->last_read_at || $row->last_read_at->lt($target)) {
+                $row->update(['last_read_at' => $target]);
+            }
         } catch (\Throwable $e) {
             report($e);
         }
@@ -370,7 +569,26 @@ class ConversationService
         }
 
         try {
-            return $this->inboxFor($user)->sum('unread_count');
+            // V110: inboxFor limit(100) — 101st chat er unread
+            // badge e asto na. Direct count, cap nai.
+            $ids = $this->accessibleIds($user);
+            if ($ids->isEmpty()) {
+                return 0;
+            }
+
+            return Message::query()
+                ->whereIn('messages.conversation_id', $ids)
+                ->leftJoin('conversation_participants', function ($join) use ($user) {
+                    $join->on('conversation_participants.conversation_id', '=', 'messages.conversation_id')
+                        ->where('conversation_participants.user_id', '=', $user->id);
+                })
+                ->where(fn ($q) => $q->whereNull('messages.sender_id')
+                    ->orWhere('messages.sender_id', '!=', $user->id))
+                ->where(fn ($q) => $q
+                    ->whereNull('conversation_participants.last_read_at')
+                    ->orWhereColumn('messages.created_at', '>',
+                        'conversation_participants.last_read_at'))
+                ->count();
         } catch (\Throwable $e) {
             report($e);
 
@@ -402,18 +620,25 @@ class ConversationService
     /** Conversation ids the user may read (participant, or OM work). */
     public function accessibleIds(User $user): Collection
     {
-        if (! $this->available()) {
+        if (! $this->available() || ! $this->isActiveStaff($user)) {
             return collect();
         }
 
         $participantIds = ConversationParticipant::where('user_id', $user->id)
             ->with('conversation.task')->get()
             ->filter(function ($row) use ($user) {
+                // V116: observer row inbox e ane na (manager hole
+                // work channel emnitei niche merge hoy).
+                // V131: manager observer row diye direct thread
+                // inbox eo asto (canAccess er motoi).
+                if (strtolower(trim((string) $row->role)) === 'observer') {
+                    return false;
+                }
                 // V101/V102: demoted OM er inbox eo purono task
                 // thread thakto, member row diyeo (canAccess er
                 // motoi niyom, role jai hok).
                 if ($this->isManager($user)
-                    || $row->conversation?->type !== 'task') {
+                    || strtolower(trim((string) $row->conversation?->type)) !== 'task') {
                     return true;
                 }
                 $task = $row->conversation->task;
@@ -424,12 +649,41 @@ class ConversationService
             ->pluck('conversation_id');
 
         if ($this->isManager($user)) {
-            $workIds = Conversation::where('type', '!=', 'direct')->pluck('id');
+            // Legacy 'Direct' / unknown type manager inbox e na.
+            $workIds = Conversation::query()
+                ->whereRaw("LOWER(TRIM(type)) IN ('task', 'team', 'broadcast')")
+                ->pluck('id');
 
             return $participantIds->merge($workIds)->unique()->values();
         }
 
         return $participantIds;
+    }
+
+    /** Filtered inbox query shared by list + count (V112). */
+    protected function inboxQuery(User $user, ?string $type = null, ?string $search = null)
+    {
+        return Conversation::query()
+            ->whereIn('id', $this->accessibleIds($user))
+            ->when($type, fn ($q) => $q->where('type', $type))
+            ->when(filled($search), fn ($q) => $q->where(fn ($inner) => LikeSearch::apply($inner, 'title', $search)
+                ->orWhereHas('messages', fn ($m) => LikeSearch::apply($m, 'body', $search))));
+    }
+
+    /** V112: search/filter shoho asol total — "Showing X of Y". */
+    public function inboxCount(User $user, ?string $type = null, ?string $search = null): int
+    {
+        if (! $this->available()) {
+            return 0;
+        }
+
+        try {
+            return $this->inboxQuery($user, $type, $search)->count();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return 0;
+        }
     }
 
     /**
@@ -443,11 +697,7 @@ class ConversationService
         }
 
         try {
-            $conversations = Conversation::query()
-                ->whereIn('id', $this->accessibleIds($user))
-                ->when($type, fn ($q) => $q->where('type', $type))
-                ->when(filled($search), fn ($q) => $q->where(fn ($inner) => LikeSearch::apply($inner, 'title', $search)
-                    ->orWhereHas('messages', fn ($m) => LikeSearch::apply($m, 'body', $search))))
+            $conversations = $this->inboxQuery($user, $type, $search)
                 ->with(['participants.presence', 'task', 'latestMessage.sender'])
                 ->orderByDesc('last_message_at')
                 ->limit(100)->get();
@@ -486,58 +736,112 @@ class ConversationService
         }
     }
 
-    public function togglePin(User $actor, Message $message): Message
+    /**
+     * V121: desired state pathale setai hobe — double submit /
+     * stale tab e pin ulta hoye jeto na, already oi state
+     * thakle no-op (false audit o na). Desired na dile ager
+     * toggle-i (purono caller der jonno).
+     */
+    public function togglePin(User $actor, Message $message, ?bool $desired = null): Message
     {
-        $this->assertAccess($actor, $message->conversation);
-        // V97: broadcast pawa keu OM announcement unpin korte
-        // parto. Pin sudhu sender ba OM/admin.
-        if ($message->sender_id !== $actor->id && ! $this->isManager($actor)) {
-            throw new \DomainException('Only the sender or OM can pin this message.');
-        }
-        $message->update(['is_pinned' => ! $message->is_pinned]);
-        Audit::log($message->is_pinned ? 'message.pinned' : 'message.unpinned',
-            $message, actor: $actor);
+        return DB::transaction(function () use ($actor, $message, $desired) {
+            $fresh = Message::whereKey($message->id)->lockForUpdate()->first();
+            if (! $fresh) {
+                throw new \DomainException('This message is no longer available.');
+            }
+            $this->assertAccess($actor, $fresh->conversation);
+            // V97: broadcast pawa keu OM announcement unpin korte
+            // parto. Pin sudhu sender ba OM/admin.
+            if ($fresh->sender_id !== $actor->id && ! $this->isManager($actor)) {
+                throw new \DomainException('Only the sender or OM can pin this message.');
+            }
+            $target = $desired ?? ! $fresh->is_pinned;
+            if ((bool) $fresh->is_pinned === $target) {
+                return $fresh;
+            }
+            $fresh->update(['is_pinned' => $target]);
+            Audit::log($target ? 'message.pinned' : 'message.unpinned',
+                $fresh, actor: $actor);
 
-        return $message->fresh();
+            return $fresh->fresh();
+        });
     }
 
     public function editMessage(User $actor, Message $message, string $body): Message
     {
-        // V94: system line (task assigned/status) sender nijeo
-        // bodlate parbe na — history falsify hoto.
-        if ($message->type === 'system') {
-            throw new \DomainException('System messages cannot be changed.');
-        }
+        // V120: stale model diye delete kora / bodle jawa
+        // message edit hoto. Lock kore fresh row tei sob check;
+        // trashed/missing hole clear error.
+        return DB::transaction(function () use ($actor, $message, $body) {
+            $fresh = Message::whereKey($message->id)->lockForUpdate()->first();
+            if (! $fresh) {
+                throw new \DomainException('This message is no longer available.');
+            }
+            // V94: system line sender nijeo bodlate parbe na.
+            if ($fresh->type === 'system') {
+                throw new \DomainException('System messages cannot be changed.');
+            }
+            // V97: OM bypass e direct 1:1 message edit hobe na.
+            // V128: service eo own-only — OM onner message
+            // bodle sender er namei rekhe dite parto.
+            // (Delete e OM moderation thakbe, edit e na.)
+            $this->assertAccess($actor, $fresh->conversation);
+            if ($fresh->sender_id !== $actor->id) {
+                throw new \DomainException('You can only edit your own messages.');
+            }
+            // V120: hubohu same body hole false audit / edited_at na.
+            if ($fresh->body === $body) {
+                return $fresh;
+            }
+            $before = ['body' => $fresh->body];
+            $fresh->update(['body' => $body, 'edited_at' => now()]);
+            Audit::log('message.edited', $fresh, before: $before,
+                after: ['body' => $body], actor: $actor);
 
-        // V97: OM bypass e direct 1:1 (jekhane OM nai) messageo
-        // edit hoto — privacy rule bhangto.
-        $this->assertAccess($actor, $message->conversation);
-        if ($message->sender_id !== $actor->id && ! $this->isManager($actor)) {
-            throw new \DomainException('You can only edit your own messages.');
-        }
-
-        $before = ['body' => $message->body];
-        $message->update(['body' => $body, 'edited_at' => now()]);
-        Audit::log('message.edited', $message, before: $before,
-            after: ['body' => $body], actor: $actor);
-
-        return $message->fresh();
+            return $fresh->fresh();
+        });
     }
 
     public function deleteMessage(User $actor, Message $message): void
     {
-        if ($message->type === 'system') {
-            throw new \DomainException('System messages cannot be changed.');
-        }
+        // V123: editMessage er motoi — lock kore fresh row
+        // te system/access/sender abar check. Stale model
+        // diye bodle jawa sender er message delete hoto,
+        // double delete e duita audit o hoto. Trashed/
+        // missing hole chupchap ferot (already deleted).
+        $paths = DB::transaction(function () use ($actor, $message) {
+            $fresh = Message::whereKey($message->id)
+                ->lockForUpdate()->first();
+            if (! $fresh) {
+                return [];
+            }
+            if ($fresh->type === 'system') {
+                throw new \DomainException('System messages cannot be changed.');
+            }
+            $this->assertAccess($actor, $fresh->conversation);
+            if ($fresh->sender_id !== $actor->id && ! $this->isManager($actor)) {
+                throw new \DomainException('You can only delete your own messages.');
+            }
 
-        $this->assertAccess($actor, $message->conversation);
-        if ($message->sender_id !== $actor->id && ! $this->isManager($actor)) {
-            throw new \DomainException('You can only delete your own messages.');
-        }
+            // V118: message delete hole attachment row + file o
+            // jabe — age file public disk e theke jeto, link
+            // janlei pora jeto. Row age (transaction), file pore;
+            // legacy public file o muche dao.
+            $paths = $fresh->attachments()->pluck('path')->all();
+            $fresh->attachments()->delete();
+            if (! $fresh->delete()) {
+                return [];
+            }
+            // V123: audit sudhu sotti delete holei.
+            Audit::log('message.deleted', $fresh,
+                before: ['body' => $fresh->body], actor: $actor);
 
-        Audit::log('message.deleted', $message,
-            before: ['body' => $message->body], actor: $actor);
-        $message->delete();
+            return $paths;
+        });
+        foreach ($paths as $path) {
+            \Illuminate\Support\Facades\Storage::disk('local')->delete($path);
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($path);
+        }
     }
 
     /** OM converts a message into an assigned task, message as source. */
@@ -551,19 +855,29 @@ class ConversationService
 
         // V96: double submit / stale page e ek-i message theke duibar
         // task banto, dujon ke ek-i kaj assign hoye jeto.
-        try {
-            $already = \App\Models\AuditLog::where('action', 'message.converted_to_task')
-                ->where('subject_type', Message::class)
-                ->where('subject_id', $message->id)
-                ->exists();
-        } catch (\Throwable $e) {
-            $already = false;
-        }
+        // V119: check lock chara chilo — duita tab alada assignee
+        // dile duitai pass korto. Message row lock kore puro
+        // convert transaction e (audit o vitorei).
+        return DB::transaction(function () use ($actor, $message, $assigneeId, $dueAt, $title) {
+        $message = Message::query()->whereKey($message->id)
+            ->lockForUpdate()->firstOrFail();
+        $already = \App\Models\AuditLog::where('action', 'message.converted_to_task')
+            ->where('subject_type', Message::class)
+            ->where('subject_id', $message->id)
+            ->exists();
         if ($already) {
             throw new \DomainException('Task already created from this message.');
         }
 
         $body = trim((string) $message->body);
+        // V125: message theke task e buyer contact raw jeto —
+        // Sales/OM chara assignee hole mask (title shoho).
+        $assigneeRole = User::query()->whereKey($assigneeId)->first()?->role;
+        if (! in_array($assigneeRole, [\App\Enums\StaffRole::OperationManager,
+                \App\Enums\StaffRole::SalesManager], true)) {
+            $body = \App\Support\ContactGuard::maskText($body);
+            $title = $title ? \App\Support\ContactGuard::maskText($title) : $title;
+        }
         $task = app(TaskService::class)->assign($actor, [
             'title' => $title ?: Str::limit($body ?: 'Task from message', 80),
             'brief' => $body,
@@ -584,6 +898,7 @@ class ConversationService
             'Task created from message #'.$message->id.' by '.$actor->name.'.');
 
         return $task;
+        });
     }
 
     /** Read receipts for a broadcast: who read, who has not yet. */
@@ -594,9 +909,17 @@ class ConversationService
         }
 
         try {
-            $sentAt = $conversation->messages()->max('created_at');
+            // V112: max(created_at) nile keu reply dilei sobai
+            // abar "unread" hoye jeto. Broadcast message tai
+            // prothom; sender nije receipt total e thakbe na.
+            $sentAt = $conversation->messages()->min('created_at');
 
-            return $conversation->participantRows()->with('user')->get()
+            return $conversation->participantRows()->with('user')
+                // V116: observer recipient na, receipt total e na.
+                ->where('role', '!=', 'observer')
+                ->when($conversation->created_by,
+                    fn ($q) => $q->where('user_id', '!=', $conversation->created_by))
+                ->get()
                 ->map(fn (ConversationParticipant $row) => [
                     'user' => $row->user,
                     'read_at' => $row->last_read_at,

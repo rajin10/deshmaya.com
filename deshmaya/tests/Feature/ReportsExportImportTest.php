@@ -362,4 +362,63 @@ class ReportsExportImportTest extends TestCase
         $this->assertFalse($worker->sidebarItemVisible('money', 'payments'));
         $this->assertDatabaseHas('audit_logs', ['action' => 'dashboard_options.updated']);
     }
+
+    public function test_v118_import_attendance_derives_late_status_and_overtime(): void
+    {
+        $om = $this->om();
+        $worker = $this->staff(StaffRole::ContentLead);
+        $service = app(ExportImportService::class);
+
+        // 11:00-20:00 blank status: late + overtime 120
+        // (shift-end 18:00 er pore 2 ghonta).
+        $service->importConfirm($om, 'attendance', [[
+            'email' => $worker->email, 'date' => '2026-12-28',
+            'check_in' => '11:00', 'check_out' => '20:00', 'status' => '',
+        ]]);
+        $session = AttendanceSession::where('user_id', $worker->id)->firstOrFail();
+        $this->assertSame('late', $session->status);
+        $this->assertSame(120, (int) $session->late_minutes);
+        $this->assertSame(540, (int) $session->worked_minutes);
+        $this->assertSame(120, (int) $session->overtime_minutes);
+
+        // Ek side (sudhu check-out) bodlaleo overtime stale
+        // thakbe na: 11:00-19:00, overtime 60.
+        $service->importConfirm($om, 'attendance', [[
+            'email' => $worker->email, 'date' => '2026-12-28',
+            'check_in' => '', 'check_out' => '19:00', 'status' => '',
+        ]]);
+        $session->refresh();
+        $this->assertSame('late', $session->status);
+        $this->assertSame(480, (int) $session->worked_minutes);
+        $this->assertSame(60, (int) $session->overtime_minutes);
+
+        // Explicit leave status time thakleo bodlabe na.
+        $other = $this->staff(StaffRole::Creative);
+        $service->importConfirm($om, 'attendance', [[
+            'email' => $other->email, 'date' => '2026-12-28',
+            'check_in' => '11:00', 'check_out' => '20:00', 'status' => 'leave',
+        ]]);
+        $this->assertSame('leave', AttendanceSession::where('user_id', $other->id)
+            ->firstOrFail()->status);
+    }
+
+    public function test_v118_last_operation_manager_guard(): void
+    {
+        $om = $this->om();
+        // Sesh OM demote hobe na.
+        $this->actingAs($om)->post(route('employees.update', $om->id), [
+            'role' => 'sales_manager', 'reason' => 'Step down',
+            'password' => 'secret-password',
+        ])->assertSessionHas('control_error');
+        $this->assertSame(StaffRole::OperationManager, $om->fresh()->role);
+
+        // Ditiyo OM thakle demote hobe.
+        $second = $this->staff(StaffRole::OperationManager);
+        $this->actingAs($om)->post(route('employees.update', $om->id), [
+            'role' => 'sales_manager', 'reason' => 'Step down',
+            'password' => 'secret-password',
+        ])->assertSessionHas('control_status');
+        $this->assertSame(StaffRole::SalesManager, $om->fresh()->role);
+        $this->assertSame(StaffRole::OperationManager, $second->fresh()->role);
+    }
 }

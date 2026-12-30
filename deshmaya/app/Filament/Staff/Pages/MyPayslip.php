@@ -29,6 +29,10 @@ class MyPayslip extends Page
 
     public array $payslips = [];
 
+    public int $payslipsTotal = 0;
+
+    public bool $showAllPayslips = false;
+
     public static function canAccess(): bool
     {
         $user = Auth::user();
@@ -43,14 +47,45 @@ class MyPayslip extends Page
             return;
         }
 
+        // V122: 24 er beshi payslip hole purono gula
+        // dekhar kono poth chilo na — show more dao.
+        $this->showAllPayslips = \App\Support\QueryParam::string(
+            request()->query('payslips')) === 'all';
+        // V110: 24 cap silent chilo.
+        $this->payslipsTotal = Payslip::query()
+            ->where('user_id', $user->id)
+            ->whereRaw("LOWER(TRIM(status)) IN ('approved','released','held')")->count();
         // Own rows only; draft numbers can still change, so hide drafts.
+        // V112: id order e pore banano purono masher slip
+        // notun masher upore asto. Month onujayi sajao.
         $this->payslips = Payslip::query()
             ->where('user_id', $user->id)
-            ->whereIn('status', ['approved', 'released', 'held'])
-            ->with('run')->orderByDesc('id')->limit(24)->get()
+            ->whereRaw("LOWER(TRIM(status)) IN ('approved','released','held')")
+            ->with('run')
+            ->orderByDesc(\App\Models\PayrollRun::query()
+                ->select('month')
+                ->whereColumn('payroll_runs.id', 'payslips.payroll_run_id'))
+            ->orderByDesc('id')->limit($this->showAllPayslips ? 120 : 24)->get()
             ->map(fn (Payslip $slip) => [
-                'month' => $slip->run?->month,
+                // V114: raw "2026-12" na, "Dec 2026"; held/
+                // approved paid mone hoto — clear label.
+                // V122: legacy vul month (2026-13/garbage)
+                // payslip page crash ba vul month dekhato.
+                'month' => $slip->run?->month
+                    ? (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $slip->run->month) === 1
+                        ? \Carbon\Carbon::createFromFormat('Y-m', $slip->run->month)
+                            ->format('M Y')
+                        // V124: legacy vul month e phone/email
+                        // thakle heading e raw beriye jeto.
+                        : \App\Support\ContactGuard::mask($slip->run->month))
+                    : null,
                 'status' => ucfirst((string) $slip->status),
+                'status_key' => (string) $slip->status,
+                'paid_label' => match ((string) $slip->status) {
+                    'released' => 'Released — paid.',
+                    'held' => 'Held — not paid yet. Ask OM.',
+                    default => 'Approved — payment pending.',
+                },
                 'basic' => self::money($slip->basic),
                 'allowances' => self::money($slip->allowances),
                 'overtime' => self::money($slip->overtime_amount),

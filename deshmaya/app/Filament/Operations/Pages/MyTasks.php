@@ -46,6 +46,8 @@ class MyTasks extends Page
     /** @var array<int, array<string, mixed>> */
     public array $tasks = [];
 
+    public int $tasksTotal = 0;
+
     public function mount(TaskService $tasks, ConversationService $conversations): void
     {
         $user = Auth::user();
@@ -55,6 +57,7 @@ class MyTasks extends Page
             return;
         }
 
+        $this->tasksTotal = $tasks->myTasksCount($user);
         $this->tasks = $tasks->myTasks($user)->map(fn (Task $task) => [
             'id' => $task->id,
             'title' => $task->title,
@@ -62,7 +65,9 @@ class MyTasks extends Page
             'status' => $task->status,
             'status_label' => $task->statusLabel(),
             'priority' => $task->priority,
-            'progress' => (int) $task->progress_percent,
+            // V124: legacy progress 100 er beshi/negative hole
+            // bar + aria-valuenow range er baire jeto.
+            'progress' => max(0, min(100, (int) $task->progress_percent)),
             'due_label' => $task->due_at?->copy()->setTimezone('Asia/Dhaka')->format('d M, g:i A'),
             'overdue' => $task->isOverdue(),
             'blocked_reason' => $task->blocked_reason,
@@ -73,6 +78,9 @@ class MyTasks extends Page
             ])->all(),
             'thread_url' => ($thread = $conversations->ensureTaskThread($task))
                 ? url('/operations/inbox?conversation='.$thread->id) : null,
+            // V125: review te checklist button dead chilo.
+            'can_toggle_checklist' => $tasks->isManager($user)
+                || ! in_array($task->status, ['submitted', 'qa_review'], true),
             'checklist' => $task->checklist->map(fn ($c) => [
                 'id' => $c->id, 'label' => $c->label, 'is_done' => (bool) $c->is_done,
             ])->all(),

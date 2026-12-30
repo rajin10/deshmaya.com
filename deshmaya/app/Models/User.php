@@ -55,12 +55,27 @@ class User extends Authenticatable implements FilamentUser
         }
 
         // OM / admin can open Sales + BD + Quality to check their dashboards.
-        if (in_array($panel->getId(), ['sales-manager', 'business-development', 'quality-export'], true)
+        // V123: admin er role sales/bd/quality ba null holeo
+        // operation-manager panel khulbe — na hole owner nijer
+        // dashboard thekei lock-out (role panelId-i ekmatro poth chilo).
+        if (in_array($panel->getId(), ['operation-manager', 'sales-manager', 'business-development', 'quality-export'], true)
             && ($this->is_admin || $this->isOperationManager())) {
             return true;
         }
 
         return $this->role?->panelId() === $panel->getId();
+    }
+
+    /** Own dashboard path after the single /sync login. */
+    public function dashboardPath(): string
+    {
+        return match ($this->role?->panelId()) {
+            'sales-manager' => '/sales',
+            'business-development' => '/business-development',
+            'quality-export' => '/quality-export',
+            'operation-manager' => '/operations',
+            default => $this->is_admin ? '/admin' : '/operations',
+        };
     }
 
     public function presence(): HasOne

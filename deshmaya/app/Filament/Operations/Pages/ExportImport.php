@@ -41,7 +41,7 @@ class ExportImport extends Page
         $user = Auth::user();
         $this->isManager = (bool) $user && $service->isManager($user);
         $this->from = now('Asia/Dhaka')->startOfMonth()->toDateString();
-        $this->to = now()->endOfMonth()->toDateString();
+        $this->to = now('Asia/Dhaka')->endOfMonth()->toDateString(); // V108: UTC hole masher 1 tarikh sokale range ulta hoto
         $labels = ['attendance' => 'Attendance', 'tasks' => 'Tasks',
             'daily_updates' => 'Daily updates', 'payments' => 'Payments (OM/Accounts)',
             'payslips' => 'Payslips (own; OM all)', 'audit_log' => 'Audit log (OM)'];

@@ -65,6 +65,8 @@ class DailyUpdates extends Page
     /** @var array<string, int> */
     public array $counts = [];
 
+    public int $teamTotal = 0;
+
     public function mount(DailyUpdateService $updates): void
     {
         $user = Auth::user();
@@ -81,11 +83,13 @@ class DailyUpdates extends Page
 
         $auto = $updates->autoFill($user);
         $today = $updates->todayFor($user);
+        // Ajker row thakle jemon ache temon (clear kora field
+        // faka thakbe, auto-fill abar bosbe na).
         $this->form = [
-            'plan' => $today?->plan ?? $auto['plan'],
-            'done' => $today?->done ?? $auto['done'],
-            'blockers' => $today?->blockers ?? $auto['blockers'],
-            'tomorrow' => $today?->tomorrow ?? $auto['tomorrow'],
+            'plan' => $today ? ($today->plan ?? '') : $auto['plan'],
+            'done' => $today ? ($today->done ?? '') : $auto['done'],
+            'blockers' => $today ? ($today->blockers ?? '') : $auto['blockers'],
+            'tomorrow' => $today ? ($today->tomorrow ?? '') : $auto['tomorrow'],
             'hours_label' => $auto['hours_label'],
             'completed_count' => $auto['completed_count'],
             'open_count' => $auto['open_count'],
@@ -96,6 +100,7 @@ class DailyUpdates extends Page
 
         if ($this->isManager) {
             $this->counts = $updates->countsToday();
+            $this->teamTotal = $updates->staffCount();
             $this->team = $updates->teamForDate()->map(fn (array $row) => [
                 'name' => $row['user']->name,
                 'designation' => $row['user']->designationLabel(),

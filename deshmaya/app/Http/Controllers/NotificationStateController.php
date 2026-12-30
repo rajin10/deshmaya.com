@@ -26,19 +26,50 @@ class NotificationStateController extends Controller
 
         try {
             if (! empty($v['all'])) {
-                $keys = $actions->forUser($user)['items']
+                // V115: cap er baire item o mark hobe (age 50
+                // cap e badge kokhono clear hoto na).
+                $keys = $actions->forUser($user, 1000)['items']
                     ->pluck('key')->filter()->unique()->values();
                 foreach ($keys as $key) {
                     NotificationState::updateOrCreate(
                         ['user_id' => $user->id, 'notification_key' => $key],
                         ['state' => NotificationState::READ]);
                 }
+                // V123: age thekei read row dirty hoy na bole
+                // updated_at purono thakto; porer mark-all e
+                // watermark egiye gele cap er baire read gula
+                // badge e abar fire asto. Sob marked key ek-i
+                // somoy e touch, watermark o sei somoy-i.
+                $now = now();
+                if ($keys->isNotEmpty()) {
+                    NotificationState::query()->where('user_id', $user->id)
+                        ->whereIn('notification_key', $keys->all())
+                        ->update(['updated_at' => $now]);
+                }
+
+                // Watermark: badge cap er baire read count bujhbe.
+                NotificationState::updateOrCreate(
+                    ['user_id' => $user->id, 'notification_key' => '__all_read__'],
+                    ['state' => NotificationState::READ]);
+                NotificationState::query()->where('user_id', $user->id)
+                    ->where('notification_key', '__all_read__')
+                    ->update(['updated_at' => $now]);
 
                 return response()->json(['ok' => true, 'marked' => $keys->count()]);
             }
 
-            if (empty($v['key'])) {
+            if (empty($v['key']) || $v['key'] === '__all_read__') {
                 return response()->json(['ok' => false, 'message' => 'Notification key needed.'], 422);
+            }
+
+            // V128: jekono banano key save hoto — row bare,
+            // fake read badge komiye dito. Sudhu ekhonkar
+            // Action Centre item er key cholbe.
+            $knownKeys = $actions->forUser($user, 1000)['items']
+                ->pluck('key')->filter()->unique();
+            if (! $knownKeys->contains($v['key'])) {
+                return response()->json(['ok' => false,
+                    'message' => 'Notification not found. Refresh the page.'], 422);
             }
 
             NotificationState::updateOrCreate(

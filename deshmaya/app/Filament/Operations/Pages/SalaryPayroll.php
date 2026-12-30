@@ -48,19 +48,34 @@ class SalaryPayroll extends Page
         $this->available = $payroll->available();
         $this->currentMonth = now('Asia/Dhaka')->format('Y-m');
         if ($this->isManager) {
-            $this->staff = User::whereNotNull('role')->where('is_active', true)->orderBy('name')
-                ->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all();
+            // V118: structure ache emon inactive staff o picker
+            // e thakbe — na hole tar structure edit/off hoto na.
+            $structureUserIds = $payroll->structures()->pluck('user_id')->all();
+            $this->staff = User::whereNotNull('role')
+                ->where(fn ($q) => $q->where('is_active', true)
+                    ->orWhereNull('is_active')
+                    ->orWhereIn('id', $structureUserIds))
+                ->orderBy('name')
+                ->get(['id', 'name', 'is_active'])->map(fn ($u) => [
+                    'id' => $u->id,
+                    'name' => $u->name.($u->is_active === false ? ' (inactive)' : ''),
+                ])->all();
             $this->structures = $payroll->structures()->map(fn ($s) => [
                 'user_id' => $s->user_id, 'name' => $s->user?->name ?? '—',
                 'basic' => $s->basic, 'allowances_total' => $s->allowances_total,
                 'overtime_rate_per_hour' => $s->overtime_rate_per_hour,
                 'deductions_total' => $s->deductions_total, 'mode' => $s->mode ?: 'config',
+                'is_active' => (bool) $s->is_active,
+                'effective_from' => $s->effective_from?->toDateString(),
             ])->all();
             $this->runs = $payroll->runs()->map(fn ($run) => [
                 'id' => $run->id, 'month' => $run->month, 'status' => $run->status,
                 'total' => \App\Support\Money::format($run->total_net),
                 'payslips' => $run->payslips->map(fn ($p) => [
                     'id' => $p->id, 'name' => $p->user?->name ?? '—', 'status' => $p->status,
+                    // V124: released run er held payslip eo adjust/
+                    // unhold button dekhato, service reject korto.
+                    'run_status' => $run->status,
                     'basic' => $p->basic, 'allowances' => $p->allowances,
                     'overtime' => $p->overtime_amount, 'bonus' => $p->bonus,
                     'deductions' => $p->deductions, 'advance' => $p->advance_adjusted,

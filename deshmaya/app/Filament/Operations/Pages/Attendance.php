@@ -72,14 +72,23 @@ class Attendance extends Page
         $requested = QueryParam::string(request()->query('date'));
         $valid = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $requested, $m)
             && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
-        $this->selectedDate = $valid ? $requested : $attendance->workDate();
+        // V125: future date e team "not checked in" + dead
+        // Correct form dekhato. Ajker date e clamp.
+        $this->selectedDate = $valid
+            ? min($requested, $attendance->workDate())
+            : $attendance->workDate();
 
         $monthStart = Carbon::parse($this->selectedDate)->startOfMonth();
         $monthEnd = Carbon::parse($this->selectedDate)->endOfMonth();
         $this->monthLabel = $monthStart->format('F Y');
 
         if ($user && $this->available) {
-            $session = $attendance->todayFor($user);
+            // Moddho-rater pore ager din er khola session thakle
+            // setai dekhabe (Check-out / End break), na hole
+            // session orphan hoye Check-in now dekhaito.
+            $session = $attendance->openSessionFor($user);
+            $openPrior = (bool) $session?->isCheckedIn()
+                && $session->work_date?->toDateString() !== $attendance->workDate();
             $this->ownToday = [
                 'checked_in' => (bool) ($session?->isCheckedIn()),
                 'checked_out' => (bool) ($session?->check_out_at),
@@ -87,6 +96,9 @@ class Attendance extends Page
                 'in_at' => $session?->check_in_at?->copy()->setTimezone('Asia/Dhaka')->format('h:i A'),
                 'out_at' => $session?->check_out_at?->copy()->setTimezone('Asia/Dhaka')->format('h:i A'),
                 'on_break' => (bool) $session?->openBreak(),
+                'open_prior' => $openPrior,
+                'open_since_label' => $openPrior
+                    ? $session->work_date?->format('d M Y') : null,
             ];
         }
 
@@ -111,7 +123,7 @@ class Attendance extends Page
         $isToday = $this->selectedDate === $attendance->workDate();
 
         try {
-            $users = User::query()->whereNotNull('role')->orderBy('name')->limit(50)
+            $users = User::query()->whereNotNull('role')->orderBy('name')->limit(200) // V115: 51st staff row/correction hariye jeto
                 ->get(['id', 'name', 'role', 'designation', 'is_active']);
             $sessions = AttendanceSession::query()
                 ->whereDate('work_date', $this->selectedDate)
@@ -151,7 +163,7 @@ class Attendance extends Page
     {
         try {
             $users = $only ? collect([$only]) : User::query()
-                ->whereNotNull('role')->orderBy('name')->limit(50)
+                ->whereNotNull('role')->orderBy('name')->limit(200) // V115: 51st staff row/correction hariye jeto
                 ->get(['id', 'name', 'role', 'designation']);
         } catch (\Throwable $e) {
             report($e);

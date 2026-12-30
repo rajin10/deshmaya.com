@@ -3,6 +3,7 @@ namespace App\Http\Controllers;
 
 use App\Support\DateInput;
 use App\Models\Payment;
+use App\Models\SalaryAdjustment;
 use App\Models\SalaryAdvance;
 use App\Models\PayrollRun;
 use App\Models\Payslip;
@@ -25,9 +26,20 @@ class MoneyController extends Controller
             'overtime_rate_per_hour' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'deductions_total' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'mode' => ['nullable', 'in:fixed,attendance'],
+            // V118: is_active/effective_from form thekei set hobe;
+            // age inactive/future structure UI diye thik hoto na.
+            'is_active' => ['nullable', 'boolean'],
             'effective_from' => ['nullable', DateInput::day()],
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
+        // V105: form er faka optional field null hoye asto, service
+        // setake "clear" mone kore allowances/OT/deductions/mode
+        // muche dito. Faka mane ager tai thakbe; 0 dile clear.
+        foreach (['allowances_total', 'overtime_rate_per_hour', 'deductions_total', 'mode', 'effective_from', 'is_active'] as $optional) {
+            if (($v[$optional] ?? null) === null) {
+                unset($v[$optional]);
+            }
+        }
         try {
             $s = $payroll->saveStructure($request->user(), User::findOrFail($v['user_id']), $v);
         } catch (\DomainException $e) { return $this->fail($request, $e->getMessage()); }
@@ -39,8 +51,16 @@ class MoneyController extends Controller
         $v = $request->validate(['month' => ['required', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/']]);
         try { $run = $payroll->generateRun($request->user(), $v['month']); }
         catch (\DomainException $e) { return $this->fail($request, $e->getMessage()); }
-        return $this->ok($request, 'Payroll generated for '.$v['month'].'.',
-            ['run_id' => $run->id, 'total_net' => $run->total_net, 'status' => $run->status]);
+        // V118: inactive/future structure skip hole message ei bolo.
+        $skipped = (int) $run->getAttribute('_skipped_structures');
+        $message = 'Payroll generated for '.$v['month'].'.'
+            .($skipped > 0
+                ? ' '.$skipped.' structure(s) skipped (inactive or future effective date).'
+                : '');
+
+        return $this->ok($request, $message,
+            ['run_id' => $run->id, 'total_net' => $run->total_net, 'status' => $run->status,
+                'skipped_structures' => $skipped]);
     }
 
     public function approvePayroll(Request $request, PayrollRun $run, PayrollService $payroll): JsonResponse|RedirectResponse
@@ -63,9 +83,31 @@ class MoneyController extends Controller
         $v = $request->validate([
             'type' => ['required', 'in:bonus,deduction,commission'],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
-            'reason' => ['required', 'string', 'max:500'],
+            'reason' => ['required', 'string', 'max:500', \App\Support\TextGuard::visible()], // V127: ZWSP reason na
+            '_idem' => ['nullable', 'string', 'max:64'],
         ]);
-        try { $payroll->adjustPayslip($request->user(), $payslip, $v['type'], $v['amount'], $v['reason']); }
+        // V118: manager check age — non-manager onner payslip
+        // er net duplicate-OK diye jante parto. Tarpor token
+        // sudhu ek-i actor/payslip/type/amount hole duplicate;
+        // mismatch hole 422, service eo ek-i check ache.
+        if (! $payroll->isManager($request->user())) {
+            return $this->fail($request, 'Only Operation Manager controls salary.');
+        }
+        $existing = $this->idemAdjustment($v['_idem'] ?? null);
+        if ($existing) {
+            if ((int) $existing->created_by !== $request->user()->id
+                || (int) $existing->payslip_id !== $payslip->id
+                || $existing->type !== $v['type']
+                || \App\Support\Money::minor($existing->amount)
+                    !== \App\Support\Money::minor($v['amount'])) {
+                return $this->fail($request,
+                    'This form token was already used for a different adjustment. Refresh and try again.');
+            }
+
+            return $this->ok($request, 'Already saved. This adjustment was recorded once.',
+                ['payslip_id' => $payslip->id, 'net' => $payslip->fresh()->net, 'duplicate' => true]);
+        }
+        try { $payroll->adjustPayslip($request->user(), $payslip, $v['type'], $v['amount'], $v['reason'], $v['_idem'] ?? null); }
         catch (\DomainException $e) { return $this->fail($request, $e->getMessage()); }
         return $this->ok($request, 'Payslip adjusted.', ['payslip_id' => $payslip->id, 'net' => $payslip->fresh()->net]);
     }
@@ -83,11 +125,16 @@ class MoneyController extends Controller
         $v = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
-            'reason' => ['required', 'string', 'max:500'],
+            'reason' => ['required', 'string', 'max:500', \App\Support\TextGuard::visible()], // V127: ZWSP reason na
+            '_idem' => ['nullable', 'string', 'max:64'],
         ]);
-        try { $a = $payroll->createAdvance($request->user(), User::findOrFail($v['user_id']), $v['amount'], $v['reason']); }
+        try { $a = $payroll->createAdvance($request->user(), User::findOrFail($v['user_id']), $v['amount'], $v['reason'], $v['_idem'] ?? null); }
         catch (\DomainException $e) { return $this->fail($request, $e->getMessage()); }
-        return $this->ok($request, 'Advance recorded.', ['advance_id' => $a->id]);
+        // V109: duplicate token e service ager row-i ferot dey.
+        $duplicate = ! empty($v['_idem']) && ! $a->wasRecentlyCreated;
+        return $this->ok($request, $duplicate
+            ? 'Already saved. This advance was recorded once.' : 'Advance recorded.',
+            ['advance_id' => $a->id, 'duplicate' => $duplicate]);
     }
 
     /** OM79: advance cancel / manual adjust, reason required. */
@@ -96,8 +143,10 @@ class MoneyController extends Controller
         $v = $request->validate([
             'action' => ['required', 'in:cancel,adjust'],
             'amount' => ['nullable', 'numeric', 'min:0.01', 'max:9999999999.99'],
-            'reason' => ['required', 'string', 'max:500'],
+            'reason' => ['required', 'string', 'max:500', \App\Support\TextGuard::visible()], // V127: ZWSP reason na
+            '_idem' => ['nullable', 'string', 'max:64'],
         ]);
+        $duplicate = false;
         try {
             if ($v['action'] === 'cancel') {
                 $payroll->cancelAdvance($request->user(), $advance, $v['reason']);
@@ -105,10 +154,15 @@ class MoneyController extends Controller
                 if (empty($v['amount'])) {
                     return $this->fail($request, 'Adjust needs an amount.');
                 }
-                $payroll->adjustAdvance($request->user(), $advance, $v['amount'], $v['reason']);
+                // V120: double submit e service duplicate flag dey.
+                $adjusted = $payroll->adjustAdvance($request->user(), $advance, $v['amount'], $v['reason'], $v['_idem'] ?? null);
+                $duplicate = (bool) $adjusted->getAttribute('_duplicate_adjust');
             }
         } catch (\DomainException $e) { return $this->fail($request, $e->getMessage()); }
-        return $this->ok($request, 'Advance '.$v['action'].' done.', ['advance_id' => $advance->id, 'status' => $advance->fresh()->status]);
+        return $this->ok($request, $duplicate
+            ? 'Already saved. This advance adjustment was recorded once.'
+            : 'Advance '.$v['action'].' done.',
+            ['advance_id' => $advance->id, 'status' => $advance->fresh()->status, 'duplicate' => $duplicate]);
     }
 
     public function storePayment(Request $request, PaymentService $payments): JsonResponse|RedirectResponse
@@ -116,7 +170,7 @@ class MoneyController extends Controller
         $v = $request->validate([
             'type' => ['required', 'in:buyer,supplier,expense,salary,other'],
             'direction' => ['required', 'in:in,out'],
-            'party_name' => ['required', 'string', 'max:255'],
+            'party_name' => ['required', 'string', 'max:255', \App\Support\TextGuard::visible()],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
             // V102: sudhu config currency (BDT) — onno currency
             // hole total e BDT hishebe jog hoye jeto.
@@ -131,10 +185,16 @@ class MoneyController extends Controller
             'reference' => ['nullable', 'string', 'max:255'],
             'due_at' => ['nullable', DateInput::day()],
             'note' => ['nullable', 'string', 'max:2000'],
+            '_idem' => ['nullable', 'string', 'max:64'],
         ]);
+        $v['idem_key'] = $v['_idem'] ?? null;
         try { $p = $payments->create($request->user(), $v); }
         catch (\DomainException $e) { return $this->fail($request, $e->getMessage()); }
-        return $this->ok($request, 'Payment prepared for Operation Manager.', ['payment_id' => $p->id, 'status' => $p->status]);
+        $duplicate = ! empty($v['_idem']) && ! $p->wasRecentlyCreated;
+        return $this->ok($request, $duplicate
+            ? 'Already saved. This payment was recorded once.'
+            : 'Payment prepared for Operation Manager.',
+            ['payment_id' => $p->id, 'status' => $p->status, 'duplicate' => $duplicate]);
     }
 
     public function transitionPayment(Request $request, Payment $payment, PaymentService $payments): JsonResponse|RedirectResponse
@@ -147,9 +207,28 @@ class MoneyController extends Controller
         if (in_array($v['action'], ['release', 'refund'], true) && empty($v['password'])) {
             return $this->fail($request, 'Password confirmation is required.');
         }
+        // V123: refund/cancel/hold reason chara audit e faka
+        // thakto — pore keu bujhto na taka keno ferot/bondho/
+        // atke gelo. Release/approve ager motoi.
+        if (in_array($v['action'], ['refund', 'cancel', 'hold'], true)
+            && \App\Support\TextGuard::invisibleOnly($v['reason'] ?? '')) {
+            return $this->fail($request, 'A reason is required to '.$v['action'].' a payment.');
+        }
         try { $payments->transition($request->user(), $payment, $v['action'], $v['password'] ?? null, $v['reason'] ?? null); }
         catch (\DomainException $e) { return $this->fail($request, $e->getMessage()); }
         return $this->ok($request, 'Payment '.$v['action'].' done.', ['payment_id' => $payment->id, 'status' => $payment->fresh()->status]);
+    }
+
+    /** V118: ei _idem token er adjustment row (thakle). */
+    protected function idemAdjustment(?string $token): ?SalaryAdjustment
+    {
+        $token = trim((string) $token);
+        if ($token === '') return null;
+        try {
+            return \Illuminate\Support\Facades\Schema::hasColumn('salary_adjustments', 'idem_key')
+                ? SalaryAdjustment::where('idem_key', mb_substr($token, 0, 64))->first()
+                : null;
+        } catch (\Throwable $e) { return null; }
     }
 
     protected function ok(Request $request, string $message, array $data = []): JsonResponse|RedirectResponse
@@ -161,6 +240,7 @@ class MoneyController extends Controller
     protected function fail(Request $request, string $message): JsonResponse|RedirectResponse
     {
         if ($request->expectsJson()) return response()->json(['ok' => false, 'message' => $message], 422);
-        return back()->withInput()->with('money_error', $message);
+        // V125: manual withInput password session e rekhe dito.
+        return back()->exceptInput(['password'])->with('money_error', $message);
     }
 }

@@ -94,19 +94,30 @@ class ReportExportController extends Controller
             // passed a dry run in this session first.
             $fileHash = hash_file('sha256', $request->file('file')->getRealPath());
             $dryKey = 'import_dry_run.'.$type;
-            if ($confirm && $request->session()->get($dryKey) !== $fileHash) {
-                return $this->fail($request, 'Dry run first with the same file, then confirm import.');
+            // V115: hash age claim koro — duita tab/double click
+            // ekshathe confirm korle duitai hash check pass kore
+            // task row duibar banto. Claim fail hole dry-run abar.
+            if ($confirm) {
+                $claimed = $request->session()->pull($dryKey);
+                if ($claimed !== $fileHash) {
+                    return $this->fail($request, 'Dry run first with the same file, then confirm import.');
+                }
             }
-            $result = $confirm
-                ? $service->importConfirm($request->user(), $type, $rows)
-                : $service->importDryRun($request->user(), $type, $rows);
+            try {
+                $result = $confirm
+                    ? $service->importConfirm($request->user(), $type, $rows)
+                    : $service->importDryRun($request->user(), $type, $rows);
+            } catch (\DomainException $e) {
+                if ($confirm) {
+                    $request->session()->put($dryKey, $fileHash);
+                }
+                throw $e;
+            }
         } catch (\DomainException $e) {
             return $this->fail($request, $e->getMessage(), 403);
         }
 
-        if ($confirm) {
-            $request->session()->forget($dryKey);
-        } else {
+        if (! $confirm) {
             $request->session()->put($dryKey, $fileHash);
         }
         $message = $confirm
@@ -130,20 +141,35 @@ class ReportExportController extends Controller
         }
         $v = $request->validate([
             'role' => ['nullable', 'in:'.implode(',', array_column(StaffRole::cases(), 'value'))],
-            'designation' => ['nullable', 'string', 'max:120'],
+            'designation' => ['nullable', 'string', 'max:120',
+                \App\Support\TextGuard::visible()],
             // V96: employee_code DB te unique, kintu validation e chilo
             // na — duplicate code dile clear error er bodle 500 crash.
             'employee_code' => ['nullable', 'string', 'max:40',
+                \App\Support\TextGuard::visible(),
                 Rule::unique('users', 'employee_code')->ignore($user->id)],
-            'phone' => ['nullable', 'string', 'max:40'],
+            // Profile er phone rule-i: OM lomba/ajgubi phone
+            // bosale employee pore nijer profile save korte
+            // parto na (profile max:20 + digit regex).
+            // V122: profile regex hubehu — seshe digit lagbei.
+            'phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?\(?(?:[0-9][\s\-()]*){5,14}[0-9]$/'],
             'is_active' => ['nullable', 'boolean'],
             'reason' => ['nullable', 'string', 'max:500'],
             'password' => ['nullable', 'string', 'max:1024'],
         ]);
+        // Designation sob dashboard e dekha jay — phone/email
+        // bosale hidden phone field bypass kore raw beroto
+        // (profile name er V126 guard er motoi).
+        if (\App\Support\ContactGuard::contains($v['designation'] ?? null)) {
+            return $this->fail($request,
+                'Designation cannot be a phone number or email.');
+        }
         // OM78: role change needs OM password + reason (audit below).
         $roleChange = ! empty($v['role']) && $v['role'] !== $user->role?->value;
         if ($roleChange) {
-            if (empty($v['reason'])) {
+            // V127: ZWSP-only reason audit e faka thakto.
+            if (empty($v['reason'])
+                || \App\Support\TextGuard::invisibleOnly($v['reason'])) {
                 return $this->fail($request, 'Role change needs a reason.');
             }
             if (empty($v['password']) || ! Hash::check($v['password'], (string) $request->user()->password)) {
@@ -154,6 +180,14 @@ class ReportExportController extends Controller
         $before = $user->only(['role', 'designation', 'employee_code', 'phone', 'is_active']);
         $before['role'] = $user->role?->value;
         $data = array_filter($v, fn ($value, $key) => ! in_array($key, ['reason', 'password'], true) && $value !== null, ARRAY_FILTER_USE_BOTH);
+        // V108: designation/code/phone faka kore Save dile purono
+        // value theke jeto, tobuo "updated" bolto. Field pathano
+        // hole faka mane clear; na pathale no change.
+        foreach (['designation', 'employee_code', 'phone'] as $clearable) {
+            if (array_key_exists($clearable, $v)) {
+                $data[$clearable] = $v[$clearable];
+            }
+        }
         if (isset($data['role'])) {
             $data['role'] = StaffRole::from($data['role']);
         }
@@ -174,24 +208,59 @@ class ReportExportController extends Controller
             && ($data['is_active'] ?? true) === false) {
             return $this->fail($request, 'Only an admin can deactivate an admin account.');
         }
+        // V123: deactivate atkalo, kintu non-admin OM admin er
+        // role bodle (jemon sales_manager) take operation-manager
+        // panel thekei lock-out korte parto. Admin er role change
+        // sudhu admin; role na pathale ba ek-i thakle badha nai.
+        if ($user->is_admin && ! $request->user()->is_admin
+            && isset($data['role']) && $data['role'] !== $user->role) {
+            return $this->fail($request, 'Only an admin can change an admin account role.');
+        }
         // V97: sesh active OM ke demote/deactivate korle dashboard
         // e ar OM thakto na (self-demote o hoto).
-        $losesManager = $user->role === StaffRole::OperationManager
-            && ! $user->is_admin
-            && (($roleChange && ($data['role'] ?? null) !== StaffRole::OperationManager)
-                || ($data['is_active'] ?? true) === false);
-        if ($losesManager) {
-            $others = User::query()->whereKeyNot($user->id)
+        // V118: check + save ek transaction e lock diye —
+        // dujon OM ekshathe demote hole duijonei "onno OM
+        // ache" dekhe sesh OM hariye jeto. Manager row gula
+        // id order e age lock, tarpor target; check locked
+        // fresh row thekei.
+        try {
+        $error = DB::transaction(function () use ($user, $data) {
+            $managers = User::query()
                 ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))
                 ->where(fn ($q) => $q->where('role', StaffRole::OperationManager->value)
                     ->orWhere('is_admin', true))
-                ->exists();
-            if (! $others) {
-                return $this->fail($request, 'Last Operation Manager cannot be removed. Add another OM first.');
+                ->orderBy('id')->lockForUpdate()->get(['id']);
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $losesManager = $locked->role === StaffRole::OperationManager
+                && ! $locked->is_admin
+                && ((isset($data['role'])
+                        && $data['role'] !== StaffRole::OperationManager)
+                    || ($data['is_active'] ?? true) === false);
+            if ($losesManager
+                && $managers->where('id', '!=', $locked->id)->isEmpty()) {
+                return 'Last Operation Manager cannot be removed. Add another OM first.';
             }
-        }
+            $locked->forceFill($data)->save();
+            $user->forceFill($data);
 
-        $user->forceFill($data)->save();
+            return null;
+        });
+        } catch (\Illuminate\Database\QueryException $e) {
+            // V128: dujon OM ek-i employee_code ekshathe dile
+            // validation pass kore DB unique e 500 crash hoto.
+            $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+            $driverCode = (int) ($e->errorInfo[1] ?? 0);
+            if ($sqlState !== '23000'
+                && ! in_array($driverCode, [1062, 19, 2067, 1555], true)) {
+                throw $e;
+            }
+
+            return $this->fail($request,
+                'Employee code is already used by another employee.');
+        }
+        if ($error) {
+            return $this->fail($request, $error);
+        }
         $after = $user->fresh()->only(['designation', 'employee_code', 'phone', 'is_active']);
         $after['role'] = $user->fresh()->role?->value;
         Audit::log($roleChange ? 'employee.role_changed' : 'employee.updated', $user, $before, $after, $v['reason'] ?? null, $request->user());
@@ -206,17 +275,45 @@ class ReportExportController extends Controller
             return $this->fail($request, 'Employee control is Operation Manager only.', 403);
         }
 
+        // Import/profile er guard-i ekhane: email lowercase
+        // (login/import lookup lowercase), Bangla-digit phone
+        // ASCII, na hole notun account pore profile save-i
+        // korte parto na (name/phone cap o profile er tai).
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => mb_strtolower(trim($request->input('email')))]);
+        }
+        if (is_string($request->input('phone'))) {
+            $request->merge(['phone' => \App\Support\ContactGuard::normalize(
+                trim($request->input('phone')))]);
+        }
+
         $v = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'min:2', 'max:120',
+                \App\Support\TextGuard::visible()],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'role' => ['required', 'in:'.implode(',', array_column(StaffRole::cases(), 'value'))],
             'password' => ['required', 'string', 'min:12', 'max:1024', 'confirmed'],
-            'designation' => ['nullable', 'string', 'max:120'],
-            'employee_code' => ['nullable', 'string', 'max:40', Rule::unique('users', 'employee_code')],
-            'phone' => ['nullable', 'string', 'max:40'],
-            'reason' => ['nullable', 'string', 'max:500'],
+            'designation' => ['nullable', 'string', 'max:120',
+                \App\Support\TextGuard::visible()],
+            'employee_code' => ['nullable', 'string', 'max:40',
+                \App\Support\TextGuard::visible(),
+                Rule::unique('users', 'employee_code')],
+            'phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?\(?(?:[0-9][\s\-()]*){5,14}[0-9]$/'],
+            'reason' => ['nullable', 'string', 'max:500',
+                \App\Support\TextGuard::visible()],
             'current_password' => ['nullable', 'string', 'max:1024'],
         ]);
+
+        // Name/designation sob dashboard e dekha jay — phone/
+        // email bosale hidden phone field bypass hoto
+        // (profile V126 + employee-edit guard er motoi).
+        if (\App\Support\ContactGuard::contains($v['name'])) {
+            return $this->fail($request, 'Name cannot be a phone number or email.');
+        }
+        if (\App\Support\ContactGuard::contains($v['designation'] ?? null)) {
+            return $this->fail($request,
+                'Designation cannot be a phone number or email.');
+        }
 
         $creatingManager = $v['role'] === StaffRole::OperationManager->value;
         if ($creatingManager && empty($v['reason'])) {
@@ -227,16 +324,30 @@ class ReportExportController extends Controller
             return $this->fail($request, 'Creating an Operation Manager needs your password.');
         }
 
-        $user = User::create([
-            'name' => $v['name'],
-            'email' => $v['email'],
-            'password' => $v['password'],
-            'role' => StaffRole::from($v['role']),
-            'designation' => $v['designation'] ?? null,
-            'employee_code' => $v['employee_code'] ?? null,
-            'phone' => $v['phone'] ?? null,
-            'is_active' => true,
-        ]);
+        try {
+            $user = User::create([
+                'name' => trim($v['name']),
+                'email' => $v['email'],
+                'password' => $v['password'],
+                'role' => StaffRole::from($v['role']),
+                'designation' => $v['designation'] ?? null,
+                'employee_code' => $v['employee_code'] ?? null,
+                'phone' => $v['phone'] ?? null,
+                'is_active' => true,
+            ]);
+        } catch (\Illuminate\Database\QueryException $e) {
+            // V128 pattern: dujon OM ek-i email/code ekshathe
+            // dile validation pass kore DB unique e 500 hoto.
+            $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+            $driverCode = (int) ($e->errorInfo[1] ?? 0);
+            if ($sqlState !== '23000'
+                && ! in_array($driverCode, [1062, 19, 2067, 1555], true)) {
+                throw $e;
+            }
+
+            return $this->fail($request,
+                'Email or employee code is already used by another employee.');
+        }
 
         Audit::log('employee.created', $user, null, [
             'name' => $user->name,
@@ -258,7 +369,8 @@ class ReportExportController extends Controller
         }
 
         $v = $request->validate([
-            'reason' => ['required', 'string', 'max:500'],
+            'reason' => ['required', 'string', 'max:500',
+                \App\Support\TextGuard::visible()],
             'password' => ['required', 'string', 'max:1024'],
             'confirmation' => ['accepted'],
         ]);
@@ -273,34 +385,57 @@ class ReportExportController extends Controller
             return $this->fail($request, 'Deleting an account needs your password.');
         }
 
-        if ($user->isOperationManager()) {
-            $anotherManagerExists = User::query()->whereKeyNot($user->id)
-                ->where(fn ($query) => $query->where('is_active', true)->orWhereNull('is_active'))
-                ->where(fn ($query) => $query->where('role', StaffRole::OperationManager->value)
+        // V118 pattern: last-OM check + delete ek transaction
+        // e lock diye — dujon OM ekshathe ekjon arekjon ke
+        // delete/demote korle duijonei "onno OM ache" dekhe
+        // sesh OM hariye jeto. Manager row id order e age
+        // lock, tarpor target; check locked fresh row theke.
+        $before = null;
+        $error = DB::transaction(function () use ($request, $user, &$before) {
+            $managers = User::query()
+                ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))
+                ->where(fn ($q) => $q->where('role', StaffRole::OperationManager->value)
                     ->orWhere('is_admin', true))
-                ->exists();
-
-            if (! $anotherManagerExists) {
-                return $this->fail($request, 'Last Operation Manager cannot be removed. Add another OM first.');
+                ->orderBy('id')->lockForUpdate()->get(['id']);
+            $locked = User::whereKey($user->id)->lockForUpdate()->first();
+            if (! $locked) {
+                return 'That account was already deleted. Refresh the page.';
             }
-        }
+            if ($locked->is_admin && ! $request->user()->is_admin) {
+                return 'Only an admin can delete an admin account.';
+            }
+            if ($locked->isOperationManager() && ! $locked->is_admin
+                && $managers->where('id', '!=', $locked->id)->isEmpty()) {
+                return 'Last Operation Manager cannot be removed. Add another OM first.';
+            }
 
-        $before = [
-            'name' => $user->name,
-            'email' => $user->email,
-            'role' => $user->role?->value,
-            'is_active' => $user->is_active,
-        ];
-        Password::broker()->deleteToken($user);
-        DB::transaction(function () use ($user): void {
-            $user->forceFill([
-                'email' => 'deleted-user-'.$user->id.'@deleted.invalid',
+            $before = [
+                'name' => $locked->name,
+                'email' => $locked->email,
+                'role' => $locked->role?->value,
+                'is_active' => $locked->is_active,
+            ];
+            // Email bodlanor age reset token muche dao — pore
+            // purono email er token row khujei pawa jabe na.
+            Password::broker()->deleteToken($locked);
+            $locked->forceFill([
+                'email' => 'deleted-user-'.$locked->id.'@deleted.invalid',
                 'password' => Str::random(64),
                 'remember_token' => null,
                 'is_active' => false,
             ])->save();
-            $user->delete();
+            $locked->delete();
+            $user->forceFill([
+                'email' => $locked->email,
+                'is_active' => false,
+                'deleted_at' => $locked->deleted_at,
+            ]);
+
+            return null;
         });
+        if ($error) {
+            return $this->fail($request, $error);
+        }
         Audit::log('employee.deleted', $user, $before, ['deleted_at' => $user->deleted_at?->toISOString()],
             $v['reason'], $request->user());
 
@@ -364,7 +499,7 @@ class ReportExportController extends Controller
             return $this->fail($request, 'SOP templates are Operation Manager only.', 403);
         }
         $v = $request->validate([
-            'name' => ['required', 'string', 'max:160'],
+            'name' => ['required', 'string', 'max:160', \App\Support\TextGuard::visible()],
             'role' => ['nullable', 'in:'.implode(',', array_column(StaffRole::cases(), 'value'))],
             'brief' => ['nullable', 'string', 'max:5000'],
             'checklist' => ['nullable', 'string', 'max:5000'],
@@ -374,12 +509,27 @@ class ReportExportController extends Controller
         $lines = fn (?string $text) => array_values(array_filter(
             array_map('trim', preg_split('/\r\n|\r|\n/', (string) $text) ?: [])));
 
+        // V114: SOP template double submit duplicate hoto.
+        $checklist = $lines($v['checklist'] ?? null);
+        $assets = $lines($v['assets'] ?? null);
+        $existing = TaskTemplate::query()->where('name', $v['name'])
+            ->where('created_at', '>=', now()->subMinutes(2))
+            ->latest('id')->limit(5)->get()
+            ->first(fn ($t) => ($t->role ?? null) === ($v['role'] ?? null)
+                && ($t->brief ?? null) === ($v['brief'] ?? null)
+                && ($t->checklist ?? []) === $checklist
+                && ($t->assets ?? []) === $assets);
+        if ($existing) {
+            return $this->ok($request, 'SOP template created.',
+                ['template_id' => $existing->id]);
+        }
+
         $template = TaskTemplate::create([
             'name' => $v['name'],
             'role' => $v['role'] ?? null,
             'brief' => $v['brief'] ?? null,
-            'checklist' => $lines($v['checklist'] ?? null),
-            'assets' => $lines($v['assets'] ?? null),
+            'checklist' => $checklist,
+            'assets' => $assets,
             'is_active' => true,
         ]);
         Audit::log('sop_template.created', $template, null,
@@ -416,6 +566,13 @@ class ReportExportController extends Controller
             $headers[0] = substr((string) $headers[0], 3);
         }
         $headers = array_map(fn ($h) => strtolower(trim((string) $h)), $headers);
+        // V125: duplicate header hole porer column ager ta
+        // chupchap overwrite korto; faka header o badha.
+        if (in_array('', $headers, true)
+            || count($headers) !== count(array_unique($headers))) {
+            fclose($handle);
+            throw new \DomainException('CSV header has a blank or duplicate column. Download the template and keep its header row.');
+        }
         $missing = array_diff($expectedHeaders, $headers);
         if ($missing) {
             fclose($handle);
@@ -434,12 +591,26 @@ class ReportExportController extends Controller
                 fclose($handle);
                 throw new \DomainException('CSV has more than 1000 rows. Split the file and import again.');
             }
+            // V125: unquoted comma te cell beshi hole sesher ta
+            // chupchap hariye jeto; kom hole faka dhora hoto.
+            // Ekta trailing faka cell (Excel) cholbe.
+            $cells = $line;
+            if (count($cells) === count($headers) + 1
+                && trim((string) end($cells)) === '') {
+                array_pop($cells);
+            }
+            if (count($cells) !== count($headers)) {
+                fclose($handle);
+                throw new \DomainException('CSV row '.(count($rows) + 2)
+                    .' has '.count($cells).' cells, expected '
+                    .count($headers).'. Check for an unquoted comma.');
+            }
             $row = [];
             foreach ($headers as $i => $header) {
                 // V97: whitespace cell (" ") validation e trim hoye
                 // pass korto, import e midnight check-in / faka
                 // status / role crash hoto. Ekbare trim.
-                $row[$header] = trim((string) ($line[$i] ?? ''));
+                $row[$header] = trim((string) ($cells[$i] ?? ''));
             }
             $rows[] = $row;
         }
@@ -463,6 +634,9 @@ class ReportExportController extends Controller
             return response()->json(['ok' => false, 'message' => $message], $status);
         }
 
-        return back()->withInput()->with('control_error', $message);
+        // V125: role-change password session e jabe na.
+        // Create form er current/confirm password o na.
+        return back()->exceptInput(['password', 'password_confirmation', 'current_password'])
+            ->with('control_error', $message);
     }
 }

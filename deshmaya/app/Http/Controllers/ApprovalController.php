@@ -21,7 +21,7 @@ class ApprovalController extends Controller
     {
         $validated = $request->validate([
             'type' => ['required', 'string', 'in:price,publish,payment,salary,leave,overtime,delete,role,other'],
-            'title' => ['required', 'string', 'max:255'],
+            'title' => ['required', 'string', 'max:255', \App\Support\TextGuard::visible()],
             // V88: payload cap — nested/huge array DB bloat + slow page
             // korto. Normal payload choto scalar note ei hoy.
             'payload' => ['nullable', 'array', 'max:50'],
@@ -42,7 +42,11 @@ class ApprovalController extends Controller
                 'Leave and overtime have their own form.', 422);
         }
 
-        $payload = $validated['payload'] ?? [];
+        // V129: payload[amount]/[details] diye validated cap
+        // bypass kore OM queue te vul figure dekha jeto.
+        $payload = array_diff_key($validated['payload'] ?? [],
+            array_flip(['amount', 'details', 'reason',
+                'leave_request_id', 'overtime_request_id']));
         if (filled($validated['details'] ?? null)) {
             $payload['details'] = $validated['details'];
         }

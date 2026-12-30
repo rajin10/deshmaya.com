@@ -7,16 +7,16 @@
 
 @if (empty($templates))<div class="dm-empty">No SOP templates yet.</div>
 @else<div class="dm-grid">@foreach ($templates as $t)<article class="dm-card">
-<strong>{{ $t['name'] }}</strong> @if($t['role'])<span class="dm-pill">{{ $t['role'] }}</span>@endif
+<strong>{{ $t['name'] }}</strong> @if($t['role'])<span class="dm-pill">{{ $t['role_label'] ?? $t['role'] }}</span>@endif @if($isManager && empty($t['is_active']))<span class="dm-pill dm-pill-late">Inactive</span>@endif
 @if($t['brief'])<p>{{ $t['brief'] }}</p>@endif
 @if(!empty($t['checklist']))<p class="dm-note">Checklist: {{ implode(' · ', $t['checklist']) }}</p>@endif
 @if(!empty($t['assets']))<p class="dm-note">Assets: {{ implode(' · ', $t['assets']) }}</p>@endif
 </article>@endforeach</div>@endif
 @if ($isManager)<h3>Create template</h3>
 <form method="POST" action="{{ route('sop.templates.store') }}" class="dm-form">@csrf
-<input name="name" required placeholder="Template name" class="dm-input" maxlength="255" aria-label="Template name" value="{{ old('name') }}">
+<input name="name" required placeholder="Template name" class="dm-input" maxlength="160" aria-label="Template name" value="{{ old('name') }}">
 <select name="role" class="dm-input" aria-label="Role"><option value="">Any role</option>
-@foreach ($roleOptions as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select>
+@foreach ($roleOptions as $value => $label)<option value="{{ $value }}" @selected(old('role') === $value)>{{ $label }}</option>@endforeach</select>
 <textarea name="brief" placeholder="Brief" class="dm-textarea" maxlength="5000" aria-label="Brief">{{ old('brief') }}</textarea>
 <textarea name="checklist" placeholder="Checklist — one item per line" class="dm-textarea" maxlength="5000" aria-label="Checklist — one item per line">{{ old('checklist') }}</textarea>
 <textarea name="assets" placeholder="Source assets — one per line" class="dm-textarea" maxlength="5000" aria-label="Source assets — one per line">{{ old('assets') }}</textarea>

@@ -52,7 +52,9 @@ class SystemHealth extends Page
             $this->checks[] = ['label' => 'Table: '.$table, 'ok' => $ok,
                 'note' => $ok ? 'Present' : 'Missing — migration has not run yet'];
         }
-        $this->checks[] = ['label' => 'Storage link (public/storage)', 'ok' => file_exists(public_path('storage')),
+        // V124: storage name e faka file thakleo green chilo —
+        // directory hishebe kaj korte hobe.
+        $this->checks[] = ['label' => 'Storage link (public/storage)', 'ok' => is_dir(public_path('storage')),
             'note' => 'Created by deploy script; needed for uploaded identity/task files'];
         // V43: real checks, not just config names.
         $queue = (string) config('queue.default', 'sync');
@@ -61,11 +63,17 @@ class SystemHealth extends Page
             try {
                 $pending = Schema::hasTable('jobs') ? DB::table('jobs')->count() : null;
                 $failed = Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : null;
-                $queueOk = $pending !== null;
+                // V117: failed job thakleo green chilo.
+                $queueOk = $pending !== null && ($failed ?? 0) === 0;
                 $queueNote = $queue.' · '.($pending ?? '—').' waiting · '.($failed ?? '—').' failed';
             } catch (\Throwable $e) { report($e); $queueOk = false; $queueNote = $queue.' · check failed'; }
         } elseif ($queue === 'sync') {
             $queueNote = 'sync · jobs run at once, no worker needed';
+        } else {
+            // V124: onno driver (redis/sqs) check na korei green
+            // chilo — proman chara OK na.
+            $queueOk = false;
+            $queueNote = $queue.' · worker not checked here';
         }
         $this->checks[] = ['label' => 'Queue connection', 'ok' => $queueOk, 'note' => $queueNote];
         $cacheOk = false;
@@ -77,7 +85,8 @@ class SystemHealth extends Page
         } catch (\Throwable $e) { report($e); }
         $this->checks[] = ['label' => 'Cache store', 'ok' => $cacheOk,
             'note' => (string) config('cache.default', 'file').($cacheOk ? ' · write/read ok' : ' · write/read failed')];
-        $this->checks[] = ['label' => 'App environment', 'ok' => app()->environment('production'),
+        // V117: production e debug ON thakleo green chilo.
+        $this->checks[] = ['label' => 'App environment', 'ok' => app()->environment('production') && ! config('app.debug'),
             'note' => app()->environment().' · debug '.(config('app.debug') ? 'ON (turn off in production)' : 'off')];
         // V103: hardcoded green check bad — proman chara OK bola jabe na.
         $this->checks[] = ['label' => 'Deploy workflow', 'ok' => app()->environment('production'),

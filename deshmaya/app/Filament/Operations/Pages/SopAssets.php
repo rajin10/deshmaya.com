@@ -44,16 +44,27 @@ class SopAssets extends Page
         $this->roleOptions = collect(StaffRole::cases())
             ->mapWithKeys(fn (StaffRole $r) => [$r->value => $r->label()])->all();
         try {
-            $this->templates = TaskTemplate::query()->orderBy('name')->limit(100)->get()
+            // V121: inactive template sob staff dekhte peto —
+            // non-manager sudhu active, OM inactive o dekhe
+            // (pill diye chinbe). Role pill e snake_case na,
+            // StaffRole label.
+            $this->templates = TaskTemplate::query()
+                ->when(! $this->isManager, fn ($q) => $q->where('is_active', true))
+                ->orderBy('name')->limit(100)->get()
                 ->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'role' => $t->role,
+                    'role_label' => $t->role
+                        ? (StaffRole::tryFrom($t->role)?->label() ?? $t->role) : null,
                     'brief' => $t->brief, 'checklist' => $t->checklist ?? [],
                     'assets' => $t->assets ?? [], 'is_active' => (bool) $t->is_active])->all();
             // V100: recent task assets (buyer link/note/price)
             // showed to every staff role. Non-manager sees only
             // assets of own tasks, like My Tasks.
             $this->assets = TaskAsset::query()
-                ->when(! $this->isManager && $user, fn ($q) => $q->whereHas(
-                    'task', fn ($t) => $t->where('assigned_to', $user->id)))
+                // V124: user na thakle when() skip hoye sob asset
+                // khule jeto — non-manager hole own-task filter
+                // sobsomoy, user na thakle kichui na.
+                ->when(! $this->isManager, fn ($q) => $q->whereHas(
+                    'task', fn ($t) => $t->where('assigned_to', $user?->id ?? 0)))
                 ->latest('id')->limit(50)->get()
                 ->map(fn ($a) => ['id' => $a->id, 'type' => $a->type, 'title' => $a->title,
                     'url' => safe_web_url($a->url), 'note' => $a->note, 'task_id' => $a->task_id])->all();

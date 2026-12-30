@@ -1,16 +1,18 @@
 <x-filament-panels::page>
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
-    <div class="dm-home dm-theatre" wire:poll.30s="refreshOverview">
+    <div class="dm-home dm-theatre" wire:poll.visible.30s="refreshOverview">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
                 <section class="dm-live-strip" aria-label="Overview">
             <div class="dm-live-head"><strong>{{ $greeting }}</strong><span>{{ $dhakaNow }}</span></div>
-            <div class="dm-live-head"><strong>Overview</strong><span>{{ $taskCounts['intake_open'] ?? 0 }} waiting · {{ $actionTotal }} decision · {{ $onlineCount }} online</span>@if ($moneyStrip['is_manager'] ?? false)<a class="dm-btn dm-btn-primary" href="{{ url('/operations/assign-board') }}">+ Create task</a>@endif</div>
+            <div class="dm-live-head"><strong>Overview</strong><span>@if ($isManagerView ?? false){{ $taskCounts['intake_open'] ?? 0 }} waiting · @endif{{ $actionTotal }} decision · {{ $onlineCount }} online</span>@if ($moneyStrip['is_manager'] ?? false)<a class="dm-btn dm-btn-primary" href="{{ url('/operations/assign-board') }}">+ Create task</a>@endif</div>
             <div class="dm-pulse" role="list" aria-label="Live pulse">
                 <span role="listitem"><strong>{{ $onlineCount }}</strong> online</span>
                 <span role="listitem"><strong>{{ $checkedInCount }}</strong> checked in</span>
+                @if ($isManagerView ?? false)
                 <span role="listitem"><strong>{{ $taskCounts['moving'] ?? 0 }}</strong> moving</span>
                 <span role="listitem"><strong>{{ $taskCounts['overdue'] ?? 0 }}</strong> overdue</span>
                 <span role="listitem"><strong>{{ $taskCounts['intake_open'] ?? 0 }}</strong> intake</span>
+                @endif
                 <span role="listitem"><strong>{{ $actionCounts['approval'] ?? 0 }}</strong> approvals</span>
                 <span role="listitem"><strong>{{ $urgentMessages }}</strong> urgent</span>
             </div>
@@ -22,17 +24,22 @@
             $demoGraph = request()->boolean('demo') && ($moneyStrip['is_manager'] ?? false); // real data by default; ?demo=1 checks animation
             $graphMax = $demoGraph ? 7 : max(1, $taskCounts['intake_open'] ?? 0, $taskCounts['moving'] ?? 0, $taskCounts['qa'] ?? 0, $taskCounts['blocked'] ?? 0, $taskCounts['overdue'] ?? 0);
             $teamTotal = max(1, count($team));
-            $onlinePct = (int) round($onlineCount * 100 / $teamTotal);
-            $checkedPct = (int) round($checkedInCount * 100 / $teamTotal);
+            // V124: exact online count team cap er beshi hole pct 100 charato.
+            $onlinePct = max(0, min(100, (int) round($onlineCount * 100 / $teamTotal)));
+            $checkedPct = max(0, min(100, (int) round($checkedInCount * 100 / $teamTotal)));
             $actionMax = max(1, $actionCounts['approval'] ?? 0, $actionCounts['quality'] ?? 0, $actionCounts['missing_daily_update'] ?? 0, $actionCounts['urgent_message'] ?? 0);
         @endphp
         <section class="dm-graphs" aria-label="Important graphs">
             <article class="dm-card dm-graph" data-tooltip="Live work flow">
                 <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Work flow graph</h2>
                 <p class="dm-note">Where work is now, intake to quality @if ($demoGraph) · <strong>Demo data — animation check</strong> @endif</p>
+                @if (! ($isManagerView ?? false))
+                    <div class="dm-empty">Manager view — team work flow graph is for the Operation Manager. Your tasks are in My Tasks.</div>
+                @else
                 @foreach ($demoGraph ? [['Intake', 7, ''], ['Moving', 5, ''], ['Quality', 3, ''], ['Blocked', 2, 'dm-bar-warn'], ['Overdue', 1, 'dm-bar-alert']] : [['Intake', $taskCounts['intake_open'] ?? 0, ''], ['Moving', $taskCounts['moving'] ?? 0, ''], ['Quality', $taskCounts['qa'] ?? 0, ''], ['Blocked', $taskCounts['blocked'] ?? 0, 'dm-bar-warn'], ['Overdue', $taskCounts['overdue'] ?? 0, 'dm-bar-alert']] as [$label, $value, $tone])
                     <div class="dm-bar-row"><span>{{ $label }}</span><span class="dm-bar"><i class="{{ $tone }}" style="width: {{ (int) round($value * 100 / $graphMax) }}%"></i></span><strong>{{ $value }}</strong></div>
                 @endforeach
+                @endif
             </article>
             <article class="dm-card dm-graph" data-tooltip="Team activity">
                 <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>Team activity</h2>
@@ -42,14 +49,14 @@
                     <div class="dm-legend">
                         <span>{{ $onlineCount }} online now</span>
                         <span class="dm-leg-soft">{{ $checkedInCount }} checked in ({{ $checkedPct }}%)</span>
-                        <span class="dm-leg-missing">{{ $missingCheckInCount }} missing check-in</span>
+                        @if ($isManagerView ?? false)<span class="dm-leg-missing">{{ $missingCheckInCount }} missing check-in</span>@endif
                     </div>
                 </div>
             </article>
             <article class="dm-card dm-graph" data-tooltip="Decision queue">
                 <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>Decision graph</h2>
                 <p class="dm-note">Approvals, quality, missing updates</p>
-                @foreach ([['Approvals', $actionCounts['approval'] ?? 0, ''], ['Quality', $actionCounts['quality'] ?? 0, ''], ['Missing update', $actionCounts['missing_daily_update'] ?? 0, 'dm-bar-warn'], ['Urgent msg', $actionCounts['urgent_message'] ?? 0, 'dm-bar-alert']] as [$label, $value, $tone])
+                @foreach (array_filter([['Approvals', $actionCounts['approval'] ?? 0, ''], ($isManagerView ?? false) ? ['Quality', $actionCounts['quality'] ?? 0, ''] : null, ['Missing update', $actionCounts['missing_daily_update'] ?? 0, 'dm-bar-warn'], ['Urgent msg', $actionCounts['urgent_message'] ?? 0, 'dm-bar-alert']]) as [$label, $value, $tone])
                     <div class="dm-bar-row"><span>{{ $label }}</span><span class="dm-bar"><i class="{{ $tone }}" style="width: {{ (int) round($value * 100 / $actionMax) }}%"></i></span><strong>{{ $value }}</strong></div>
                 @endforeach
             </article>
@@ -61,9 +68,9 @@
             <div class="dm-grid">
                 @if ($moneyStrip['is_manager'])
                     <a class="dm-card dm-money-card" href="{{ url('/operations/payments') }}">
-                        <span class="dm-label">Payments due</span>
+                        <span class="dm-label">To pay</span>
                         <div class="dm-kpi dm-num">{{ $moneyStrip['due_total'] }}</div>
-                        <p>{{ $moneyStrip['due_count'] }} payment(s) waiting approve / release.</p>
+                        <p>{{ $moneyStrip['due_count'] }} to pay · to receive {{ $moneyStrip['due_in_total'] ?? 'BDT 0.00' }} ({{ $moneyStrip['due_in_count'] ?? 0 }}).</p>
                         <span class="dm-card-action">Open payments →</span></a>
                     <a class="dm-card dm-money-card" href="{{ url('/operations/salary-payroll') }}">
                         <span class="dm-label">Payroll this month</span>
@@ -174,7 +181,7 @@
             <section class="dm-section" aria-label="Work needed">
                 <div class="dm-live-head">
                     <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2M5 5h14l3 7v7H2v-7z"/></svg>Intake river</h2>
-                    <a class="dm-btn" href="{{ url('/operations/work-intake') }}">Assign work</a>
+                    @if ($isManagerView ?? false)<a class="dm-btn" href="{{ url('/operations/work-intake') }}">Assign work</a>@endif
                 </div>
                 @forelse ($intakeRiver as $group)
                     <div class="dm-river-row">
@@ -186,7 +193,7 @@
                         </span>
                     </div>
                 @empty
-                    <div class="dm-empty">River clear — no work waiting. Website quotes and contact messages flow in automatically.</div>
+                    <div class="dm-empty">@if ($isManagerView ?? false)River clear — no work waiting. Website quotes and contact messages flow in automatically.@else Manager view — intake river is for the Operation Manager.@endif</div>
                 @endforelse
             </section>
 
@@ -201,7 +208,7 @@
                         </span>
                     </div>
                 @empty
-                    <div class="dm-empty">No deadlines today. Assign work with a due time and it will appear here in order.</div>
+                    <div class="dm-empty">@if ($isManagerView ?? false)No deadlines today. Assign work with a due time and it will appear here in order.@else Manager view — today timeline is for the Operation Manager. Your due tasks are in My Tasks.@endif</div>
                 @endforelse
             </section>
         </div>

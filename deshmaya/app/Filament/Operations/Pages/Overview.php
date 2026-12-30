@@ -70,6 +70,9 @@ class Overview extends Dashboard
 
     public int $missingCheckInCount = 0;
 
+    /** V116: team-wide graph/river/timeline sudhu manager view. */
+    public bool $isManagerView = false;
+
     public string $greeting = '';
 
     public string $dhakaNow = '';
@@ -122,14 +125,24 @@ class Overview extends Dashboard
 
         $user = Auth::user();
 
+        // V124: legacy invisible-only name/designation, invalid
+        // ring colour ba range-er-baire opacity save thakle
+        // header faka/bhanga dekhato — ekhane fallback.
+        $visible = fn ($value): ?string => is_string($value) && trim($value) !== ''
+            ? trim($value) : null;
+        $ring = $identity['om_ring_color'] ?? null;
         $this->identity = [
-            'name' => $identity['om_name'] ?: ($user?->isOperationManager() ? $user->name : 'Operation Manager'),
-            'designation' => $identity['om_designation'] ?: 'Operation Manager',
-            'media_type' => $identity['om_media_type'] ?: 'photo',
+            'name' => $visible($identity['om_name'] ?? null)
+                ?? ($user?->isOperationManager() ? $user->name : 'Operation Manager'),
+            'designation' => $visible($identity['om_designation'] ?? null) ?? 'Operation Manager',
+            'media_type' => in_array($identity['om_media_type'] ?? null, ['photo', 'video', 'gif'], true)
+                ? $identity['om_media_type'] : 'photo',
             'media_url' => $this->mediaUrl($identity['om_media_path'] ?? null),
             'fallback_url' => $this->mediaUrl($identity['om_fallback_photo'] ?? null),
-            'ring_color' => $identity['om_ring_color'] ?: '#145a32',
-            'glass_opacity' => is_numeric($identity['om_glass_opacity'] ?? null) ? (string) $identity['om_glass_opacity'] : '0.46',
+            'ring_color' => is_string($ring) && preg_match('/^#[0-9a-fA-F]{6}$/', $ring)
+                ? $ring : '#145a32',
+            'glass_opacity' => is_numeric($identity['om_glass_opacity'] ?? null)
+                ? (string) max(0, min(1, (float) $identity['om_glass_opacity'])) : '0.46',
             'initials' => $user?->initials() ?? 'OM',
         ];
 
@@ -146,14 +159,19 @@ class Overview extends Dashboard
         $this->taskCounts = $isManagerUser ? $tasks->counts()
             : ['intake_open' => 0, 'overdue' => 0, 'blocked' => 0, 'qa' => 0, 'submitted' => 0, 'moving' => 0];
         $this->intakeRiver = $isManagerUser ? $this->loadIntakeRiver($tasks) : [];
-        $monitor = $tasks->todayMonitor();
-        $this->timeline = $isManagerUser ? $this->loadTimeline($monitor) : [];
+        // V113: non-manager timeline dekhe na, query tao cholbe na.
+        $this->timeline = $isManagerUser ? $this->loadTimeline($tasks->todayMonitor()) : [];
 
+        $this->isManagerView = $isManagerUser;
         $this->team = $this->loadTeam($presence, $attendance, $tasks);
         $this->ownAttendance = $this->loadOwnAttendance($user, $attendance);
-        $this->missingCheckInCount = $attendance->missingCheckInCount();
+        // V116: team missing-check-in count sudhu manager —
+        // staff er snapshot eo number ta jeto na.
+        $this->missingCheckInCount = $isManagerUser
+            ? $attendance->missingCheckInCount() : 0;
         $this->ownPresence = $user ? $presence->statusFor($user) : PresenceService::OFFLINE;
-        $this->onlineCount = collect($this->team)->where('presence_status', PresenceService::ONLINE)->count();
+        // V118: exact count, team display cap er baireo.
+        $this->onlineCount = $presence->onlineCount();
         $total = max(1, count($this->team));
         foreach ($this->team as $i => $member) {
             $this->team[$i]['orbit_angle'] = (int) round($i * 360 / $total);
@@ -194,6 +212,9 @@ class Overview extends Dashboard
             'is_manager' => $isManager,
             'due_total' => $isManager ? \App\Support\Money::format($totals['due_total']) : null,
             'due_count' => $isManager ? $totals['due_count'] : null,
+            // V119: receivable alada — to-pay er sathe jog na.
+            'due_in_total' => $isManager ? \App\Support\Money::format($totals['due_in_total'] ?? '0.00') : null,
+            'due_in_count' => $isManager ? ($totals['due_in_count'] ?? 0) : null,
             'payroll_status' => $isManager
                 ? ($run ? ucfirst($run->status).' · '.$run->month : 'Not generated · '.now('Asia/Dhaka')->format('Y-m'))
                 : null,
@@ -233,7 +254,8 @@ class Overview extends Dashboard
             'on_break' => (bool) ($attendanceByUser->get($member->id)?->on_break ?? false),
             'current_task' => $showTask($member) ? $currentTask->get($member->id)?->title : null,
             'task_status' => $showTask($member) ? $currentTask->get($member->id)?->status : null,
-            'task_progress' => $showTask($member) ? (int) ($currentTask->get($member->id)?->progress_percent ?? 0) : 0,
+            'task_progress' => $showTask($member)
+                ? max(0, min(100, (int) ($currentTask->get($member->id)?->progress_percent ?? 0))) : 0,
             'task_due_label' => $showTask($member) ? $currentTask->get($member->id)?->due_at?->copy()->setTimezone('Asia/Dhaka')->format('g:i A') : null,
             'orbit_angle' => 0,
         ])->all();
@@ -242,7 +264,9 @@ class Overview extends Dashboard
     /** Own check-in state for the Overview attendance buttons. */
     protected function loadOwnAttendance(?User $user, AttendanceService $attendance): array
     {
-        $session = $user ? $attendance->todayFor($user) : null;
+        // V110: moddho-rater pore ager diner open session thakle
+        // Overview Check-in dekhato, check-out kora jeto na.
+        $session = $user ? $attendance->openSessionFor($user) : null;
 
         return [
             'available' => $attendance->available(),

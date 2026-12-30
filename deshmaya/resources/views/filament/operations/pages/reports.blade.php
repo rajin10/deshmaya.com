@@ -11,17 +11,17 @@
 <article class="dm-card dm-kpi"><span>Worked</span><strong class="dm-num">{{ $summary['attendance']['worked_label'] ?? '0h 00m' }}</strong>
 <p class="dm-note">{{ $summary['attendance']['present_days'] ?? 0 }} present · {{ $summary['attendance']['late_days'] ?? 0 }} late · {{ $summary['attendance']['absent_days'] ?? 0 }} absent · overtime {{ $summary['attendance']['overtime_label'] ?? '0h 00m' }}</p></article>
 <article class="dm-card dm-kpi"><span>Tasks done</span><strong class="dm-num">{{ $summary['tasks']['done'] ?? 0 }}</strong>
-<p class="dm-note">{{ $summary['tasks']['open'] ?? 0 }} open · {{ $summary['tasks']['overdue'] ?? 0 }} overdue · on-time {{ isset($summary['tasks']['on_time_percent']) ? $summary['tasks']['on_time_percent'].'%' : '—' }}</p></article>
+<p class="dm-note">{{ $summary['tasks']['open'] ?? 0 }} open now · {{ $summary['tasks']['overdue'] ?? 0 }} overdue now · on-time {{ isset($summary['tasks']['on_time_percent']) ? $summary['tasks']['on_time_percent'].'%' : '—' }}</p></article>
 <article class="dm-card dm-kpi"><span>Quality first-time-right</span><strong class="dm-num">{{ isset($summary['quality']['first_time_right_percent']) ? $summary['quality']['first_time_right_percent'].'%' : '—' }}</strong>
 <p class="dm-note">{{ $summary['quality']['reviews'] ?? 0 }} reviews · average score {{ $summary['quality']['average_score'] ?? '—' }}</p></article>
 <article class="dm-card dm-kpi"><span>Daily updates</span><strong class="dm-num">{{ $summary['daily_updates']['submitted'] ?? 0 }}</strong>
 <p class="dm-note">{{ $summary['daily_updates']['approved'] ?? 0 }} approved · {{ $summary['daily_updates']['needs_correction'] ?? 0 }} needs correction</p></article>
 @if (! empty($summary['intake']))<article class="dm-card dm-kpi"><span>Intake / quotes</span>
 <strong class="dm-num">{{ $summary['intake']['intake_new'] }}</strong>
-<p class="dm-note">{{ $summary['intake']['intake_open'] }} open intake · {{ $summary['intake']['quotes'] }} quotes in period · {{ $summary['intake']['quotes_new'] }} new quotes</p></article>@endif
+<p class="dm-note">{{ $summary['intake']['intake_open'] }} open intake now · {{ $summary['intake']['quotes'] }} quotes in period · {{ $summary['intake']['quotes_new'] }} new quotes</p></article>@endif
 @if (! empty($summary['payments']))<article class="dm-card dm-kpi dm-money-card"><span>Payments released in / out</span>
 <strong class="dm-num">{{ $summary['payments']['in_released'] }} / {{ $summary['payments']['out_released'] }}</strong>
-<p class="dm-note">Due {{ $summary['payments']['due_total'] }} ({{ $summary['payments']['due_count'] }}) · refunded {{ $summary['payments']['refunded'] }}</p></article>@endif
+<p class="dm-note">To pay {{ $summary['payments']['due_total'] }} ({{ $summary['payments']['due_count'] }}) · to receive {{ $summary['payments']['due_in_total'] ?? '0.00' }} ({{ $summary['payments']['due_in_count'] ?? 0 }}) · refunded {{ $summary['payments']['refunded'] }}</p></article>@endif
 @if (! empty($summary['payroll']))<article class="dm-card dm-kpi dm-money-card"><span>Payroll released</span>
 <strong class="dm-num">{{ $summary['payroll']['released_total'] }}</strong>
 <p class="dm-note">{{ $summary['payroll']['runs'] }} run(s) · draft/approved {{ $summary['payroll']['draft_total'] }} · OM only</p></article>@endif

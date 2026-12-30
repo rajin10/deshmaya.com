@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Support\DateInput;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\MessageAttachment;
 use App\Models\User;
 use App\Services\ConversationService;
 use Illuminate\Http\JsonResponse;
@@ -40,9 +41,10 @@ class ConversationController extends Controller
         $stored = [];
         foreach ($request->file('attachments', []) as $file) {
             $stored[] = [
-                'path' => $file->store('conversations/'.$conversation->id, 'public'),
-                'original_name' => $file->getClientOriginalName(),
-                'mime' => $file->getMimeType(),
+                // V118: private local disk, public link na.
+                'path' => $file->store('conversations/'.$conversation->id, 'local'),
+                'original_name' => mb_substr((string) $file->getClientOriginalName(), 0, 255), // V108: lomba naam varchar(255) overflow 500 + orphan file
+                'mime' => mb_substr((string) $file->getMimeType(), 0, 100),
                 'size' => $file->getSize(),
             ];
         }
@@ -51,12 +53,18 @@ class ConversationController extends Controller
             $message = $conversations->send($request->user(), $conversation,
                 $validated['body'] ?? null, $stored,
                 (bool) ($validated['is_urgent'] ?? false));
-        } catch (\DomainException $e) {
+        } catch (\Throwable $e) {
+            // V118: sudhu DomainException na, jekono fail ei
+            // stored file muche dao — orphan jombe na.
             foreach ($stored as $item) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($item['path']);
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($item['path']);
             }
+            if ($e instanceof \DomainException) {
+                return $this->fail($request, $e->getMessage(), 422);
+            }
+            report($e);
 
-            return $this->fail($request, $e->getMessage(), 422);
+            return $this->fail($request, 'Message could not be sent. Try again.', 500);
         }
 
         return $this->ok($request, 'Message sent.', [
@@ -75,9 +83,19 @@ class ConversationController extends Controller
             'user_id' => ['required', 'integer', 'exists:users,id'],
         ]);
 
+        // V120: role soriye neya / non-staff actor nijeo
+        // direct thread khulte parbe na.
+        if (! $conversations->isActiveStaff($request->user())) {
+            return $this->fail($request, 'You do not have access to direct messages.', 403);
+        }
         $other = User::findOrFail($validated['user_id']);
         if ($other->id === $request->user()->id) {
             return $this->fail($request, 'Choose another person for a direct message.', 422);
+        }
+        // V119: picker active staff sudhu dekhay, kintu direct
+        // POST e inactive/non-staff id dileo thread banto.
+        if (! $conversations->isActiveStaff($other)) {
+            return $this->fail($request, 'Choose an active staff member for a direct message.', 422);
         }
 
         $conversation = $conversations->directBetween($request->user(), $other);
@@ -111,7 +129,7 @@ class ConversationController extends Controller
             'user_ids' => ['nullable', 'array', 'max:500'],
             'user_ids.*' => ['integer', 'exists:users,id'],
             'title' => ['nullable', 'string', 'max:255'],
-            'body' => ['required', 'string', 'max:5000'],
+            'body' => ['required', 'string', 'max:5000', \App\Support\TextGuard::visible()],
             'is_urgent' => ['nullable', 'boolean'],
             'pin' => ['nullable', 'boolean'],
         ]);
@@ -126,16 +144,73 @@ class ConversationController extends Controller
         }
 
         if (! empty($validated['pin'])) {
-            $conversation->messages()->latest()->first()?->update(['is_pinned' => true]);
+            // V110: broadcast er nijer message pin hobe,
+            // latest reply na.
+            $pinId = $conversation->getAttribute('_broadcast_message_id');
+            $conversation->messages()
+                ->when($pinId, fn ($q) => $q->whereKey($pinId))
+                ->latest()->first()?->update(['is_pinned' => true]);
         }
 
         return $this->ok($request, 'Broadcast sent.', ['conversation_id' => $conversation->id]);
     }
 
+    /**
+     * V118: private attachment — conversation access thaklei
+     * file pabe. Notun file local disk e, purono public file
+     * o ei route diyei (auth chara na). Image/audio/pdf
+     * inline (inbox e dekhabe/shunbe), baki download.
+     */
+    public function attachment(Request $request, MessageAttachment $attachment, ConversationService $conversations): \Symfony\Component\HttpFoundation\Response
+    {
+        $message = $attachment->message;
+        if (! $message || ! $message->conversation) {
+            return response()->json(['ok' => false, 'message' => 'File not found.'], 404);
+        }
+        if (! $conversations->canAccess($request->user(), $message->conversation)) {
+            return response()->json(['ok' => false, 'message' => 'You do not have access to this conversation.'], 403);
+        }
+
+        $disk = null;
+        foreach (['local', 'public'] as $name) {
+            $candidate = \Illuminate\Support\Facades\Storage::disk($name);
+            if ($candidate->exists($attachment->path)) {
+                $disk = $candidate;
+                break;
+            }
+        }
+        if (! $disk) {
+            return response()->json(['ok' => false, 'message' => 'File not found.'], 404);
+        }
+
+        $mime = (string) ($attachment->mime ?: $disk->mimeType($attachment->path) ?: 'application/octet-stream');
+        $inline = str_starts_with($mime, 'image/')
+            || str_starts_with($mime, 'audio/')
+            || $mime === 'application/pdf';
+
+        // V128: polyglot file (image header + HTML) browser
+        // sniff kore dashboard origin e HTML chalate parto.
+        return $disk->response($attachment->path,
+            $attachment->original_name ?: basename($attachment->path),
+            ['Content-Type' => $mime,
+                'X-Content-Type-Options' => 'nosniff',
+                'Content-Security-Policy' => 'sandbox'],
+            $inline ? 'inline' : 'attachment');
+    }
+
     public function pin(Request $request, Message $message, ConversationService $conversations): JsonResponse|RedirectResponse
     {
+        // V121: form desired is_pinned pathale double-submit
+        // abar ulta toggle korbe na; na pathale purono toggle.
+        $request->validate(['is_pinned' => ['nullable', 'boolean']]);
         try {
-            $message = $conversations->togglePin($request->user(), $message);
+            $message = $conversations->togglePin(
+                $request->user(),
+                $message,
+                $request->has('is_pinned') && $request->input('is_pinned') !== null
+                    ? $request->boolean('is_pinned')
+                    : null
+            );
         } catch (\DomainException $e) {
             return $this->fail($request, $e->getMessage(), 403);
         }
@@ -153,8 +228,10 @@ class ConversationController extends Controller
         ]);
 
         try {
+            // V105: due_at Dhaka wall-clock — UTC te convert na
+            // korle task 6 ghonta late store hoto.
             $task = $conversations->convertMessageToTask($request->user(), $message,
-                $validated['assigned_to'], $validated['due_at'] ?? null,
+                $validated['assigned_to'], DateInput::dueAtUtc($validated['due_at'] ?? null),
                 $validated['title'] ?? null);
         } catch (\DomainException $e) {
             return $this->fail($request, $e->getMessage(), 422);

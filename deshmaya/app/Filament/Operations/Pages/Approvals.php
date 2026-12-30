@@ -89,8 +89,11 @@ class Approvals extends Page
 
         // V103: global pending count staff snapshot e jabe na.
         $this->pendingCount = $this->isManager ? $approvals->pendingCount() : 0;
+        // V119: leave/overtime mirror row + domain row dutai
+        // asto — ek-i request duibar dekhaito.
         $this->own = $approvals->ownRequests($user)
-            ->map(fn (ApprovalRequest $approval) => $this->row($approval))->all();
+            ->reject(fn (ApprovalRequest $approval) => in_array($approval->type, ['leave', 'overtime'], true))
+            ->map(fn (ApprovalRequest $approval) => $this->row($approval))->values()->all();
         $this->ownLeave = $approvals->ownLeave($user)
             ->map(fn (LeaveRequest $leave) => [
                 'id' => $leave->id, 'type' => ucfirst($leave->type),
@@ -130,7 +133,10 @@ class Approvals extends Page
             'designation' => $approval->requester?->designationLabel(),
             'age' => $approval->created_at?->diffForHumans(),
             'details' => $payload['details'] ?? $payload['reason'] ?? null,
-            'amount' => $payload['amount'] ?? null,
+            // V124: legacy payload amount non-numeric hole blade
+            // BDT 0.00 baniye dekhato — na thakle amount nai.
+            'amount' => isset($payload['amount']) && is_numeric($payload['amount'])
+                ? $payload['amount'] : null,
             'decision_note' => $approval->decision_note,
             'decider' => $approval->decider?->name,
         ];

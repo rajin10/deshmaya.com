@@ -26,7 +26,9 @@
                             @if ($approval['details'])<p class="dm-pre">{{ $approval['details'] }}</p>@endif
                             <form method="POST" action="{{ route('approvals.decide', $approval['id']) }}" class="dm-form dm-form-inline">
                                 @csrf
-                                <input name="decision_note" class="dm-input" placeholder="Decision note" maxlength="1000" aria-label="Decision note for: {{ $approval['title'] }}">
+                                {{-- V118: _form gate — ek form er old onno form e dhukbe na. --}}
+                                <input type="hidden" name="_form" value="decide-{{ $approval['id'] }}">
+                                <input name="decision_note" class="dm-input" placeholder="Decision note" maxlength="1000" aria-label="Decision note for: {{ $approval['title'] }}" value="{{ old('_form') === 'decide-'.$approval['id'] ? old('decision_note') : '' }}">
                                 <button type="submit" name="decision" value="approved" class="dm-btn dm-btn-primary" aria-label="Approve: {{ $approval['title'] }}">Approve</button>
                                 <button type="submit" name="decision" value="rejected" class="dm-btn" aria-label="Reject: {{ $approval['title'] }}" onclick="if(!this.form.decision_note.value.trim()){alert('Write reason first.');this.form.decision_note.focus();return false}">Reject</button>
                             </form>
@@ -34,6 +36,7 @@
                     @empty
                         <div class="dm-empty">All clear. No pending decision.</div>
                     @endforelse
+                    @if ($pendingCount > count($pending))<p class="dm-note">Showing {{ count($pending) }} of {{ $pendingCount }} waiting. Oldest first — decide some, then refresh.</p>@endif
                 </section>
             @endif
 
@@ -42,21 +45,24 @@
                     <h2>New approval request</h2>
                     <form method="POST" action="{{ route('approvals.store') }}" class="dm-form">
                         @csrf
+                        {{-- V118: type shoho sob field _form gate e old() restore — error e type chupchap bodlabe na. --}}
+                        <input type="hidden" name="_form" value="approval-create">
+                        @php $dmOldApproval = old('_form') === 'approval-create'; @endphp
                         <label>Type
                             <select name="type" class="dm-input" required aria-label="Type">
                                 @foreach (['price', 'publish', 'payment', 'salary', 'delete', 'role', 'other'] as $type)
-                                    <option value="{{ $type }}">{{ ucfirst($type) }}</option>
+                                    <option value="{{ $type }}" @selected($dmOldApproval && old('type') === $type)>{{ ucfirst($type) }}</option>
                                 @endforeach
                             </select>
                         </label>
                         <label>Title
-                            <input name="title" class="dm-input" required maxlength="255" placeholder="What needs approval?" aria-label="What needs approval?" value="{{ old('title') }}">
+                            <input name="title" class="dm-input" required maxlength="255" placeholder="What needs approval?" aria-label="What needs approval?" value="{{ $dmOldApproval ? old('title') : '' }}">
                         </label>
                         <label>Amount (if money)
-                            <input name="amount" type="number" inputmode="decimal" min="0" max="9999999999.99" step="0.01" class="dm-input" aria-label="Amount" value="{{ old('amount') }}">
+                            <input name="amount" type="number" inputmode="decimal" min="0" max="9999999999.99" step="0.01" class="dm-input" aria-label="Amount" value="{{ $dmOldApproval ? old('amount') : '' }}">
                         </label>
                         <label>Details
-                            <textarea name="details" rows="3" class="dm-input dm-textarea" maxlength="5000" aria-label="Details">{{ old('details') }}</textarea>
+                            <textarea name="details" rows="3" class="dm-input dm-textarea" maxlength="5000" aria-label="Details">{{ $dmOldApproval ? old('details') : '' }}</textarea>
                         </label>
                         <button type="submit" class="dm-btn dm-btn-primary">Send to Operation Manager</button>
                     </form>
@@ -66,27 +72,31 @@
                     <h2>Leave request</h2>
                     <form method="POST" action="{{ route('leave-requests.store') }}" class="dm-form">
                         @csrf
+                        <input type="hidden" name="_form" value="leave-create">
+                        @php $dmOldLeave = old('_form') === 'leave-create'; @endphp
                         <span class="dm-form-inline">
                             <select name="type" class="dm-input" aria-label="Type">
                                 @foreach (['casual', 'sick', 'earned', 'unpaid', 'other'] as $type)
-                                    <option value="{{ $type }}">{{ ucfirst($type) }}</option>
+                                    <option value="{{ $type }}" @selected($dmOldLeave && old('type') === $type)>{{ ucfirst($type) }}</option>
                                 @endforeach
                             </select>
-                            <input name="from_date" type="date" class="dm-input" required aria-label="Leave from" value="{{ old('from_date') }}">
-                            <input name="to_date" type="date" class="dm-input" aria-label="Leave to" value="{{ old('to_date') }}">
+                            <input name="from_date" type="date" class="dm-input" required aria-label="Leave from" value="{{ $dmOldLeave ? old('from_date') : '' }}">
+                            <input name="to_date" type="date" class="dm-input" aria-label="Leave to" value="{{ $dmOldLeave ? old('to_date') : '' }}">
                         </span>
-                        <input name="reason" class="dm-input" placeholder="Reason" maxlength="500" aria-label="Reason">
+                        <input name="reason" class="dm-input" placeholder="Reason" maxlength="500" aria-label="Reason" value="{{ $dmOldLeave ? old('reason') : '' }}">
                         <button type="submit" class="dm-btn">Request leave</button>
                     </form>
 
                     <h2 class="dm-subhead">Overtime request</h2>
                     <form method="POST" action="{{ route('overtime-requests.store') }}" class="dm-form">
                         @csrf
+                        <input type="hidden" name="_form" value="overtime-create">
+                        @php $dmOldOvertime = old('_form') === 'overtime-create'; @endphp
                         <span class="dm-form-inline">
-                            <input name="work_date" type="date" class="dm-input" required aria-label="Overtime date" value="{{ old('work_date') }}">
-                            <input name="minutes" type="number" inputmode="numeric" min="1" max="1440" class="dm-input" required placeholder="Minutes" aria-label="Minutes" value="{{ old('minutes') }}">
+                            <input name="work_date" type="date" class="dm-input" required aria-label="Overtime date" value="{{ $dmOldOvertime ? old('work_date') : '' }}">
+                            <input name="minutes" type="number" inputmode="numeric" min="1" max="1440" class="dm-input" required placeholder="Minutes" aria-label="Minutes" value="{{ $dmOldOvertime ? old('minutes') : '' }}">
                         </span>
-                        <input name="reason" class="dm-input" placeholder="Reason" maxlength="500" aria-label="Reason">
+                        <input name="reason" class="dm-input" placeholder="Reason" maxlength="500" aria-label="Reason" value="{{ $dmOldOvertime ? old('reason') : '' }}">
                         <button type="submit" class="dm-btn">Request overtime</button>
                     </form>
                 </section>

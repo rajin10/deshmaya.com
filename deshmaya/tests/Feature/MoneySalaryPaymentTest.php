@@ -130,4 +130,127 @@ class MoneySalaryPaymentTest extends TestCase
             'type' => 'supplier', 'direction' => 'out', 'party_name' => 'Big Co', 'amount' => 60000,
         ]);
     }
+
+    public function test_v118_release_applies_exactly_reserved_advance(): void
+    {
+        $om = $this->om(); $worker = $this->staff(StaffRole::ContentLead);
+        $payroll = app(PayrollService::class);
+        $payroll->saveStructure($om, $worker, ['basic' => 30000, 'mode' => 'fixed']);
+        $first = $payroll->createAdvance($om, $worker, 4000, 'One');
+        $second = $payroll->createAdvance($om, $worker, 6000, 'Two');
+        $run = $payroll->generateRun($om, '2026-12');
+        $payroll->approveRun($om, $run);
+        $payroll->releaseRun($om, $run, 'secret-password');
+        $this->assertSame('adjusted', $first->fresh()->status);
+        $this->assertSame('adjusted', $second->fresh()->status);
+        $this->assertSame('released', $run->fresh()->status);
+    }
+
+    public function test_v118_release_blocked_when_advance_cancelled_after_generate(): void
+    {
+        // V118: cancel race e reserved taka hariye release hobe
+        // na — locked check e atke, run approved ei thakbe.
+        $om = $this->om(); $worker = $this->staff(StaffRole::Social);
+        $payroll = app(PayrollService::class);
+        $payroll->saveStructure($om, $worker, ['basic' => 30000, 'mode' => 'fixed']);
+        $advance = $payroll->createAdvance($om, $worker, 5000, 'Emergency');
+        $run = $payroll->generateRun($om, '2026-12');
+        $payroll->approveRun($om, $run);
+        $payroll->cancelAdvance($om, $advance, 'Returned cash');
+        try {
+            $payroll->releaseRun($om, $run, 'secret-password');
+            $this->fail('Release must block when reserved advance is gone.');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('Regenerate', $e->getMessage());
+        }
+        $this->assertSame('approved', $run->fresh()->status);
+        $this->assertDatabaseMissing('payslips', ['status' => 'released']);
+    }
+
+    public function test_v118_idem_token_mismatch_blocked_same_retry_dedupes(): void
+    {
+        $om = $this->om(); $worker = $this->staff(StaffRole::Creative);
+        $accounts = $this->staff(StaffRole::Accounts);
+        $payroll = app(PayrollService::class);
+        $token = 'v118-token-advance';
+
+        $advance = $payroll->createAdvance($om, $worker, 500, 'Advance', $token);
+        $retry = $payroll->createAdvance($om, $worker, 500, 'Advance', $token);
+        $this->assertSame($advance->id, $retry->id);
+        try {
+            $payroll->createAdvance($om, $worker, 900, 'Advance', $token);
+            $this->fail('Different amount with same token must block.');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('different advance', $e->getMessage());
+        }
+        $this->assertDatabaseCount('salary_advances', 1);
+
+        $payments = app(PaymentService::class);
+        $payment = $payments->create($om, ['type' => 'supplier', 'direction' => 'out',
+            'party_name' => 'Supplier', 'amount' => 100, 'idem_key' => 'v118-token-payment']);
+        $retryPayment = $payments->create($om, ['type' => 'supplier', 'direction' => 'out',
+            'party_name' => 'Supplier', 'amount' => 100, 'idem_key' => 'v118-token-payment']);
+        $this->assertSame($payment->id, $retryPayment->id);
+        try {
+            $payments->create($om, ['type' => 'supplier', 'direction' => 'out',
+                'party_name' => 'Other Party', 'amount' => 100, 'idem_key' => 'v118-token-payment']);
+            $this->fail('Different party with same token must block.');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('different payment', $e->getMessage());
+        }
+        $this->assertDatabaseCount('payments', 1);
+
+        $payroll->saveStructure($om, $worker, ['basic' => 20000, 'mode' => 'fixed']);
+        $run = $payroll->generateRun($om, '2026-12');
+        $payslip = $run->payslips->firstWhere('user_id', $worker->id);
+        $payroll->adjustPayslip($om, $payslip, 'bonus', 1000, 'Bonus', 'v118-token-adjust');
+        $netAfter = (string) $payslip->fresh()->net;
+        $payroll->adjustPayslip($om, $payslip, 'bonus', 1000, 'Bonus', 'v118-token-adjust');
+        $this->assertSame($netAfter, (string) $payslip->fresh()->net);
+        try {
+            $payroll->adjustPayslip($om, $payslip, 'bonus', 2000, 'Bonus', 'v118-token-adjust');
+            $this->fail('Different amount with same token must block.');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('different adjustment', $e->getMessage());
+        }
+
+        // Non-manager duplicate token diye payslip net pabe na.
+        $this->actingAs($accounts)->postJson(route('payslips.adjust', $payslip), [
+            'type' => 'bonus', 'amount' => 1000, 'reason' => 'Bonus',
+            '_idem' => 'v118-token-adjust',
+        ])->assertStatus(422)->assertJsonMissingPath('net');
+    }
+
+    public function test_v118_structure_active_effective_and_skipped_message(): void
+    {
+        $om = $this->om();
+        $inactive = $this->staff(StaffRole::Social);
+        $active = $this->staff(StaffRole::Creative);
+        $payroll = app(PayrollService::class);
+        $payroll->saveStructure($om, $active, ['basic' => 20000, 'mode' => 'fixed']);
+
+        $this->actingAs($om)->postJson(route('salary.structures.store'), [
+            'user_id' => $inactive->id, 'basic' => 15000, 'mode' => 'fixed',
+            'is_active' => '0', 'effective_from' => '2027-01-15',
+        ])->assertOk();
+        $this->assertDatabaseHas('salary_structures', [
+            'user_id' => $inactive->id, 'is_active' => 0,
+        ]);
+
+        $run = $payroll->generateRun($om, '2026-12');
+        $this->assertSame(1, (int) $run->getAttribute('_skipped_structures'));
+        $this->assertNull($run->payslips->firstWhere('user_id', $inactive->id));
+
+        $this->actingAs($om)->postJson(route('payroll.generate'), ['month' => '2026-12'])
+            ->assertOk()
+            ->assertJsonPath('skipped_structures', 1)
+            ->assertJsonFragment(['message' => 'Payroll generated for 2026-12. 1 structure(s) skipped (inactive or future effective date).']);
+
+        // Page e Active/Effective column + inactive picker option.
+        $inactive->forceFill(['is_active' => false])->save();
+        $this->actingAs($om)->get('/operations/salary-payroll')->assertOk()
+            ->assertSee('Inactive')
+            ->assertSee('2027-01-15')
+            ->assertSee($inactive->name.' (inactive)');
+    }
 }

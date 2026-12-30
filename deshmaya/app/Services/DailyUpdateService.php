@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\Audit;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -97,11 +98,20 @@ class DailyUpdateService
                 $open = Task::query()->where('assigned_to', $user->id)
                     ->whereIn('status', Task::OPEN_STATUSES)
                     ->orderByRaw('due_at IS NULL, due_at ASC')->limit(50)->get();
-                $blocked = $open->where('status', 'blocked')->values();
+                // V122: blocked/tomorrow alada query — 50-cap
+                // open list theke filter korle sesher diker
+                // blocked kaj chupchap hariye jeto.
+                $blocked = Task::query()->where('assigned_to', $user->id)
+                    ->where('status', 'blocked')
+                    ->orderByRaw('due_at IS NULL, due_at ASC')->limit(50)->get();
                 $tomorrowStart = $dayStart->copy()->addDay();
-                $tomorrow = $open->filter(fn (Task $task) => $task->due_at
-                    && $task->due_at->copy()->setTimezone($this->timezone())
-                        ->isSameDay($tomorrowStart))->values();
+                $tomorrow = Task::query()->where('assigned_to', $user->id)
+                    ->whereIn('status', Task::OPEN_STATUSES)
+                    ->whereBetween('due_at', [
+                        $tomorrowStart->copy()->utc(),
+                        $tomorrowStart->copy()->endOfDay()->utc(),
+                    ])
+                    ->orderBy('due_at')->limit(50)->get();
             }
         } catch (\Throwable $e) {
             report($e);
@@ -122,20 +132,57 @@ class DailyUpdateService
             report($e);
         }
 
-        $lines = fn (Collection $tasks, bool $withReason = false): string => $tasks
-            ->map(fn (Task $task) => '- '.$task->title
-                .($withReason && $task->blocked_reason ? ' — '.$task->blocked_reason : ''))
-            ->implode("\n");
+        // V117: cap er baire kaj auto-fill e chupchap bad
+        // porto — +N more line thakbe.
+        $completedTotal = $completed->count();
+        $openTotal = $open->count();
+        try {
+            if (Schema::hasTable('tasks')) {
+                $completedTotal = Task::query()->where('assigned_to', $user->id)
+                    ->where('status', 'approved')
+                    ->whereBetween('completed_at', [$dayStart->copy()->utc(), $dayEnd->copy()->utc()])
+                    ->count();
+                $openTotal = Task::query()->where('assigned_to', $user->id)
+                    ->whereIn('status', Task::OPEN_STATUSES)->count();
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        // V127: 50 lomba title auto-fill 5000 cap par kore
+        // dito — submit atke jeto. 4500 e cap, +N more line.
+        $lines = function (Collection $tasks, bool $withReason = false): string {
+            $out = [];
+            $length = 0;
+            foreach ($tasks as $i => $task) {
+                $line = '- '.$task->title
+                    .($withReason && $task->blocked_reason ? ' — '.$task->blocked_reason : '');
+                if ($length + mb_strlen($line) + 1 > 4500 && $out !== []) {
+                    $out[] = '- +'.($tasks->count() - $i).' more';
+
+                    break;
+                }
+                $out[] = $line;
+                $length += mb_strlen($line) + 1;
+            }
+
+            return implode("\n", $out);
+        };
 
         return [
-            'plan' => $lines($open->take(10)),
+            'plan' => trim($lines($open->take(10))
+                .($openTotal > 10 ? "\n- +".($openTotal - 10).' more open tasks' : '')),
             'done' => trim($lines($completed)
+                .($completedTotal > $completed->count()
+                    ? "\n- +".($completedTotal - $completed->count()).' more done tasks' : '')
                 ."\nWorked today: ".$hoursLabel),
             'blockers' => $lines($blocked, true),
             'tomorrow' => $lines($tomorrow),
             'hours_label' => $hoursLabel,
-            'completed_count' => $completed->count(),
-            'open_count' => $open->count(),
+            // V121: count capped collection (50) theke asto —
+            // 80 kaj thakleo 50 dekhaito. Exact total dao.
+            'completed_count' => $completedTotal,
+            'open_count' => $openTotal,
         ];
     }
 
@@ -154,12 +201,23 @@ class DailyUpdateService
         if ($workDate > $this->workDate()) {
             throw new \DomainException('Daily update cannot be submitted for a future date.');
         }
+        // V105: form sudhu ajker — direct POST e purono date e
+        // update banano / history rewrite kora jeto.
+        if ($workDate < $this->workDate()) {
+            throw new \DomainException('Daily update is for today only. Past days cannot be changed.');
+        }
 
         $existing = DailyUpdate::query()->where('user_id', $user->id)
             ->whereDate('work_date', $workDate)->first();
 
         if ($existing?->status === 'approved') {
             throw new \DomainException('This daily update is already approved by the Operation Manager.');
+        }
+        // V105: submitted update bodlano / draft e namano jeto —
+        // OM purono page theke na-dekha text approve kore felto.
+        // Correction lagle OM needs_correction dibe, tokhon edit.
+        if ($existing?->status === 'submitted') {
+            throw new \DomainException('Already submitted. Wait for Operation Manager review; ask for correction if a change is needed.');
         }
 
         $auto = $this->autoFill($user, $workDate);
@@ -168,11 +226,22 @@ class DailyUpdateService
         // 'Y-m-d' misses the existing row and the insert then violates
         // unique(user_id, work_date) on resubmission. $existing was
         // already found with whereDate() above.
+        // Present-empty mane clear (null), absent mane ager draft
+        // thakbe, draft na thakle auto-fill. Age field clear kora
+        // jeto na, ar absent field draft muche auto-fill bosato.
+        $field = function (string $key) use ($data, $existing, $auto): ?string {
+            if (array_key_exists($key, $data)) {
+                return filled($data[$key]) ? (string) $data[$key] : null;
+            }
+
+            return $existing ? $existing->{$key}
+                : (filled($auto[$key]) ? $auto[$key] : null);
+        };
         $attributes = [
-            'plan' => filled($data['plan'] ?? null) ? $data['plan'] : $auto['plan'],
-            'done' => filled($data['done'] ?? null) ? $data['done'] : $auto['done'],
-            'blockers' => $data['blockers'] ?? $auto['blockers'],
-            'tomorrow' => filled($data['tomorrow'] ?? null) ? $data['tomorrow'] : $auto['tomorrow'],
+            'plan' => $field('plan'),
+            'done' => $field('done'),
+            'blockers' => $field('blockers'),
+            'tomorrow' => $field('tomorrow'),
             'status' => $status,
             // Resubmission after correction waits for a fresh review.
             'reviewed_by' => $status === 'submitted' ? null : $existing?->reviewed_by,
@@ -180,21 +249,45 @@ class DailyUpdateService
             'submitted_at' => $status === 'submitted' ? now() : $existing?->submitted_at,
         ];
 
+        // Empty guard: auto "Worked today:" line content na.
+        // Real lekha ba ajker completed task thaklei submit hobe.
+        $doneReal = trim((string) preg_replace(
+            '/^Worked today:.*$/m', '', (string) $attributes['done']));
         if ($status === 'submitted'
-            && blank($attributes['plan']) && blank($attributes['done']) && blank($attributes['tomorrow'])) {
+            && blank($attributes['plan']) && $doneReal === ''
+            && blank($attributes['tomorrow'])
+            && blank($attributes['blockers'] ?? null)
+            && (int) $auto['completed_count'] === 0) {
             throw new \DomainException('Write what you did today first.');
         }
 
-        if ($existing) {
-            $existing->update($attributes);
-            $update = $existing;
-        } else {
-            $update = DailyUpdate::query()->create([
+        // V111: stale submit approved update ulta dito, ar
+        // concurrent first submit unique 500 dito. User lock +
+        // fresh status check transaction vitore.
+        $update = DB::transaction(function () use ($user, $workDate, $attributes, $existing) {
+            User::whereKey($user->id)->lockForUpdate()->first();
+            $fresh = DailyUpdate::query()->where('user_id', $user->id)
+                ->whereDate('work_date', $workDate)->lockForUpdate()->first();
+            if ($fresh && $fresh->status === 'approved') {
+                throw new \DomainException('This daily update is already approved by the Operation Manager.');
+            }
+            if ($fresh && $fresh->status === 'submitted'
+                && (! $existing || $existing->status !== 'submitted')) {
+                // Nijer ager check pass koreche mane tokhon
+                // submitted chilo na; ekhon hole onno tab submit
+                // koreche — overwrite na.
+                throw new \DomainException('Already submitted. Wait for Operation Manager review; ask for correction if a change is needed.');
+            }
+            if ($fresh) {
+                $fresh->update($attributes);
+                return $fresh;
+            }
+            return DailyUpdate::query()->create([
                 'user_id' => $user->id,
                 'work_date' => $workDate,
                 ...$attributes,
             ]);
-        }
+        });
 
         Audit::log($status === 'submitted' ? 'daily_update.submitted' : 'daily_update.drafted',
             $update, after: ['work_date' => $workDate, 'status' => $status], actor: $user);
@@ -252,6 +345,15 @@ class DailyUpdateService
 
         return $this->staffUsers()->map(function (User $member) use ($updates): array {
             $update = $updates->get($member->id);
+            // V120: submit na kora draft er lekha team list e
+            // OM dekhbe na — sudhu status. Clone e text muche
+            // dao, asol row bodlabe na.
+            if ($update && $update->status === 'draft') {
+                $update = clone $update;
+                $update->forceFill(['plan' => null, 'done' => null,
+                    'blockers' => null, 'tomorrow' => null,
+                    'review_note' => null]);
+            }
 
             return [
                 'user' => $member,
@@ -274,6 +376,32 @@ class DailyUpdateService
     public function missingToday(): Collection
     {
         return $this->cutoffPassed() ? $this->missingForDate() : collect();
+    }
+
+    /**
+     * V116: exact missing count — staffUsers() limit(100) er
+     * karone 100+ staff hole count cap e atke jeto. $only dile
+     * sudhu oi user (0/1), na dile sob active staff.
+     */
+    public function missingCount(?User $only = null): int
+    {
+        if (! $this->available() || ! $this->cutoffPassed()) {
+            return 0;
+        }
+
+        try {
+            return User::query()->whereNotNull('role')
+                ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))
+                ->when($only, fn ($q) => $q->where('id', $only->id))
+                ->whereDoesntHave('dailyUpdates', fn ($q) => $q
+                    ->whereDate('work_date', $this->workDate())
+                    ->whereIn('status', ['submitted', 'approved', 'needs_correction']))
+                ->count();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return 0;
+        }
     }
 
     /** OM review: approved, or needs correction with a required note. */
@@ -303,12 +431,20 @@ class DailyUpdateService
             throw new \DomainException('This update is already reviewed. Staff must resubmit first.');
         }
 
-        $before = ['status' => $update->status];
-        $update->update([
-            'status' => $decision,
-            'reviewed_by' => $actor->id,
-            'review_note' => $note,
-        ]);
+        // V111: lock + fresh status (stale review race).
+        $update = DB::transaction(function () use ($actor, $update, $decision, $note) {
+            $fresh = DailyUpdate::whereKey($update->id)->lockForUpdate()->firstOrFail();
+            if ($fresh->status !== 'submitted') {
+                throw new \DomainException('This update is already reviewed. Staff must resubmit first.');
+            }
+            $fresh->update([
+                'status' => $decision,
+                'reviewed_by' => $actor->id,
+                'review_note' => $note,
+            ]);
+            return $fresh;
+        });
+        $before = ['status' => 'submitted'];
 
         Audit::log('daily_update.reviewed', $update, before: $before,
             after: ['status' => $decision], reason: $note, actor: $actor);
@@ -316,16 +452,51 @@ class DailyUpdateService
         return $update->fresh(['user', 'reviewer']);
     }
 
+    /** V118: team list cap chara asol staff total ("Showing X of Y"). */
+    public function staffCount(): int
+    {
+        try {
+            return User::query()->whereNotNull('role')
+                ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))
+                ->count();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return 0;
+        }
+    }
+
     /** @return array{submitted:int,missing:int,needs_correction:int,approved:int} */
     public function countsToday(): array
     {
-        $rows = $this->teamForDate();
+        // V118: teamForDate limit(100) theke count hoto —
+        // 100+ staff hole submitted/approved/needs_correction
+        // cap e atke jeto. SQL aggregate, active staff scope
+        // team list er motoi; missing exact missingCount().
+        $counts = ['submitted' => 0, 'missing' => $this->missingCount(),
+            'needs_correction' => 0, 'approved' => 0];
+        if (! $this->available()) {
+            return $counts;
+        }
 
-        return [
-            'submitted' => $rows->where('submitted', true)->count(),
-            'missing' => $this->missingToday()->count(),
-            'needs_correction' => $rows->where('status', 'needs_correction')->count(),
-            'approved' => $rows->where('status', 'approved')->count(),
-        ];
+        try {
+            $row = DailyUpdate::query()
+                ->whereDate('work_date', $this->workDate())
+                ->whereHas('user', fn ($q) => $q->whereNotNull('role')
+                    ->where(fn ($inner) => $inner->where('is_active', true)
+                        ->orWhereNull('is_active')))
+                ->selectRaw(
+                    "SUM(CASE WHEN status IN ('submitted', 'approved', 'needs_correction') THEN 1 ELSE 0 END) AS submitted, "
+                    ."SUM(CASE WHEN status = 'needs_correction' THEN 1 ELSE 0 END) AS needs_correction, "
+                    ."SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) AS approved")
+                ->first();
+            $counts['submitted'] = (int) ($row->submitted ?? 0);
+            $counts['needs_correction'] = (int) ($row->needs_correction ?? 0);
+            $counts['approved'] = (int) ($row->approved ?? 0);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $counts;
     }
 }

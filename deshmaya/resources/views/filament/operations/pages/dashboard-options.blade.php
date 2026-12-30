@@ -9,10 +9,12 @@
 <article class="dm-card"><strong style="color:{{ $role['color'] }}">{{ $role['label'] }}</strong>
 @foreach ($role['groups'] as $line)<p class="dm-note">{{ $line }}</p>@endforeach</article>@endforeach</div>
 <h3>Per-user menu visibility</h3>
-<form method="GET" action="{{ url()->current() }}" class="dm-form-inline" aria-label="Choose person">
+@if (! empty($userNotice))<p class="dm-note dm-note-error" role="alert">{{ $userNotice }}</p>@endif
+@if (empty($users))<div class="dm-empty">No staff users yet. Add people first, then set menu visibility.</div>
+@else<form method="GET" action="{{ url()->current() }}" class="dm-form-inline" aria-label="Choose person">
 <select name="user" class="dm-input" aria-label="User">@foreach ($users as $u)
 <option value="{{ $u['id'] }}" @selected($selectedUserId === $u['id'])>{{ $u['name'] }} — {{ $u['role'] }}</option>@endforeach</select>
-<button type="submit" class="dm-btn">Load</button></form>
+<button type="submit" class="dm-btn">Load</button></form>@endif
 @if ($selectedUserId)
 <form method="POST" action="{{ route('dashboard-options.update', $selectedUserId) }}" class="dm-form">@csrf
 @foreach ($sidebar as $group => $definition)<fieldset><legend>{{ $definition['label'] ?? ucfirst($group) }}</legend>

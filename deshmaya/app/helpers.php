@@ -39,6 +39,12 @@ if (! function_exists('safe_web_url')) {
         $parts = parse_url($value);
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
 
+        // V129: user:pass@host link save/render hole secret
+        // leak hoto (Sales proof V122, task asset/proof baki chilo).
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            return null;
+        }
+
         return in_array($scheme, ['http', 'https'], true) && filled($parts['host'] ?? null)
             ? $value
             : null;

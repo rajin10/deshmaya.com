@@ -24,6 +24,43 @@ class AttendanceController extends Controller
             'note' => ['nullable', 'string', 'max:255'],
         ]);
 
+        // V123: check-out er pore abar check-in dile service
+        // purono session-i ferot dito, tobuo "Checked in"
+        // success asto. Ager din er khola session eo ek-i
+        // mithya success. Dui khetrei honest fail; ekhon
+        // checked-in thakle idempotent success thakbe.
+        $open = $attendance->openSessionFor($request->user());
+        if ($open?->isCheckedIn()
+            && $open->work_date?->toDateString() !== $attendance->workDate()) {
+            return $this->fail($request,
+                'Check out the open session from '
+                .$open->work_date->format('d M Y').' first.');
+        }
+        // V125: 7 diner beshi purono khola session openSessionFor
+        // dekhe na — notun check-in hole purono ta orphan hoto.
+        $staleOpen = AttendanceSession::query()
+            ->where('user_id', $request->user()->id)
+            ->whereNotNull('check_in_at')->whereNull('check_out_at')
+            ->whereDate('work_date', '<', $attendance->workDate())
+            ->orderBy('work_date')->first();
+        if ($staleOpen) {
+            return $this->fail($request,
+                'An old session from '.$staleOpen->work_date->format('d M Y')
+                .' is still open. Ask Operation Manager to correct it first.');
+        }
+        $today = $attendance->todayFor($request->user());
+        // V129: approved leave din e check-in dile leave row
+        // present/late hoye leave report theke hariye jeto.
+        if ($today && strtolower(trim((string) $today->status)) === 'leave'
+            && ! $today->check_in_at) {
+            return $this->fail($request,
+                'Approved leave today. Ask Operation Manager if you need to work.');
+        }
+        if ($today?->check_out_at) {
+            return $this->fail($request,
+                'Already checked out today. Ask Operation Manager to correct attendance if needed.');
+        }
+
         return $this->respond($request, $attendance,
             $attendance->checkIn($request->user(), $validated['note'] ?? null),
             'Checked in');
@@ -31,13 +68,41 @@ class AttendanceController extends Controller
 
     public function checkOut(Request $request, AttendanceService $attendance): JsonResponse|RedirectResponse
     {
+        // V115: stale tab e check-out er poreo "Checked out"
+        // success asto; age thekei out hole setai bolo.
+        $open = $attendance->openSessionFor($request->user());
+        // V125: 24 ghontar beshi purono check-in ekhon check-out
+        // korle diner por din worked/overtime boshto.
+        if ($open?->isCheckedIn() && $open->check_in_at
+            && $open->check_in_at->lt(now()->subHours(24))) {
+            return $this->fail($request,
+                'This session started over 24 hours ago. Ask Operation Manager to correct attendance.');
+        }
+        $message = $open?->check_out_at ? 'Already checked out' : 'Checked out';
+
         return $this->respond($request, $attendance,
             $attendance->checkOut($request->user()),
-            'Checked out');
+            $message);
     }
 
     public function startBreak(Request $request, AttendanceService $attendance): JsonResponse|RedirectResponse
     {
+        // V115: check-out er pore break start e false
+        // "Break started" asto, kichui hoto na.
+        $open = $attendance->openSessionFor($request->user());
+        if (! $open?->isCheckedIn()) {
+            return $this->fail($request, 'Check in first, then start break.');
+        }
+        // V131: check-out e 24h stale guard chilo, break start e
+        // chilo na — Friday session e Monday break boshto.
+        if ($open->check_in_at && $open->check_in_at->lt(now()->subHours(24))) {
+            return $this->fail($request,
+                'This session started over 24 hours ago. Ask Operation Manager to correct attendance.');
+        }
+        if ($open->openBreak()) {
+            return $this->fail($request, 'Break already running.');
+        }
+
         return $this->respond($request, $attendance,
             $attendance->startBreak($request->user()),
             'Break started');
@@ -45,9 +110,29 @@ class AttendanceController extends Controller
 
     public function endBreak(Request $request, AttendanceService $attendance): JsonResponse|RedirectResponse
     {
+        $open = $attendance->openSessionFor($request->user());
+        if (! $open?->openBreak()) {
+            return $this->fail($request, 'No break running.');
+        }
+        // V131: checked-out session e open break thakle service
+        // end korto na, kintu "Break ended" success asto.
+        if (! $open->isCheckedIn()) {
+            return $this->fail($request,
+                'This break is on a checked-out session. Ask Operation Manager to correct attendance.');
+        }
+
         return $this->respond($request, $attendance,
             $attendance->endBreak($request->user()),
             'Break ended');
+    }
+
+    protected function fail(Request $request, string $message): JsonResponse|RedirectResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => false, 'message' => $message], 422);
+        }
+
+        return back()->with('attendance_error', $message);
     }
 
     /** OM86: manager correction with reason (audit in service). */
@@ -63,11 +148,14 @@ class AttendanceController extends Controller
         }
         $v = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
-            'work_date' => ['required', 'date_format:Y-m-d'],
+            // V121: date_format e year bound chilo na — 0999
+            // work_date eo correction row banto. DateInput
+            // day() real date + 2000-2037 duitai check kore.
+            'work_date' => ['required', DateInput::day()],
             'check_in_at' => ['nullable', DateInput::moment()],
             'check_out_at' => ['nullable', DateInput::moment()],
             'status' => ['nullable', 'in:present,late,absent,leave,half_day'],
-            'reason' => ['required', 'string', 'max:500'],
+            'reason' => ['required', 'string', 'max:500', \App\Support\TextGuard::visible()],
         ]);
         // V93: future date e correction dile future present row
         // banto, payroll month e dhukte parto.
@@ -80,6 +168,10 @@ class AttendanceController extends Controller
         foreach (['check_in_at', 'check_out_at'] as $field) {
             if (! empty($v[$field])) {
                 $changes[$field] = Carbon::parse($v[$field], $tz);
+            } elseif (array_key_exists($field, $v)) {
+                // V126: form e existing time prefill thake, tai
+                // faka mane bhul time muche fela (clear).
+                $changes[$field] = null;
             }
         }
         if (! empty($v['status'])) {
@@ -114,14 +206,31 @@ class AttendanceController extends Controller
         $session = AttendanceSession::query()
             ->where('user_id', $v['user_id'])
             ->whereDate('work_date', $v['work_date'])->first();
-        $mergedIn = $changes['check_in_at'] ?? $session?->check_in_at;
-        $mergedOut = $changes['check_out_at'] ?? $session?->check_out_at;
+        // V128: explicit clear (null) ?? diye purono time e
+        // fire jeto — clear+move valid edit reject hoto.
+        $mergedIn = array_key_exists('check_in_at', $changes)
+            ? $changes['check_in_at'] : $session?->check_in_at;
+        $mergedOut = array_key_exists('check_out_at', $changes)
+            ? $changes['check_out_at'] : $session?->check_out_at;
         if ($mergedIn && $mergedOut && $mergedOut->lte($mergedIn)) {
             return back()->withInput()->with('attendance_error', 'Check-out must be after check-in.');
         }
-        $session ??= AttendanceSession::query()->create([
-            'user_id' => $v['user_id'], 'work_date' => $v['work_date'],
-            'status' => 'absent']);
+        // V131: duita tab ekshathe correction dile unique hit
+        // kore 500 hoto — firstOrCreate + refetch.
+        if (! $session) {
+            try {
+                $session = AttendanceSession::query()->firstOrCreate(
+                    ['user_id' => $v['user_id'], 'work_date' => $v['work_date']],
+                    ['status' => 'absent']);
+            } catch (\Illuminate\Database\QueryException $e) {
+                $session = AttendanceSession::query()
+                    ->where('user_id', $v['user_id'])
+                    ->whereDate('work_date', $v['work_date'])->first();
+                if (! $session) {
+                    throw $e;
+                }
+            }
+        }
         $corrected = $attendance->correct($session, $actor, $changes, $v['reason']);
         if (! $corrected) {
             return back()->withInput()->with('attendance_error', 'Correction failed. Check times and reason.');
