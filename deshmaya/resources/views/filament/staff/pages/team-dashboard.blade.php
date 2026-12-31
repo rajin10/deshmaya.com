@@ -1,105 +1,354 @@
 <x-filament-panels::page>
+@php
+    $maxWeekAssigned = max(1, (int) collect($week)->max('assigned'));
+    $assignedPoints = [];
+    $completedPoints = [];
+    foreach ($week as $index => $day) {
+        $x = count($week) > 1 ? 20 + ($index * 280 / (count($week) - 1)) : 160;
+        $assignedY = 145 - ((int) $day['assigned'] / $maxWeekAssigned * 105);
+        $completedY = 145 - ((int) $day['done'] / $maxWeekAssigned * 105);
+        $assignedPoints[] = number_format($x, 1, '.', '').','.number_format($assignedY, 1, '.', '');
+        $completedPoints[] = number_format($x, 1, '.', '').','.number_format($completedY, 1, '.', '');
+    }
+    $completedArea = implode(' ', $completedPoints).' 300,145 20,145';
+    $weeklyProgress = min(100, max(0, $weekPct));
+    $initialView = session()->has('daily_update_status') || session()->has('daily_update_error')
+        ? 'daily'
+        : (session()->has('profile_status') ? 'settings' : 'home');
+@endphp
 <style>
-.td{font-family:Sora,Inter,system-ui,sans-serif;color:#17261D;max-width:560px;margin:0 auto;padding-bottom:84px}
-.td .head{display:flex;align-items:center;gap:12px}.td .ava{width:46px;height:46px;border-radius:50%;background:#0B3A82;color:#fff;display:grid;place-items:center;font-weight:700;overflow:hidden}.td .ava img{width:100%;height:100%;object-fit:cover}
-.td .card{background:#fff;border:1px solid #E3EAF2;border-radius:20px;padding:18px;margin-top:14px;box-shadow:0 8px 24px rgba(11,58,130,.06)}
-.td h1{font-size:26px;margin:16px 0 4px}.td .muted{color:#4A5B70;font-size:13px}.td .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.td .bars{display:flex;gap:10px;align-items:end;height:130px;margin-top:14px}.td .bar{flex:1;text-align:center;font-size:11px;color:#4A5B70}.td .cols{display:flex;gap:3px;align-items:end;justify-content:center;height:96px}.td .col{width:12px;border-radius:6px 6px 0 0}
-.td .goal{font-size:42px;font-weight:800;color:#15803D}.td .dates{display:flex;gap:8px;overflow-x:auto;padding:4px 0}.td .date{min-width:52px;text-align:center;padding:10px 6px;border-radius:14px;border:1px solid #E3EAF2;color:#17261D;text-decoration:none}.td .date.on{background:#0B3A82;color:#fff}
-.td .task{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid #EEF3F8}.td select,.td textarea,.td input{width:100%;border:1px solid #D7E2EE;border-radius:12px;padding:11px;margin-top:6px;background:#fff;color:#17261D}
-.td button,.td .btn{background:#15803D;color:#fff;border:0;border-radius:12px;padding:11px 16px;font-weight:700;cursor:pointer}.td .blue{background:linear-gradient(135deg,#0B3A82,#1D6FE0);color:#fff;border:0}
-.td .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}.td .stats b{font-size:20px;display:block}
-.td .msg{display:flex;gap:12px;padding:14px 0;border-bottom:1px solid #EEF3F8}.td .nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(560px,100%);background:#fff;border-top:1px solid #E3EAF2;display:grid;grid-template-columns:repeat(4,1fr);z-index:30}.td .nav button{background:none;color:#4A5B70;border-radius:0;padding:12px 4px;font-size:12px}.td .nav button.on{color:#0B3A82}
-.td .view{display:none}.td .view.on{display:block}.td label{font-size:13px;font-weight:600;display:block;margin-top:14px}
+[x-cloak]{display:none!important}
+body:has([data-team-dashboard]){background:#F2F8FD}
+body:has([data-team-dashboard]) .fi-topbar,
+body:has([data-team-dashboard]) .fi-sidebar,
+body:has([data-team-dashboard]) .fi-sidebar-close-overlay,
+body:has([data-team-dashboard]) .fi-layout-sidebar-toggle-btn-ctn,
+body:has([data-team-dashboard]) .fi-header,
+body:has([data-team-dashboard]) .fi-page-header,
+body:has([data-team-dashboard]) .dm-global-header,
+body:has([data-team-dashboard]) .dm-footer,
+body:has([data-team-dashboard]) .dm-bottom-sheet,
+body:has([data-team-dashboard]) .dm-fab-wrap,
+body:has([data-team-dashboard]) .dm-shortcut-help{display:none!important}
+body:has([data-team-dashboard]) .fi-layout{display:block!important}
+body:has([data-team-dashboard]) .fi-main-ctn{display:block!important;width:100%!important;margin:0!important;grid-column:1/-1!important}
+body:has([data-team-dashboard]) .fi-main{max-width:none!important;width:100%!important;margin:0!important;padding:0!important}
+body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!important;padding:0!important}
+.td{min-height:100dvh;background:#F2F8FD;color:#17261D;font-family:Arial,"Segoe UI",Roboto,Helvetica,sans-serif}
+.td *{box-sizing:border-box}
+.td button,.td input,.td select,.td textarea{font:inherit}
+.td button{cursor:pointer}
+.td [x-cloak]{display:none!important}
+.tm-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.tm-wrap{max-width:960px;margin:0 auto;padding:16px 16px calc(100px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
+.tm-header{position:sticky;top:0;z-index:4;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid #DBE8F4;border-radius:18px;background:linear-gradient(135deg,#fff,#E0F2FE 60%,#DCFCE7);box-shadow:0 10px 24px -16px rgba(3,105,161,.45)}
+.tm-identity{display:flex;align-items:center;gap:10px;min-width:0}
+.tm-avatar{width:40px;height:40px;border-radius:50%;background:#E0F2FE;color:#14532D;display:grid;place-items:center;font-weight:700;overflow:hidden;flex:none}
+.tm-avatar img{width:100%;height:100%;object-fit:cover}
+.tm-identity-copy{min-width:0}
+.tm-identity-copy strong{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-identity-copy small{display:block;font-size:11px;color:#4A5B70}
+.tm-controls{display:flex;align-items:center;gap:8px;flex:none}
+.tm-control-form{margin:0}
+.tm-icon-button{width:44px;height:44px;min-height:44px;padding:0;border:1px solid #C3D2C6;border-radius:12px;background:#fff;color:#17261D;display:flex;align-items:center;justify-content:center}
+.tm-icon-button svg{width:18px;height:18px}
+.tm-switch{width:44px;height:44px;min-height:44px;padding:0;border:0;background:transparent;display:grid;place-items:center}
+.tm-switch-track{width:34px;height:20px;padding:3px;border-radius:12px;background:#8A9C90;display:flex;align-items:center;transition:background .15s ease}
+.tm-switch-track.on{background:#15803D}
+.tm-switch-knob{width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s ease}
+.tm-switch-track.on .tm-switch-knob{transform:translateX(14px)}
+.tm-welcome{margin:4px 0 0;font-size:20px;line-height:1.4}
+.tm-welcome span{font-size:15px;font-weight:400;color:#4A5B70}
+.tm-carousel{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.tm-card{min-width:0;padding:16px;background:#fff;border:1px solid #DBE8F4;border-radius:16px;box-shadow:0 8px 24px -14px rgba(31,80,50,.25)}
+.tm-chart-card{flex:0 0 92%;scroll-snap-align:start}
+.tm-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.tm-card h2{margin:0 0 12px;font-size:16px}
+.tm-legend{display:flex;gap:14px;margin:4px 0;color:#4A5B70;font-size:11px}
+.tm-legend span{display:flex;align-items:center;gap:5px}
+.tm-legend i{width:8px;height:8px;border-radius:50%;background:#15803D}
+.tm-legend .assigned{background:#0369A1}
+.tm-chart{display:block;width:100%;height:auto}
+.tm-goal-card{flex:0 0 92%;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:linear-gradient(145deg,#0B3A82,#1D6FE0 60%,#38BDF8);border:0;color:#fff}
+.tm-goal-card b{font-size:14px}
+.tm-goal-card svg{width:100%;max-width:260px}
+.tm-goal-card p{margin:0;font-size:13px}
+.tm-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tm-stat{padding:12px;text-align:center}
+.tm-stat b{display:block;font-size:20px}
+.tm-stat span{font-size:12px;color:#4A5B70}
+.tm-task-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tm-task-heading h2{margin:0}
+.tm-date-picker{width:160px;min-height:40px;padding:8px 10px;border:1px solid #C3D2C6;border-radius:8px;background:#fff;color:#17261D}
+.tm-days{display:flex;gap:6px;overflow-x:auto;margin:10px 0;padding-bottom:4px}
+.tm-day{min-width:56px;padding:6px 4px;border:1px solid #DBE8F4;border-radius:12px;background:#fff;color:#17261D;text-align:center;text-decoration:none}
+.tm-day small{display:block;font-size:11px;color:#4A5B70}
+.tm-day[aria-current="date"],.tm-day.active{background:#15803D;color:#fff}
+.tm-day.active small{color:#fff}
+.tm-task-list{display:flex;flex-direction:column;gap:8px;padding:0;margin:0;list-style:none}
+.tm-task{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 8px 8px 12px;border:1px solid #DBE8F4;border-radius:12px;background:#fff;box-shadow:0 6px 14px -10px rgba(31,80,50,.3)}
+.tm-task-title{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.tm-task-meta{margin-top:3px;color:#4A5B70;font-size:12px}
+.tm-task-form{display:flex;align-items:center;gap:6px;flex:none;margin:0}
+.tm-task-form select{width:105px;min-height:36px;padding:4px 8px;border:1px solid #BAE6FD;border-radius:20px;background:#E0F2FE;color:#075985;font-size:12px;font-weight:600}
+.tm-proof-fields{display:flex;gap:6px;max-width:190px}
+.tm-proof-fields input{width:100%;min-width:0;min-height:36px;padding:6px 8px;border:1px solid #C3D2C6;border-radius:8px;font-size:12px}
+.tm-muted{color:#4A5B70;font-size:13px}
+.tm-blue-card{background:linear-gradient(135deg,#0B3A82,#1D6FE0);color:#fff;border:0}
+.tm-blue-card p{margin:4px 0 0;font-size:12px}
+.tm-progress{height:6px;margin-top:10px;border-radius:6px;background:rgba(255,255,255,.25);overflow:hidden}
+.tm-progress span{display:block;height:100%;border-radius:inherit;background:#fff}
+.tm-daily-fields{display:flex;flex-direction:column;gap:10px}
+.tm-daily-field{border-top:3px solid #16A34A}
+.tm-daily-field label,.tm-profile-form label{display:flex;flex-direction:column;gap:6px;color:#4A5B70;font-size:13px}
+.tm-daily-field textarea,.tm-profile-form input{width:100%;min-height:44px;margin-top:6px;padding:10px 12px;border:1px solid #DBE8F4;border-radius:8px;background:#F2F8FD;color:#17261D}
+.tm-daily-field textarea{min-height:100px;resize:vertical}
+.tm-primary-button{min-height:48px;padding:0 16px;border:0;border-radius:14px;background:#1D6FE0;color:#fff;font-weight:600}
+.tm-alert{margin-bottom:10px;padding:12px;border-radius:10px;background:#fff;color:#17261D}
+.tm-alert-error{color:#B42318}
+.tm-message-list{display:flex;flex-direction:column;gap:8px}
+.tm-message{width:100%;min-height:72px;padding:10px 14px;border:1px solid #DBE8F4;border-radius:14px;background:#fff;display:flex;align-items:center;gap:12px;text-align:left;color:#17261D}
+.tm-message-copy{flex:1;min-width:0}
+.tm-message-copy b,.tm-message-copy span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm-message-copy span{margin-top:3px;color:#4A5B70;font-size:12px}
+.tm-message-time{color:#4A5B70;font-size:11px}
+.tm-modal{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:16px;background:rgba(10,30,18,.4)}
+.tm-modal-card{width:100%;max-width:480px;max-height:85dvh;overflow:auto;padding:18px 20px calc(20px + env(safe-area-inset-bottom,0px));border-radius:20px 20px 0 0;background:#fff}
+.tm-modal-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tm-modal-head button{width:44px;height:44px;border:1px solid #C3D2C6;border-radius:10px;background:#fff}
+.tm-reply-form{display:flex;gap:8px;margin-top:12px}
+.tm-reply-form input{flex:1;min-width:0;min-height:44px;padding:10px;border:1px solid #C3D2C6;border-radius:8px}
+.tm-reply-form button,.tm-profile-form button,.tm-signout-button{min-height:44px;padding:0 14px;border:0;border-radius:8px;background:#15803D;color:#fff;font-weight:600}
+.tm-settings-grid{display:grid;grid-template-columns:1fr;gap:12px}
+.tm-profile-form{display:flex;flex-direction:column;gap:12px}
+.tm-profile-form input:disabled{color:#4A5B70;background:#EEF4F8}
+.tm-shortcuts{display:flex;flex-wrap:wrap;gap:8px}
+.tm-shortcuts a{padding:10px 12px;border:1px solid #DBE8F4;border-radius:10px;background:#fff;color:#15803D;text-decoration:none}
+.tm-signout-button{background:#0B2545}
+.tm-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));border-top:1px solid #DBE8F4;background:#fff}
+.tm-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;padding:0;border:0;border-radius:8px;background:transparent;color:#526478;font-size:11px}
+.tm-nav button.active{color:#15803D}
+.tm-nav svg{width:20px;height:20px}
+@media(min-width:760px){
+    .tm-carousel{overflow:visible}
+    .tm-chart-card,.tm-goal-card{flex:1}
+    .tm-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .tm-settings-grid{grid-template-columns:1fr 1fr}
+    .tm-nav{left:50%;right:auto;bottom:12px;width:min(460px,calc(100% - 32px));transform:translateX(-50%);border:1px solid #DBE8F4;border-radius:14px}
+}
+@media(max-width:520px){
+    .tm-wrap{padding-left:12px;padding-right:12px}
+    .tm-task{align-items:flex-start;flex-direction:column}
+    .tm-task-form{width:100%;flex-direction:column;align-items:stretch}
+    .tm-task-form select{width:100%}
+    .tm-proof-fields{width:100%;max-width:none}
+    .tm-date-picker{width:142px}
+}
+@media(prefers-reduced-motion:reduce){.tm-switch-track,.tm-switch-knob{transition:none}}
 </style>
-<div class="td" x-data="{view:'home'}">
-  <div class="head">
-    <div class="ava">@if($me['photo'])<img src="{{ $me['photo'] }}" alt="" loading="lazy" decoding="async">@else{{ $me['initials'] }}@endif</div>
-    <div style="flex:1"><b>Desh Maya team dashboard</b><div class="muted">{{ $me['name'] }} · {{ $me['designation'] }}</div></div>
-    <form method="POST" action="{{ $checkedIn ? route('attendance.check-out') : route('attendance.check-in') }}">@csrf
-      <button type="submit" title="{{ $checkedIn ? 'Check out' : 'Check in' }}">{{ $checkedIn ? '● Working' : '○ Check in' }}</button>
-    </form>
-  </div>
-
-  <section class="view" :class="{on:view==='home'}">
-    <h1>Hi, {{ $me['first'] }}.</h1><div class="muted">What's on your mind today?</div>
-    <div class="card"><div class="row"><b>Weekly progress</b><span class="muted">● Completed&nbsp; ● Assigned</span></div>
-      <div class="bars">@foreach($week as $d)<div class="bar"><div class="cols"><div class="col" style="height:{{ max(4,$d['done']*14) }}px;background:#15803D"></div><div class="col" style="height:{{ max(4,$d['assigned']*14) }}px;background:#BFD7F5"></div></div>{{ $d['label'] }}<br>{{ $d['done'] }}/{{ $d['assigned'] }}</div>@endforeach</div>
-    </div>
-    <div class="card row"><div><b>Weekly goal</b><div class="muted">{{ $weekDone }} of {{ $weekTotal }} tasks done, {{ max(0,$weekTotal-$weekDone) }} to go</div></div><div class="goal">{{ $weekPct }}%</div></div>
-    <div class="card"><div class="stats">@foreach($stats as $s)<div><b>{{ $s[1] }}</b><span class="muted">{{ $s[0] }}</span></div>@endforeach</div></div>
-    <div class="card"><b>Tasks</b>
-      <div class="dates">@foreach($dates as $d)<a class="date {{ $d['date']===$date?'on':'' }}" href="?date={{ $d['date'] }}">{{ $d['wd'] }}<br><b>{{ $d['num'] }}</b></a>@endforeach</div>
-      @forelse($tasks as $t)
-        <div class="task"><div><b style="{{ $t['label']==='Done'?'text-decoration:line-through':'' }}">{{ $t['name'] }}</b><div class="muted">{{ $t['meta'] }} · {{ $t['label'] }}</div></div>
-        @if(!in_array($t['status'],['approved','cancelled','submitted','qa_review']))
-        <form method="POST" action="{{ route('tasks.transition',$t['id']) }}">@csrf
-          {{-- V136: Review/Complete e proof lage, age field-i chilo na tai submit hoto na. --}}
-          @if(in_array($t['status'],['accepted','in_progress']))
-          <input type="url" name="proof_url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="Proof link (for Review)" aria-label="Proof link">
-          <input type="text" name="proof_note" maxlength="2000" placeholder="Proof note" aria-label="Proof note">
-          @endif
-          <select name="status" onchange="this.form.submit()" aria-label="Task status">
-            <option value="">Status</option>
-            @if(in_array($t['status'],['new','rework','blocked']))<option value="accepted">To do</option>@endif
-            @if(in_array($t['status'],['accepted','blocked']))<option value="in_progress">In progress</option>@endif
-            @if(in_array($t['status'],['accepted','in_progress']))<option value="submitted">Review / Complete</option>@endif
-          </select></form>@endif</div>
-      @empty<p class="muted">No tasks for this date. Pick another date.</p>@endforelse
-    </div>
-  </section>
-
-  <section class="view" :class="{on:view==='daily'}">
-    <div class="card blue"><b style="font-size:17px">Today's update</b><div style="font-size:12px;margin-top:4px">{{ $update['date_label'] }}. {{ $filled }} of 3 filled.</div></div>
-    {{-- V137: flash dekha jeto na — submit holo ki na bojha jeto na. --}}
-    @if (session('daily_update_status'))<div class="card" role="status">{{ session('daily_update_status') }}</div>@endif
-    @if (session('daily_update_error'))<div class="card" role="alert" style="color:#B42318">{{ session('daily_update_error') }}</div>@endif
-    @if ($errors->any())<div class="card" role="alert" style="color:#B42318">@foreach ($errors->all() as $error)<p style="margin:4px 0">{{ $error }}</p>@endforeach</div>@endif
-    @if (in_array($update['status'] ?? null, ['submitted', 'approved'], true))
-      {{-- V137: submitted/approved eo editable form chilo, service save nito na (Operations view er moto read-only). --}}
-      <div class="card">
-        <p class="muted" style="margin-top:0">{{ $update['status'] === 'approved' ? 'Approved by the Operation Manager. This update is locked.' : 'Submitted. Waiting for OM review — ask OM if you need a correction.' }}</p>
-        <label>Today's plan<textarea rows="3" readonly>{{ $update['plan'] }}</textarea></label>
-        <label>What I completed<textarea rows="3" readonly>{{ $update['done'] }}</textarea></label>
-        <label>Blockers / support needed<textarea rows="3" readonly>{{ $update['blockers'] }}</textarea></label>
+<div class="td tm-dashboard" data-team-dashboard x-data="{view:@js($initialView),openMessage:null}">
+  <main class="tm-wrap">
+    <header class="tm-header">
+      <div class="tm-identity">
+        <span class="tm-avatar">@if($me['photo'])<img src="{{ $me['photo'] }}" alt="" loading="lazy" decoding="async">@else{{ $me['initials'] }}@endif</span>
+        <div class="tm-identity-copy"><strong>Team member</strong><small>{{ $me['name'] }} · {{ $me['designation'] }}</small></div>
       </div>
-    @else
-    <form class="card" method="POST" action="{{ route('daily-updates.store') }}">@csrf
-      {{-- V137: moddho-rater age khola form porer din submit hole bhul diner update hoto — date lock. --}}
-      <input type="hidden" name="work_date" value="{{ now('Asia/Dhaka')->toDateString() }}">
-      <label>Today's plan<textarea name="plan" rows="3" maxlength="5000">{{ old('plan', $update['plan']) }}</textarea></label>
-      <label>What I completed<textarea name="done" rows="3" maxlength="5000">{{ old('done', $update['done']) }}</textarea></label>
-      <label>Blockers / support needed<textarea name="blockers" rows="3" maxlength="5000">{{ old('blockers', $update['blockers']) }}</textarea></label>
-      <input type="hidden" name="tomorrow" value="{{ $update['tomorrow'] }}"><input type="hidden" name="status" value="submitted">
-      <button style="margin-top:16px">Send update</button>
-    </form>
-    @endif
-  </section>
+      <div class="tm-controls">
+        @if($checkedIn)
+          <form class="tm-control-form" method="POST" action="{{ $onBreak ? route('attendance.break.end') : route('attendance.break.start') }}">@csrf
+            <button class="tm-icon-button" type="submit" aria-label="{{ $onBreak ? 'End break' : 'Take a break' }}" title="{{ $onBreak ? 'End break' : 'Take a break' }}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM17 9h1a3 3 0 0 1 0 6h-1M8 3v2M12 3v2"/></svg>
+            </button>
+          </form>
+        @endif
+        <form class="tm-control-form" method="POST" action="{{ $checkedIn ? route('attendance.check-out') : route('attendance.check-in') }}">@csrf
+          <button class="tm-switch" type="submit" role="switch" aria-checked="{{ $checkedIn ? 'true' : 'false' }}" aria-label="{{ $checkedIn ? 'Check out' : 'Check in' }}" title="{{ $checkedIn ? 'Check out' : 'Check in' }}">
+            <span class="tm-switch-track {{ $checkedIn ? 'on' : '' }}"><span class="tm-switch-knob"></span></span>
+          </button>
+        </form>
+        <button type="button" class="tm-icon-button" aria-label="Open inbox" title="Inbox" x-on:click="view='inbox'">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 7l8 6 8-6"/></svg>
+        </button>
+      </div>
+    </header>
 
-  <section class="view" :class="{on:view==='inbox'}">
-    <div class="card"><b>Inbox</b>
-    @forelse($messages as $m)<div class="msg"><div class="ava">{{ $m['initial'] }}</div><div style="flex:1"><div class="row"><b>{{ $m['from'] }}</b><span class="muted">{{ $m['time'] }}</span></div><div class="muted">{{ $m['text'] }}</div>
-      <form method="POST" action="{{ route('conversations.messages.store',$m['id']) }}" style="display:flex;gap:8px">@csrf<input name="body" required placeholder="Reply"><button>Send</button></form></div></div>
-    @empty<p class="muted">No messages yet.</p>@endforelse</div>
-  </section>
+    <section x-show="view==='home'" x-cloak aria-label="Home">
+      <h1 class="tm-welcome">Hi, {{ $me['first'] }}.<br><span>What's on your mind today?</span></h1>
+      <div class="tm-carousel" role="region" aria-label="Weekly progress charts">
+        <section class="tm-card tm-chart-card">
+          <div class="tm-card-head"><h2>Weekly progress</h2></div>
+          <div class="tm-legend"><span><i></i>Completed</span><span><i class="assigned"></i>Assigned</span></div>
+          <svg class="tm-chart" viewBox="0 0 320 180" role="img" aria-label="Weekly assigned and completed tasks">
+            <defs>
+              <linearGradient id="tm-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22C55E" stop-opacity=".32"/><stop offset="1" stop-color="#38BDF8" stop-opacity="0"/></linearGradient>
+              <linearGradient id="tm-line" x1="0" x2="1"><stop offset="0" stop-color="#0EA5E9"/><stop offset="1" stop-color="#16A34A"/></linearGradient>
+            </defs>
+            <path d="M10 40H310M10 75H310M10 110H310M10 145H310" stroke="#E4EEF7" fill="none"/>
+            <polygon points="{{ $completedArea }}" fill="url(#tm-area)"/>
+            <polyline points="{{ implode(' ', $assignedPoints) }}" fill="none" stroke="#38BDF8" stroke-width="2" stroke-dasharray="3 6" stroke-linecap="round" stroke-linejoin="round"/>
+            <polyline points="{{ implode(' ', $completedPoints) }}" fill="none" stroke="url(#tm-line)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            @foreach($week as $index => $day)
+              @php $chartX = count($week) > 1 ? 20 + ($index * 280 / (count($week) - 1)) : 160; @endphp
+              <circle cx="{{ $chartX }}" cy="{{ 145 - ((int) $day['done'] / $maxWeekAssigned * 105) }}" r="4.5" fill="#fff" stroke="#15803D" stroke-width="2.5"/>
+              <text x="{{ $chartX }}" y="168" text-anchor="middle" fill="#4A5B70" font-size="11">{{ $day['label'] }}</text>
+            @endforeach
+          </svg>
+        </section>
+        <section class="tm-card tm-goal-card" aria-label="Weekly goal">
+          <b>Weekly goal</b>
+          <svg viewBox="0 0 220 125" role="img" aria-label="{{ $weekDone }} of {{ $weekTotal }} weekly tasks completed">
+            <defs><linearGradient id="tm-goal" x1="0" x2="1"><stop offset="0" stop-color="#BAE6FD"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+            <path d="M20 110A90 90 0 0 1 200 110" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="18" stroke-linecap="round"/>
+            <path d="M20 110A90 90 0 0 1 200 110" fill="none" stroke="url(#tm-goal)" stroke-width="18" stroke-linecap="round" pathLength="100" stroke-dasharray="{{ $weeklyProgress }} 100"/>
+            <text x="110" y="100" text-anchor="middle" font-size="36" font-weight="700" fill="#fff">{{ $weeklyProgress }}%</text>
+          </svg>
+          <p>{{ $weekDone }} of {{ $weekTotal }} tasks done, {{ max(0, $weekTotal - $weekDone) }} to go</p>
+        </section>
+      </div>
 
-  <section class="view" :class="{on:view==='settings'}">
-    <form class="card" method="POST" enctype="multipart/form-data" action="{{ route('profile.update') }}">@csrf
-      <b>Profile</b>
-      <label>Profile picture<input type="file" name="photo" accept="image/*"></label>
-      <label>Name<input name="name" value="{{ $me['name'] }}" required></label>
-      <label>Designation (set by admin)<input value="{{ $me['designation'] }}" disabled></label>
-      <label>Phone number<input name="phone" value="{{ $me['phone'] }}"></label>
-      <label>Email (automatic)<input value="{{ $me['email'] }}" disabled></label>
-      <button style="margin-top:16px">Save profile</button>
-    </form>
-  </section>
+      <div class="tm-stats" aria-label="Task summary">
+        @foreach($stats as $stat)
+          <div class="tm-card tm-stat"><b>{{ $stat[1] }}</b><span>{{ $stat[0] }}</span></div>
+        @endforeach
+      </div>
 
-  <nav class="nav">
-    <button :class="{on:view==='home'}" @click="view='home'">⌂<br>Home</button>
-    <button :class="{on:view==='daily'}" @click="view='daily'">▤<br>Daily</button>
-    <button :class="{on:view==='inbox'}" @click="view='inbox'">✉<br>Inbox</button>
-    <button :class="{on:view==='settings'}" @click="view='settings'">⚙<br>Settings</button>
+      <section class="tm-card" aria-labelledby="tm-tasks-title">
+        <div class="tm-task-heading">
+          <h2 id="tm-tasks-title">Tasks</h2>
+          <form method="GET" action="{{ url('/team') }}" aria-label="Filter tasks by date">
+            <label class="tm-sr-only" for="tm-date">Pick another date</label>
+            <input class="tm-date-picker" id="tm-date" type="date" name="date" value="{{ $date }}" aria-label="Pick an older date" onchange="this.form.submit()">
+          </form>
+        </div>
+        <div class="tm-days" aria-label="Choose a task date">
+          @foreach($dates as $day)
+            <a class="tm-day {{ $day['date'] === $date ? 'active' : '' }}" href="{{ url('/team').'?date='.urlencode($day['date']) }}" @if($day['date'] === $date) aria-current="date" @endif>
+              <small>{{ $day['wd'] }}</small><b>{{ $day['num'] }}</b>
+            </a>
+          @endforeach
+        </div>
+        @forelse($tasks as $task)
+          <article class="tm-task">
+            <div>
+              <div class="tm-task-title" @if($task['label'] === 'Done') style="text-decoration:line-through" @endif>{{ $task['name'] }}</div>
+              <div class="tm-task-meta">{{ $task['meta'] }} · {{ $task['label'] }}</div>
+            </div>
+            @if(!in_array($task['status'], ['approved', 'cancelled', 'submitted', 'qa_review'], true))
+              <form class="tm-task-form" method="POST" action="{{ route('tasks.transition', $task['id']) }}">@csrf
+                @if(in_array($task['status'], ['accepted', 'in_progress'], true))
+                  <span class="tm-proof-fields">
+                    <input type="url" name="proof_url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="Proof link" aria-label="Proof link">
+                    <input type="text" name="proof_note" maxlength="2000" placeholder="Proof note" aria-label="Proof note">
+                  </span>
+                @endif
+                <select name="status" aria-label="Task status" onchange="this.form.submit()">
+                  <option value="">Status</option>
+                  @if(in_array($task['status'], ['new', 'rework', 'blocked'], true))<option value="accepted">To do</option>@endif
+                  @if(in_array($task['status'], ['accepted', 'blocked'], true))<option value="in_progress">In progress</option>@endif
+                  @if(in_array($task['status'], ['accepted', 'in_progress'], true))<option value="submitted">Review</option>@endif
+                </select>
+              </form>
+            @endif
+          </article>
+        @empty
+          <p class="tm-muted">No tasks for this date. Pick another date.</p>
+        @endforelse
+      </section>
+    </section>
+
+    <section x-show="view==='daily'" x-cloak aria-labelledby="tm-daily-title">
+      <div class="tm-card tm-blue-card">
+        <b id="tm-daily-title" style="font-size:17px">Today's update</b>
+        <p>{{ $update['date_label'] }}. {{ $filled }} of 3 filled.</p>
+        <div class="tm-progress" role="progressbar" aria-label="Daily update completion" aria-valuemin="0" aria-valuemax="3" aria-valuenow="{{ $filled }}"><span style="width:{{ $filled * 100 / 3 }}%"></span></div>
+      </div>
+      @if(session('daily_update_status'))<div class="tm-card tm-alert" role="status">{{ session('daily_update_status') }}</div>@endif
+      @if(session('daily_update_error'))<div class="tm-card tm-alert tm-alert-error" role="alert">{{ session('daily_update_error') }}</div>@endif
+      @if($errors->any())<div class="tm-card tm-alert tm-alert-error" role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+      @if(in_array($update['status'] ?? null, ['submitted', 'approved'], true))
+        <section class="tm-card tm-daily-fields">
+          <p class="tm-muted">{{ $update['status'] === 'approved' ? 'Approved by the Operation Manager. This update is locked.' : 'Submitted. Waiting for OM review - ask OM if you need a correction.' }}</p>
+          <div class="tm-daily-field"><label>Today's plan<textarea rows="3" readonly>{{ $update['plan'] }}</textarea></label></div>
+          <div class="tm-daily-field"><label>What I completed<textarea rows="3" readonly>{{ $update['done'] }}</textarea></label></div>
+          <div class="tm-daily-field"><label>Blockers / support needed<textarea rows="3" readonly>{{ $update['blockers'] }}</textarea></label></div>
+        </section>
+      @else
+        <form class="tm-card tm-daily-fields" method="POST" action="{{ route('daily-updates.store') }}">@csrf
+          <input type="hidden" name="work_date" value="{{ now('Asia/Dhaka')->toDateString() }}">
+          <div class="tm-daily-field"><label>Today's plan<textarea name="plan" rows="3" maxlength="5000">{{ old('plan', $update['plan']) }}</textarea></label></div>
+          <div class="tm-daily-field"><label>What I completed<textarea name="done" rows="3" maxlength="5000">{{ old('done', $update['done']) }}</textarea></label></div>
+          <div class="tm-daily-field"><label>Blockers / support needed<textarea name="blockers" rows="3" maxlength="5000">{{ old('blockers', $update['blockers']) }}</textarea></label></div>
+          <input type="hidden" name="tomorrow" value="{{ $update['tomorrow'] }}"><input type="hidden" name="status" value="submitted">
+          <button class="tm-primary-button" type="submit">Send update</button>
+        </form>
+      @endif
+    </section>
+
+    <section x-show="view==='inbox'" x-cloak aria-labelledby="tm-inbox-title">
+      <section class="tm-card">
+        <h2 id="tm-inbox-title">Inbox</h2>
+        @forelse($messages as $message)
+          <button type="button" class="tm-message" x-on:click="openMessage={{ (int) $message['id'] }}">
+            <span class="tm-avatar">{{ $message['initial'] }}</span>
+            <span class="tm-message-copy"><b>{{ $message['from'] }}</b><span>{{ $message['text'] }}</span></span>
+            <span class="tm-message-time">{{ $message['time'] }}</span>
+          </button>
+          <div class="tm-modal" x-show="openMessage === {{ (int) $message['id'] }}" x-cloak x-on:click.self="openMessage=null" x-on:keydown.escape.window="openMessage=null">
+            <section class="tm-modal-card" role="dialog" aria-modal="true" aria-label="Message from {{ $message['from'] }}">
+              <div class="tm-modal-head"><div><b>{{ $message['from'] }}</b><div class="tm-message-time">{{ $message['time'] }}</div></div><button type="button" aria-label="Close message" x-on:click="openMessage=null">Close</button></div>
+              <p style="font-size:14px;line-height:1.7">{{ $message['text'] }}</p>
+              <form class="tm-reply-form" method="POST" action="{{ route('conversations.messages.store', $message['id']) }}">@csrf
+                <input name="body" required placeholder="Write a reply" aria-label="Write a reply">
+                <button type="submit">Send</button>
+              </form>
+            </section>
+          </div>
+        @empty
+          <p class="tm-muted">No messages yet.</p>
+        @endforelse
+      </section>
+    </section>
+
+    <section x-show="view==='settings'" x-cloak aria-labelledby="tm-settings-title">
+      <div class="tm-settings-grid">
+        <form class="tm-card tm-profile-form" method="POST" enctype="multipart/form-data" action="{{ route('profile.update') }}">@csrf
+          <h2 id="tm-settings-title">Profile</h2>
+          <label>Profile picture<input type="file" name="photo" accept="image/*"></label>
+          <label>Name<input name="name" value="{{ old('name', $me['name']) }}" required></label>
+          <label>Designation (set by admin)<input value="{{ $me['designation'] }}" disabled></label>
+          <label>Phone number<input type="tel" name="phone" value="{{ old('phone', $me['phone']) }}"></label>
+          <label>Email (automatic)<input value="{{ $me['email'] }}" disabled></label>
+          <button type="submit">Save profile</button>
+        </form>
+        <section class="tm-card">
+          <h2>More</h2>
+          <div class="tm-shortcuts">
+            <a href="{{ url('/team/attendance') }}">Attendance</a>
+            <a href="{{ url('/team/my-payslip') }}">Payslips</a>
+            <a href="{{ url('/team/announcements') }}">Announcements</a>
+            <a href="{{ url('/team/team-channel') }}">Team channel</a>
+          </div>
+          <form method="POST" action="{{ url('/team/logout') }}" style="margin-top:16px">@csrf
+            <button class="tm-signout-button" type="submit">Sign out</button>
+          </form>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tm-nav" aria-label="Main">
+    <button type="button" x-bind:class="{active:view==='home'}" x-bind:aria-current="view==='home'?'page':null" x-on:click="view='home'">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>Home
+    </button>
+    <button type="button" x-bind:class="{active:view==='daily'}" x-bind:aria-current="view==='daily'?'page':null" x-on:click="view='daily'">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2M8 12h8M8 16h5"/></svg>Daily
+    </button>
+    <button type="button" x-bind:class="{active:view==='inbox'}" x-bind:aria-current="view==='inbox'?'page':null" x-on:click="view='inbox'">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM4 14h5l1 3h4l1-3h5"/></svg>Inbox
+    </button>
+    <button type="button" x-bind:class="{active:view==='settings'}" x-bind:aria-current="view==='settings'?'page':null" x-on:click="view='settings'">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"/></svg>Settings
+    </button>
   </nav>
 </div>
 </x-filament-panels::page>

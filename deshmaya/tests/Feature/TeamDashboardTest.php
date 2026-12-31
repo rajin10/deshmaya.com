@@ -36,7 +36,9 @@ class TeamDashboardTest extends TestCase
 
         $this->actingAs($user)->get('/team')
             ->assertOk()
-            ->assertSee('Desh Maya team dashboard')
+            ->assertSee('data-team-dashboard', false)
+            ->assertSee('body:has([data-team-dashboard]) .dm-global-header', false)
+            ->assertSee('Team member')
             ->assertSee("What's on your mind today?", false)
             ->assertSee('Weekly goal')
             ->assertSee('Update product photos')
