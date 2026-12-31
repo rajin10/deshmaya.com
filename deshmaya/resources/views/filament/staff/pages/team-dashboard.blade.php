@@ -49,7 +49,12 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-identity-copy strong{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tm-identity-copy small{display:block;font-size:11px;color:#4A5B70}
 .tm-controls{display:flex;align-items:center;gap:8px;flex:none}
-.tm-control-form{margin:0}
+.tm-control-form{position:relative;margin:0}
+.tm-control-form[data-attendance-toggle]{z-index:1}
+.tm-switch-tooltip{position:absolute;top:calc(100% + 10px);right:-42px;z-index:20;width:max-content;max-width:min(260px,calc(100vw - 24px));padding:8px 11px;border:1px solid #DBE8F4;border-radius:10px;background:#fff;color:#17261D;box-shadow:0 10px 24px -12px rgba(15,31,51,.35);font-size:12px;font-weight:600;line-height:1.4;text-align:center;opacity:0;transform:translateY(-5px) scale(.97);pointer-events:none;transition:opacity .18s ease,transform .18s ease}
+.tm-switch-tooltip:before{content:"";position:absolute;right:51px;bottom:100%;border:6px solid transparent;border-bottom-color:#fff}
+.tm-switch-tooltip[data-visible="true"]{opacity:1;transform:translateY(0) scale(1)}
+.tm-switch-tooltip.is-error{border-color:#FECACA;color:#B42318}
 .tm-icon-button{width:44px;height:44px;min-height:44px;padding:0;border:1px solid #C3D2C6;border-radius:12px;background:#fff;color:#17261D;display:flex;align-items:center;justify-content:center}
 .tm-icon-button svg{width:18px;height:18px}
 .tm-switch{width:44px;height:44px;min-height:44px;padding:0;border:0;background:transparent;display:grid;place-items:center}
@@ -197,7 +202,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
     .tm-signout-card{align-items:flex-start;flex-direction:column}
     .tm-signout-form,.tm-signout-button{width:100%}
 }
-@media(prefers-reduced-motion:reduce){.tm-switch-track,.tm-switch-knob{transition:none}}
+@media(prefers-reduced-motion:reduce){.tm-switch-track,.tm-switch-knob,.tm-switch-tooltip{transition:none}}
 </style>
 <div class="td tm-dashboard" data-team-dashboard x-data="{view:@js($initialView),openMessage:null}">
   <main class="tm-wrap">
@@ -218,19 +223,13 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
           <button class="tm-switch" type="submit" role="switch" aria-checked="{{ $checkedIn ? 'true' : 'false' }}" aria-label="{{ $checkedIn ? 'Check out' : 'Check in' }}" title="{{ $checkedIn ? 'Check out' : 'Check in' }}">
             <span class="tm-switch-track {{ $checkedIn ? 'on' : '' }}"><span class="tm-switch-knob"></span></span>
           </button>
+          <span class="tm-switch-tooltip{{ session()->has('attendance_error') ? ' is-error' : '' }}" role="{{ session()->has('attendance_error') ? 'alert' : 'status' }}" aria-live="{{ session()->has('attendance_error') ? 'assertive' : 'polite' }}" data-visible="false" data-attendance-feedback>{{ session('attendance_error') ?: session('attendance_status') }}</span>
         </form>
         <button type="button" class="tm-icon-button" aria-label="Open inbox" title="Inbox" x-on:click="view='inbox'">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4"/></svg>
         </button>
       </div>
     </header>
-    <div class="tm-alert tm-alert-success" role="status" aria-live="polite" data-attendance-feedback hidden></div>
-    @if(session('attendance_status'))
-      <div class="tm-alert tm-alert-success" role="status">{{ session('attendance_status') }}</div>
-    @endif
-    @if(session('attendance_error'))
-      <div class="tm-alert tm-alert-error" role="alert">{{ session('attendance_error') }}</div>
-    @endif
     @if(session('task_status'))
       <div class="tm-alert tm-alert-success" role="status">{{ session('task_status') }}</div>
     @endif
@@ -497,23 +496,39 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
     </button>
   </nav>
   <script>
+    let attendanceTooltipTimer;
+    const showAttendanceTooltip = (tooltip, message, isError = false) => {
+      tooltip.textContent = message;
+      tooltip.classList.toggle('is-error', isError);
+      tooltip.setAttribute('role', isError ? 'alert' : 'status');
+      tooltip.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+      tooltip.dataset.visible = 'true';
+      clearTimeout(attendanceTooltipTimer);
+      attendanceTooltipTimer = setTimeout(() => {
+        tooltip.dataset.visible = 'false';
+      }, 2500);
+    };
+
+    document.querySelectorAll('[data-attendance-feedback]').forEach((tooltip) => {
+      const message = tooltip.textContent.trim();
+      if (message) requestAnimationFrame(() => showAttendanceTooltip(
+        tooltip, message, tooltip.classList.contains('is-error'),
+      ));
+    });
+
     document.addEventListener('submit', async (event) => {
       const form = event.target;
       if (!(form instanceof HTMLFormElement) || !form.matches('[data-attendance-toggle]')) return;
 
-      const dashboard = form.closest('[data-team-dashboard]');
       const button = form.querySelector('.tm-switch');
       const track = form.querySelector('.tm-switch-track');
-      const feedback = dashboard?.querySelector('[data-attendance-feedback]');
+      const feedback = form.querySelector('[data-attendance-feedback]');
       if (!button || !track || !feedback) return;
 
       event.preventDefault();
       button.disabled = true;
-      feedback.hidden = false;
-      feedback.setAttribute('role', 'status');
-      feedback.classList.remove('tm-alert-error');
-      feedback.classList.add('tm-alert-success');
       feedback.textContent = 'Updating attendance...';
+      feedback.dataset.visible = 'true';
 
       try {
         const response = await fetch(form.action, {
@@ -535,14 +550,13 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
         button.setAttribute('aria-checked', String(checkedIn));
         button.setAttribute('aria-label', checkedIn ? 'Check out' : 'Check in');
         button.setAttribute('title', checkedIn ? 'Check out' : 'Check in');
-        feedback.textContent = result.message || 'Attendance updated.';
+        showAttendanceTooltip(feedback, result.message || 'Attendance updated.');
       } catch (error) {
-        feedback.setAttribute('role', 'alert');
-        feedback.classList.remove('tm-alert-success');
-        feedback.classList.add('tm-alert-error');
-        feedback.textContent = error instanceof Error
-          ? error.message
-          : 'Attendance update failed. Refresh and try again.';
+        showAttendanceTooltip(
+          feedback,
+          error instanceof Error ? error.message : 'Attendance update failed. Refresh and try again.',
+          true,
+        );
       } finally {
         button.disabled = false;
       }
