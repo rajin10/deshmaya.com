@@ -53,10 +53,14 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-icon-button{width:44px;height:44px;min-height:44px;padding:0;border:1px solid #C3D2C6;border-radius:12px;background:#fff;color:#17261D;display:flex;align-items:center;justify-content:center}
 .tm-icon-button svg{width:18px;height:18px}
 .tm-switch{width:44px;height:44px;min-height:44px;padding:0;border:0;background:transparent;display:grid;place-items:center}
+.td .tm-controls .tm-switch[type=submit],
+.td .tm-controls .tm-switch[type=submit]:hover,
+.td .tm-controls .tm-switch[type=submit]:active{background:transparent!important;border:0!important;color:inherit!important;box-shadow:none!important}
 .tm-switch-track{width:34px;height:20px;padding:3px;border-radius:12px;background:#8A9C90;display:flex;align-items:center;transition:background .15s ease}
 .tm-switch-track.on{background:#15803D}
 .tm-switch-knob{width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s ease}
 .tm-switch-track.on .tm-switch-knob{transform:translateX(14px)}
+.tm-switch:disabled{cursor:not-allowed;opacity:.6}
 .tm-welcome{margin:4px 0 0;font-size:20px;line-height:1.4}
 .tm-welcome span{font-size:15px;font-weight:400;color:#4A5B70}
 .tm-carousel{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
@@ -105,6 +109,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-daily-field textarea{min-height:100px;resize:vertical}
 .tm-primary-button{min-height:48px;padding:0 16px;border:0;border-radius:14px;background:#1D6FE0;color:#fff;font-weight:600}
 .tm-alert{margin-bottom:10px;padding:12px;border-radius:10px;background:#fff;color:#17261D}
+.tm-alert-success{border-left:4px solid #15803D}
 .tm-alert-error{color:#B42318}
 .tm-message-list{display:flex;flex-direction:column;gap:8px}
 .tm-message{width:100%;min-height:72px;padding:10px 14px;border:1px solid #DBE8F4;border-radius:14px;background:#fff;display:flex;align-items:center;gap:12px;text-align:left;color:#17261D}
@@ -162,15 +167,21 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
           </form>
         @endif
         <form class="tm-control-form" method="POST" action="{{ $checkedIn ? route('attendance.check-out') : route('attendance.check-in') }}">@csrf
-          <button class="tm-switch" type="submit" role="switch" aria-checked="{{ $checkedIn ? 'true' : 'false' }}" aria-label="{{ $checkedIn ? 'Check out' : 'Check in' }}" title="{{ $checkedIn ? 'Check out' : 'Check in' }}">
+          <button class="tm-switch" type="submit" role="switch" aria-checked="{{ $checkedIn ? 'true' : 'false' }}" aria-label="{{ $checkedOut ? 'Checked out' : ($checkedIn ? 'Check out' : 'Check in') }}" title="{{ $checkedOut ? 'Checked out for today' : ($checkedIn ? 'Check out' : 'Check in') }}" @disabled($checkedOut)>
             <span class="tm-switch-track {{ $checkedIn ? 'on' : '' }}"><span class="tm-switch-knob"></span></span>
           </button>
         </form>
         <button type="button" class="tm-icon-button" aria-label="Open inbox" title="Inbox" x-on:click="view='inbox'">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 7l8 6 8-6"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4"/></svg>
         </button>
       </div>
     </header>
+    @if(session('attendance_status'))
+      <div class="tm-alert tm-alert-success" role="status">{{ session('attendance_status') }}</div>
+    @endif
+    @if(session('attendance_error'))
+      <div class="tm-alert tm-alert-error" role="alert">{{ session('attendance_error') }}</div>
+    @endif
 
     <section x-show="view==='home'" x-cloak aria-label="Home">
       <h1 class="tm-welcome">Hi, {{ $me['first'] }}.<br><span>What's on your mind today?</span></h1>

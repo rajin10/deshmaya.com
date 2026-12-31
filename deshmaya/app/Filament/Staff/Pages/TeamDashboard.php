@@ -32,6 +32,8 @@ class TeamDashboard extends Dashboard
 
     public bool $checkedIn = false;
 
+    public bool $checkedOut = false;
+
     public bool $onBreak = false;
 
     public array $week = [];
@@ -79,8 +81,10 @@ class TeamDashboard extends Dashboard
             'photo' => $user->photo_path ? asset('storage/'.$user->photo_path) : null,
         ];
 
-        $session = app(AttendanceService::class)->openSessionFor($user);
+        $attendance = app(AttendanceService::class);
+        $session = $attendance->openSessionFor($user);
         $this->checkedIn = (bool) $session?->isCheckedIn();
+        $this->checkedOut = ! $this->checkedIn && (bool) $attendance->todayFor($user)?->check_out_at;
         $this->onBreak = (bool) $session?->openBreak();
 
         // Saturday–Thursday week like the design, real assigned tasks.

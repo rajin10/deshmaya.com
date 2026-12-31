@@ -54,6 +54,39 @@ class AttendanceTest extends TestCase
         $this->assertSame(30, $session->late_minutes);
     }
 
+    public function test_team_dashboard_attendance_forms_update_state_and_show_feedback(): void
+    {
+        $this->setDhakaTime('09:00:00');
+        $user = $this->staffUser(StaffRole::TeamMember);
+
+        $this->actingAs($user)->get('/team')
+            ->assertOk()
+            ->assertSee('aria-label="Check in"', false);
+
+        $this->actingAs($user)->from('/team')->post(route('attendance.check-in'))
+            ->assertRedirect('/team')
+            ->assertSessionHas('attendance_status');
+
+        $this->actingAs($user)->get('/team')
+            ->assertOk()
+            ->assertSee('Checked in', false)
+            ->assertSee('aria-label="Check out"', false);
+
+        $this->setDhakaTime('18:00:00');
+        $this->actingAs($user)->from('/team')->post(route('attendance.check-out'))
+            ->assertRedirect('/team')
+            ->assertSessionHas('attendance_status');
+
+        $this->actingAs($user)->get('/team')
+            ->assertOk()
+            ->assertSee('Checked out', false)
+            ->assertSee('aria-label="Checked out"', false)
+            ->assertSee('disabled', false);
+
+        $session = AttendanceSession::where('user_id', $user->id)->firstOrFail();
+        $this->assertNotNull($session->check_out_at);
+    }
+
     public function test_check_out_worked_minutes_minus_break_and_overtime(): void
     {
         $user = $this->staffUser();
