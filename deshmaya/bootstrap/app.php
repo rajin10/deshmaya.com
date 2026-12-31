@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->redirectGuestsTo(fn (Request $request): string => route('sync.login'));
         // TrimStrings strips NBSP/ZWSP too, so an invisible-only
         // quote note became an empty clear before the controller
         // guard could reject it. That endpoint trims itself.

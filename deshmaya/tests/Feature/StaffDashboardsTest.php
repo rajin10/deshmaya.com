@@ -46,8 +46,9 @@ class StaffDashboardsTest extends TestCase
         $admin->forceFill(['is_admin' => true])->save();
 
         $this->actingAs($admin)->get('/admin')->assertOk();
-        $this->get('/operations')->assertForbidden();
-        // Admin can preview Sales + BD dashboards.
+        // Admin can open staff dashboards while the admin panel remains
+        // exclusive to admins.
+        $this->get('/operations')->assertOk();
         $this->get('/sales')->assertOk();
         $this->get('/business-development')->assertOk();
         $this->get('/quality-export')->assertOk();
@@ -59,6 +60,11 @@ class StaffDashboardsTest extends TestCase
             $this->get("{$path}/login")->assertRedirect('/sync');
             $this->get("{$path}/password-reset/request")->assertOk();
         }
+    }
+
+    public function test_web_guests_redirect_to_shared_login(): void
+    {
+        $this->post(route('employees.store'))->assertRedirect('/sync');
     }
 
     public function test_staff_seeder_applies_each_role_specific_password(): void
@@ -368,7 +374,7 @@ class StaffDashboardsTest extends TestCase
 
         // Sales pulse counts last 30 days only: old "new" quote excluded.
         $this->actingAs($sales)->get('/sales/quotes')
-            ->assertOk()->assertSee('Last 30 days')
+            ->assertOk()->assertSee('last 30 days')
             ->assertSee('<strong>0</strong> New', false)
             ->assertSee('<strong>1</strong> Quoted', false);
 
@@ -466,7 +472,7 @@ class StaffDashboardsTest extends TestCase
         $row = collect($salesPage->shipments)->firstWhere('id', $packing->id);
         $this->assertSame('BD Field Ship', $row['product']);
         $this->assertSame('Malaysia', $row['country']);
-        $this->assertNotNull($row['eta']);
+        $this->assertNotNull($row['arrival']);
     }
 
     public function test_quality_premium_overview_access_charts_and_demo_tiles(): void

@@ -114,10 +114,28 @@ class QuoteRequestTest extends TestCase
             'product_id' => $product->id,
             'quantity' => '0',
             'unit' => 'kg',
-        ])->assertSessionHasErrors(['product_id', 'quantity']);
+        ])->assertSessionHasErrors(['quantity']);
 
         $this->assertDatabaseCount('quote_requests', 0);
         Mail::assertNothingQueued();
+
+        $this->post(route('request-quote.submit'), [
+            'name' => 'Import Buyer',
+            'email' => 'buyer@example.com',
+            'country' => 'Canada',
+            'product_id' => $product->id,
+            'product_name' => 'Forged Product Name',
+            'quantity' => '1',
+            'unit' => 'kg',
+        ])->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Thank you. Your quote request has been received.');
+
+        $this->assertDatabaseHas('quote_requests', [
+            'name' => 'Import Buyer',
+            'product_id' => null,
+            'product_name' => 'Inactive Export Product',
+            'quantity' => '1.000',
+        ]);
     }
 
     public function test_deleting_a_product_preserves_its_quote_product_snapshot(): void

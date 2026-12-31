@@ -14,7 +14,7 @@
 </style>
 <div class="td" x-data="{view:'home'}">
   <div class="head">
-    <div class="ava">@if($me['photo'])<img src="{{ $me['photo'] }}" alt="">@else{{ $me['initials'] }}@endif</div>
+    <div class="ava">@if($me['photo'])<img src="{{ $me['photo'] }}" alt="" loading="lazy" decoding="async">@else{{ $me['initials'] }}@endif</div>
     <div style="flex:1"><b>Desh Maya team dashboard</b><div class="muted">{{ $me['name'] }} · {{ $me['designation'] }}</div></div>
     <form method="POST" action="{{ $checkedIn ? route('attendance.check-out') : route('attendance.check-in') }}">@csrf
       <button type="submit" title="{{ $checkedIn ? 'Check out' : 'Check in' }}">{{ $checkedIn ? '● Working' : '○ Check in' }}</button>
@@ -36,7 +36,7 @@
         <form method="POST" action="{{ route('tasks.transition',$t['id']) }}">@csrf
           {{-- V136: Review/Complete e proof lage, age field-i chilo na tai submit hoto na. --}}
           @if(in_array($t['status'],['accepted','in_progress']))
-          <input type="url" name="proof_url" maxlength="1000" placeholder="Proof link (for Review)" aria-label="Proof link">
+          <input type="url" name="proof_url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="Proof link (for Review)" aria-label="Proof link">
           <input type="text" name="proof_note" maxlength="2000" placeholder="Proof note" aria-label="Proof note">
           @endif
           <select name="status" onchange="this.form.submit()" aria-label="Task status">

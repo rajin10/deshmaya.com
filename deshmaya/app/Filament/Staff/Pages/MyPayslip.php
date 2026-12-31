@@ -76,7 +76,7 @@ class MyPayslip extends Page
                 // payslip page crash ba vul month dekhato.
                 'month' => $slip->run?->month
                     ? (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $slip->run->month) === 1
-                        ? \Carbon\Carbon::createFromFormat('Y-m', $slip->run->month)
+                        ? \Carbon\Carbon::createFromFormat('!Y-m', $slip->run->month)
                             ->format('M Y')
                         // V124: legacy vul month e phone/email
                         // thakle heading e raw beriye jeto.

@@ -910,7 +910,7 @@ class OmSharedImprovementsTest extends TestCase
         $employees = file_get_contents($views.'/employees.blade.php');
         $this->assertStringContainsString('data-original-role="{{ $row[\'role\'] }}"', $employees);
         $this->assertStringContainsString(
-            'this.form.reason.required = c; this.form.password.required = c',
+            'var need=(role&&role.value!==role.dataset.originalRole)||(active&&active.dataset.originalActive===\'1\'&&!active.checked);f.reason.required=need;f.password.required=need;',
             $employees
         );
         $this->assertStringContainsString('aria-label="Role for {{ $row[\'name\'] }}"', $employees);
@@ -4728,6 +4728,7 @@ class OmSharedImprovementsTest extends TestCase
         $om = $this->om();
         $admin = $this->staff(StaffRole::SalesManager);
         $admin->forceFill(['is_admin' => true])->save();
+        $originalDesignation = $admin->designation;
 
         // Password+reason thakleo non-admin OM admin er role
         // bodle take OM panel theke lock-out korte parbe na.
@@ -4738,11 +4739,12 @@ class OmSharedImprovementsTest extends TestCase
             'Only an admin can change an admin account role.');
         $this->assertSame(StaffRole::SalesManager, $admin->fresh()->role);
 
-        // Ek-i role diye onno field edit cholbe.
+        // Admin account er identity field sudhu admin-i edit korte parbe.
         $this->actingAs($om)->post(route('employees.update', $admin->id), [
             'role' => 'sales_manager', 'designation' => 'Owner',
-        ])->assertSessionHas('control_status');
-        $this->assertSame('Owner', $admin->fresh()->designation);
+        ])->assertSessionHas('control_error',
+            'Only an admin can change an admin account details.');
+        $this->assertSame($originalDesignation, $admin->fresh()->designation);
 
         // Admin er role sales/null holeo OM panel khulbe;
         // non-admin sales pabe na.

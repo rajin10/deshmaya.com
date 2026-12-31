@@ -127,7 +127,9 @@ class ProfileController extends Controller
         // V118: current session er password hash refresh —
         // na hole AuthenticateSession nijekei logout kore
         // dito. Onno session purono hash ei invalid thakbe.
-        $request->session()->put('password_hash_web', $user->password);
+        $request->session()->put('password_hash_web',
+            \Illuminate\Support\Facades\Auth::guard('web')
+                ->hashPasswordForCookie($user->getAuthPassword()));
 
         Audit::log('profile.password_changed', $user, actor: $user);
 

@@ -277,10 +277,12 @@ class SalesQuotes extends Page
                 ->orderByRaw(
                     'CASE WHEN follow_up_at >= ? THEN follow_up_at END ASC',
                     [$today->toDateString()])
-                // V136: overdue block e sobcheye purono age —
-                // desc te mas purono follow-up cap er baire
-                // hariye jeto.
-                ->orderBy('follow_up_at')
+                // V136: overdue block e recent date age —
+                // old follow-up gulo 20-row cap kheye near-term
+                // overdue list theke bad ditto.
+                ->orderByRaw(
+                    'CASE WHEN follow_up_at < ? THEN follow_up_at END DESC',
+                    [$today->toDateString()])
                 ->with('owner')->orderBy('id')
                 ->limit($this->showAllFollowUps ? 100 : 20)->get()
                 ->map(function (QuoteRequest $q) use ($today, $viewerManager, $viewerId) {

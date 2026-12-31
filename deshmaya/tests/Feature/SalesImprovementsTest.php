@@ -2134,6 +2134,9 @@ class SalesImprovementsTest extends TestCase
     {
         $sales = $this->staffUser(StaffRole::SalesManager, 'Sales V116 Tools');
         $today = now('Asia/Dhaka');
+        // Freeze before creating rows so the future-created guard
+        // doesn't treat these fixtures as unavailable.
+        $this->travelTo($today->copy()->setTime(12, 0));
         $etaLate = Shipment::create(['product' => 'Eta Late', 'status' => 'planned',
             'eta' => $today->copy()->addDays(5)->toDateString()]);
         $arrival = Shipment::create(['product_name' => 'Arrival Soon',
@@ -2142,7 +2145,6 @@ class SalesImprovementsTest extends TestCase
         $noDate = Shipment::create(['product' => 'No Date', 'status' => 'planned']);
 
         // Due earlier today = Overdue, not Today.
-        $this->travelTo($today->copy()->setTime(12, 0));
         Task::create([
             'title' => 'Late today task', 'assigned_to' => $sales->id,
             'assigned_by' => $sales->id, 'status' => 'in_progress',
@@ -2246,7 +2248,9 @@ class SalesImprovementsTest extends TestCase
             'password' => 'new-secret-118',
             'password_confirmation' => 'new-secret-118',
         ])->assertSessionHas('profile_status')
-            ->assertSessionHas('password_hash_web', $sales->fresh()->password);
+            ->assertSessionHas('password_hash_web',
+                \Illuminate\Support\Facades\Auth::guard('web')
+                    ->hashPasswordForCookie($sales->fresh()->getAuthPassword()));
     }
 
     public function test_v118_shipment_transition_guard_sales_tools(): void
@@ -2343,7 +2347,8 @@ class SalesImprovementsTest extends TestCase
         // Contact replied double submit success.
         $contact = ContactMessage::create(['name' => 'Buyer',
             'email' => 'buyer@example.com', 'country' => 'Malaysia',
-            'status' => 'replied', 'message' => 'Hi', 'read_at' => now()]);
+            'status' => 'replied', 'message' => 'Hi', 'read_at' => now(),
+            'handled_by' => $sales->id]);
         $this->post(route('contacts.status', $contact->id), [
             'status' => 'replied', 'expected_updated_at' => $stale,
         ])->assertSessionHas('quote_status', 'Message updated: Replied.');
@@ -4635,9 +4640,10 @@ class SalesImprovementsTest extends TestCase
     public function test_v138_quote_dedupe_inactive_product_name(): void
     {
         \Illuminate\Support\Facades\Mail::fake();
-        $mango = Product::create(['name' => 'Mango V138',
+        $category = Category::create(['name' => 'V138 Category']);
+        $mango = Product::create(['category_id' => $category->id, 'name' => 'Mango V138',
             'slug' => 'mango-v138', 'is_active' => false]);
-        $chilli = Product::create(['name' => 'Chilli V138',
+        $chilli = Product::create(['category_id' => $category->id, 'name' => 'Chilli V138',
             'slug' => 'chilli-v138', 'is_active' => false]);
         $payload = [
             'name' => 'Buyer V138', 'company' => 'Imports V138',
