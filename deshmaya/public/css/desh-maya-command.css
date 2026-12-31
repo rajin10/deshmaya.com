@@ -991,9 +991,9 @@ html{scrollbar-gutter:stable}
 .dm-footer a,.dm-footer button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 @media(prefers-reduced-motion:reduce){.dm-footer a:hover{transform:none}}
 
-/* V132 sync login: password-reset screens match /sync (Inspireca-style
-   gradient hero, white card, Inter-like font, black continue button). */
-.fi-simple-layout{background:linear-gradient(100deg,#dff3ff 0,#a8d8ff 22%,#7b7ff2 45%,#c86dd7 62%,#ff7eb6 78%,#ffd9a0 100%) top/100% 190px no-repeat,#fff!important;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+/* V132 sync login: password-reset screens match /sync (gradient hero,
+   white card, system font, black continue button). */
+.fi-simple-layout{background:linear-gradient(100deg,#dff3ff 0,#a8d8ff 22%,#7b7ff2 45%,#c86dd7 62%,#ff7eb6 78%,#ffd9a0 100%) top/100% 190px no-repeat,#fff!important;font-family:Arial,"Segoe UI",Roboto,Helvetica,sans-serif}
 .fi-simple-main{background:#fff!important;border:1px solid #ececec;border-radius:18px!important;box-shadow:0 12px 34px rgba(16,24,40,.10)!important}
 .fi-simple-header .fi-logo{font-weight:800;letter-spacing:-.03em;color:#0b0b0f}
 .fi-simple-main .fi-input-wrp{border-radius:10px!important;min-height:52px}

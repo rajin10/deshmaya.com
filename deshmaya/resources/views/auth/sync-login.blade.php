@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex, nofollow">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#fff;color:#111;-webkit-font-smoothing:antialiased;min-height:100dvh}
+body{font-family:Arial,"Segoe UI",Roboto,Helvetica,sans-serif;background:#fff;color:#111;-webkit-font-smoothing:antialiased;min-height:100dvh}
 .hero{position:relative;height:190px;overflow:hidden;background:linear-gradient(100deg,#dff3ff 0%,#a8d8ff 22%,#7b7ff2 45%,#c86dd7 62%,#ff7eb6 78%,#ffd9a0 100%)}
 .hero::after{content:"";position:absolute;inset:0;background:radial-gradient(420px 200px at 78% 20%,rgba(255,255,255,.55),transparent 65%),radial-gradient(360px 220px at 18% 90%,rgba(255,255,255,.5),transparent 65%)}
 .brand{position:absolute;z-index:2;top:34px;left:22px;display:flex;align-items:center;gap:8px;font-size:27px;font-weight:800;letter-spacing:-.03em;color:#0b0b0f}
