@@ -214,7 +214,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
             </button>
           </form>
         @endif
-        <form class="tm-control-form" method="POST" action="{{ $checkedIn ? route('attendance.check-out') : route('attendance.check-in') }}">@csrf
+        <form class="tm-control-form" method="POST" data-attendance-toggle action="{{ $checkedIn ? route('attendance.check-out') : route('attendance.check-in') }}">@csrf
           <button class="tm-switch" type="submit" role="switch" aria-checked="{{ $checkedIn ? 'true' : 'false' }}" aria-label="{{ $checkedIn ? 'Check out' : 'Check in' }}" title="{{ $checkedIn ? 'Check out' : 'Check in' }}">
             <span class="tm-switch-track {{ $checkedIn ? 'on' : '' }}"><span class="tm-switch-knob"></span></span>
           </button>
@@ -224,6 +224,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
         </button>
       </div>
     </header>
+    <div class="tm-alert tm-alert-success" role="status" aria-live="polite" data-attendance-feedback hidden></div>
     @if(session('attendance_status'))
       <div class="tm-alert tm-alert-success" role="status">{{ session('attendance_status') }}</div>
     @endif
@@ -495,5 +496,57 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"/></svg>Settings
     </button>
   </nav>
+  <script>
+    document.addEventListener('submit', async (event) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement) || !form.matches('[data-attendance-toggle]')) return;
+
+      const dashboard = form.closest('[data-team-dashboard]');
+      const button = form.querySelector('.tm-switch');
+      const track = form.querySelector('.tm-switch-track');
+      const feedback = dashboard?.querySelector('[data-attendance-feedback]');
+      if (!button || !track || !feedback) return;
+
+      event.preventDefault();
+      button.disabled = true;
+      feedback.hidden = false;
+      feedback.setAttribute('role', 'status');
+      feedback.classList.remove('tm-alert-error');
+      feedback.classList.add('tm-alert-success');
+      feedback.textContent = 'Updating attendance...';
+
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: new FormData(form),
+          credentials: 'same-origin',
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.ok) {
+          throw new Error(result?.message || 'Attendance update failed. Refresh and try again.');
+        }
+
+        const checkedIn = result.checked_in === true;
+        track.classList.toggle('on', checkedIn);
+        button.setAttribute('aria-checked', String(checkedIn));
+        button.setAttribute('aria-label', checkedIn ? 'Check out' : 'Check in');
+        button.setAttribute('title', checkedIn ? 'Check out' : 'Check in');
+        feedback.textContent = result.message || 'Attendance updated.';
+      } catch (error) {
+        feedback.setAttribute('role', 'alert');
+        feedback.classList.remove('tm-alert-success');
+        feedback.classList.add('tm-alert-error');
+        feedback.textContent = error instanceof Error
+          ? error.message
+          : 'Attendance update failed. Refresh and try again.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
 </div>
 </x-filament-panels::page>

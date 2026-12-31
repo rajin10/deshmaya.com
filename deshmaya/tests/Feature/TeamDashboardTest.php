@@ -5,8 +5,11 @@ namespace Tests\Feature;
 use App\Enums\StaffRole;
 use App\Models\Task;
 use App\Models\User;
+use App\Filament\Staff\Pages\TeamDashboard;
+use Carbon\Carbon;
 use Database\Seeders\StaffUsersSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Tests\TestCase;
 
 class TeamDashboardTest extends TestCase
@@ -51,6 +54,37 @@ class TeamDashboardTest extends TestCase
             ->assertSee('Sign out')
             ->assertSee('tm-signout-card', false)
             ->assertDontSee('tm-shortcuts', false);
+    }
+
+    public function test_weekly_progress_includes_all_seven_days_through_friday(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-31 10:00:00', 'Asia/Dhaka'));
+
+        try {
+            $user = User::factory()->create(['name' => 'Bably']);
+            $user->forceFill(['role' => StaffRole::TeamMember])->save();
+            Task::create([
+                'title' => 'Friday work',
+                'assigned_to' => $user->id,
+                'status' => 'submitted',
+                'priority' => 'normal',
+                'due_at' => Carbon::parse('2027-01-01 12:00:00', 'Asia/Dhaka')->utc(),
+            ]);
+
+            Auth::login($user);
+            $page = new TeamDashboard;
+            $page->mount();
+
+            $this->assertSame(
+                ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+                array_column($page->week, 'label'),
+            );
+            $this->assertSame(1, $page->week[6]['assigned']);
+            $this->assertSame(1, $page->week[6]['done']);
+        } finally {
+            Carbon::setTestNow();
+            Auth::logout();
+        }
     }
 
     public function test_task_details_are_expandable_and_review_requires_proof(): void

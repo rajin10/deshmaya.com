@@ -85,12 +85,12 @@ class TeamDashboard extends Dashboard
         $this->checkedIn = (bool) $session?->isCheckedIn();
         $this->onBreak = (bool) $session?->openBreak();
 
-        // Saturday–Thursday week like the design, real assigned tasks.
+        // The office week runs Saturday through Friday.
         $start = $today->copy();
         while ($start->dayOfWeek !== Carbon::SATURDAY) {
             $start->subDay();
         }
-        for ($i = 0; $i < 6; $i++) {
+        for ($i = 0; $i < 7; $i++) {
             $day = $start->copy()->addDays($i);
             $assigned = Task::where('assigned_to', $user->id)
                 ->whereBetween('due_at', [$day->copy()->setTimezone('UTC'), $day->copy()->endOfDay()->setTimezone('UTC')])
