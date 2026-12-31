@@ -117,6 +117,8 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-status-menu form{margin:0}
 .tm-status-option{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:#17261D;text-align:left;font-size:13px}
 .tm-status-option:hover{background:#F1F5F9}
+.td .tm-status-menu .tm-status-option[type=submit]{background:transparent!important;color:#17261D!important;border:0!important;box-shadow:none!important}
+.td .tm-status-menu .tm-status-option[type=submit]:hover{background:#F1F5F9!important}
 .tm-task-description{margin:8px 0 0;color:#334155;font-size:14px;line-height:1.65;overflow-wrap:anywhere;white-space:pre-line}
 .tm-task-detail-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .tm-task-detail-meta span{padding:5px 9px;border:1px solid #E2E8F0;border-radius:999px;color:#475569;font-size:12px}
@@ -131,6 +133,9 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-task-proof-form textarea{min-height:90px;resize:vertical}
 .tm-task-proof-form small{color:#64748B;font-size:12px}
 .tm-task-proof-form button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#1D6FE0;color:#fff;font-weight:600}
+.td .tm-task-proof-form button[type=submit],
+.td .tm-task-proof-form button[type=submit]:hover,
+.td .tm-task-proof-form button[type=submit]:active{background:#15803D!important;color:#fff!important;border:0!important;box-shadow:0 8px 16px -10px rgba(21,128,61,.55)!important}
 .tm-muted{color:#4A5B70;font-size:13px}
 .tm-blue-card{background:linear-gradient(135deg,#0B3A82,#1D6FE0);color:#fff;border:0}
 .tm-blue-card p{margin:4px 0 0;font-size:12px}
