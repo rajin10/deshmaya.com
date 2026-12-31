@@ -354,7 +354,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
                   <div class="tm-task-detail-note"><b>Blocked:</b> {{ $task['blocked_reason'] }}</div>
                 @endif
                 @if(filled($task['proof_url']))
-                  <div class="tm-task-detail-note"><b>Proof link:</b> <a href="{{ $task['proof_url'] }}" target="_blank" rel="noopener noreferrer">{{ $task['proof_url'] }}</a></div>
+                  <div class="tm-task-detail-note"><b>Proof link:</b> <a href="{{ $task['proof_url'] }}" target="_blank" rel="noopener noreferrer" aria-label="Open task proof (opens in new tab)">{{ $task['proof_url'] }}</a></div>
                 @endif
                 @if(filled($task['proof_note']))
                   <div class="tm-task-detail-note"><b>Proof note:</b> {{ $task['proof_note'] }}</div>
