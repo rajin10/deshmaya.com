@@ -32,11 +32,9 @@ class AttendanceController extends Controller
                 'Your role was removed. Ask Operation Manager.');
         }
 
-        // V123: check-out er pore abar check-in dile service
-        // purono session-i ferot dito, tobuo "Checked in"
-        // success asto. Ager din er khola session eo ek-i
-        // mithya success. Dui khetrei honest fail; ekhon
-        // checked-in thakle idempotent success thakbe.
+        // V123: an open session from an earlier work date must be
+        // closed before starting today; a completed same-day session
+        // can start another interval through the service below.
         $open = $attendance->openSessionFor($request->user());
         if ($open?->isCheckedIn()
             && $open->work_date?->toDateString() !== $attendance->workDate()) {
@@ -64,11 +62,6 @@ class AttendanceController extends Controller
             return $this->fail($request,
                 'Approved leave today. Ask Operation Manager if you need to work.');
         }
-        if ($today?->check_out_at) {
-            return $this->fail($request,
-                'Already checked out today. Ask Operation Manager to correct attendance if needed.');
-        }
-
         return $this->respond($request, $attendance,
             $attendance->checkIn($request->user(), $validated['note'] ?? null),
             'Checked in');

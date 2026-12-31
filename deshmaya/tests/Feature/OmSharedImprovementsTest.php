@@ -4947,20 +4947,20 @@ class OmSharedImprovementsTest extends TestCase
             $payments);
     }
 
-    public function test_v123_check_in_after_checkout_or_open_prior_day_fails_honestly(): void
+    public function test_v123_repeated_check_in_is_allowed_but_open_prior_day_is_blocked(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-30 10:00:00', 'Asia/Dhaka'));
 
-        // Aj check-out hoye gele abar check-in e mithya success na.
+        // Aj check-out er por arekti interval shuru kora jabe.
         $done = $this->staff(StaffRole::Social);
         AttendanceSession::create(['user_id' => $done->id,
             'work_date' => '2026-12-30', 'status' => 'present',
             'check_in_at' => \Carbon\Carbon::parse('2026-12-30 09:00:00', 'Asia/Dhaka')->utc(),
             'check_out_at' => \Carbon\Carbon::parse('2026-12-30 09:30:00', 'Asia/Dhaka')->utc()]);
         $this->actingAs($done)->postJson(route('attendance.check-in'))
-            ->assertStatus(422)->assertJsonPath('ok', false)
-            ->assertJsonPath('message',
-                'Already checked out today. Ask Operation Manager to correct attendance if needed.');
+            ->assertOk()->assertJsonPath('ok', true)
+            ->assertJsonPath('message', 'Checked in');
+        $this->assertDatabaseCount('attendance_intervals', 2);
 
         // Ager din er khola session thakle setar naam bole fail.
         $open = $this->staff(StaffRole::Social);

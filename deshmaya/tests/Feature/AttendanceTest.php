@@ -80,11 +80,54 @@ class AttendanceTest extends TestCase
         $this->actingAs($user)->get('/team')
             ->assertOk()
             ->assertSee('Checked out', false)
-            ->assertSee('aria-label="Checked out"', false)
-            ->assertSee('disabled', false);
+            ->assertSee('aria-label="Check in"', false)
+            ->assertDontSee('aria-label="Checked out"', false);
 
         $session = AttendanceSession::where('user_id', $user->id)->firstOrFail();
         $this->assertNotNull($session->check_out_at);
+    }
+
+    public function test_multiple_daily_intervals_aggregate_and_appear_in_manager_report(): void
+    {
+        $user = $this->staffUser(StaffRole::TeamMember);
+        $om = $this->staffUser(StaffRole::OperationManager);
+
+        $this->setDhakaTime('09:00:00');
+        $this->actingAs($user)->postJson(route('attendance.check-in'))->assertOk();
+
+        $this->setDhakaTime('12:00:00');
+        $this->actingAs($user)->postJson(route('attendance.check-out'))->assertOk();
+        $this->actingAs($user)->get('/team')->assertOk()
+            ->assertSee('aria-label="Check in"', false)
+            ->assertDontSee('aria-label="Checked out"', false);
+
+        $this->setDhakaTime('13:00:00');
+        $this->actingAs($user)->postJson(route('attendance.check-in'))->assertOk();
+        $this->setDhakaTime('14:00:00');
+        $this->actingAs($user)->postJson(route('attendance.break.start'))->assertOk();
+        $this->setDhakaTime('14:30:00');
+        $this->actingAs($user)->postJson(route('attendance.break.end'))->assertOk();
+        $this->setDhakaTime('18:00:00');
+        $this->actingAs($user)->postJson(route('attendance.check-out'))->assertOk();
+
+        $session = AttendanceSession::with('intervals')
+            ->where('user_id', $user->id)->firstOrFail();
+        $this->assertCount(2, $session->intervals);
+        $this->assertSame(450, (int) $session->worked_minutes);
+        $this->assertSame(30, (int) $session->break_minutes);
+        $this->assertSame('09:00', $session->check_in_at->copy()
+            ->setTimezone('Asia/Dhaka')->format('H:i'));
+        $this->assertSame('18:00', $session->check_out_at->copy()
+            ->setTimezone('Asia/Dhaka')->format('H:i'));
+        $this->assertDatabaseCount('attendance_intervals', 2);
+
+        $this->actingAs($om)->get('/operations/attendance?date=2026-12-28')
+            ->assertOk()
+            ->assertSee('2 sessions')
+            ->assertSee('9:00 AM')
+            ->assertSee('12:00 PM')
+            ->assertSee('1:00 PM')
+            ->assertSee('6:00 PM');
     }
 
     public function test_check_out_worked_minutes_minus_break_and_overtime(): void

@@ -99,8 +99,6 @@
                 <span class="dm-live-actions">
                     @if (! $ownAttendance['available'])
                         <span class="dm-note">Attendance is starting</span>
-                    @elseif ($ownAttendance['checked_out'])
-                        <span class="dm-pill dm-pill-present">Checked out · {{ $ownAttendance['hours_today_label'] }}</span>
                     @elseif ($ownAttendance['checked_in'])
                         @if ($ownAttendance['on_break'])
                             <form method="POST" action="{{ route('attendance.break.end') }}">@csrf<button type="submit" class="dm-btn dm-btn-primary">End break</button></form>
@@ -109,6 +107,9 @@
                         @endif
                         <form method="POST" action="{{ route('attendance.check-out') }}">@csrf<button type="submit" class="dm-btn">Check out</button></form>
                     @else
+                        @if ($ownAttendance['checked_out'])
+                            <span class="dm-pill dm-pill-present">Checked out · {{ $ownAttendance['hours_today_label'] }}</span>
+                        @endif
                         <form method="POST" action="{{ route('attendance.check-in') }}">@csrf<button type="submit" class="dm-btn dm-btn-primary">Check in</button></form>
                     @endif
                     <form method="POST" action="{{ route('presence.status') }}">

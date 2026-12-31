@@ -4,7 +4,7 @@
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
                 <section class="dm-section" aria-label="Attendance">
             <div class="dm-live-head">
-                <h2>{{ $isManager ? 'Team attendance' : 'My attendance' }} · {{ $selectedDate }}</h2><p class="dm-note">Check in at start, check out at end. Pick a date to see past days.</p>
+                <h2>{{ $isManager ? 'Team attendance' : 'My attendance' }} · {{ $selectedDate }}</h2><p class="dm-note">Check in and out whenever needed. Each work interval is recorded. Pick a date to see past days.</p>
                 <span class="dm-live-actions">
                     <form method="GET" action="{{ url()->current() }}" aria-label="Attendance date">
                         <input type="date" name="date" value="{{ $selectedDate }}" max="{{ now('Asia/Dhaka')->toDateString() }}" class="dm-input" aria-label="Attendance date">
@@ -21,7 +21,7 @@
             @if (session('attendance_error'))<p class="dm-note dm-note-error" role="alert">{{ session('attendance_error') }}</p>@endif
             @if (session('approval_status'))<p class="dm-note" role="status">{{ session('approval_status') }}</p>@endif
             @if (session('approval_error'))<p class="dm-note dm-note-error" role="alert">{{ session('approval_error') }}</p>@endif
-            @if ($available && ! ($ownToday['checked_out'] ?? false))
+            @if ($available)
                 <p class="dm-task-actions">
                     @if ($ownToday['checked_in'] ?? false)
                         <span class="dm-note">@if ($ownToday['open_prior'] ?? false)Still checked in from {{ $ownToday['open_since_label'] }} at {{ $ownToday['in_at'] }} — check out first, then check in for today.@else Checked in {{ $ownToday['in_at'] }}.@endif{{ ($ownToday['on_break'] ?? false) ? ' On break now.' : '' }}</span>
@@ -32,11 +32,12 @@
                         @endif
                         <form method="POST" action="{{ route('attendance.check-out') }}">@csrf<button class="dm-btn" type="submit">Check-out</button></form>
                     @else
+                        @if ($ownToday['checked_out'] ?? false)
+                            <span class="dm-note">Checked out {{ $ownToday['out_at'] }}. Check in again whenever needed.</span>
+                        @endif
                         <form method="POST" action="{{ route('attendance.check-in') }}">@csrf<button class="dm-btn dm-btn-primary" type="submit">Check-in now</button></form>
                     @endif
                 </p>
-            @elseif ($ownToday['checked_out'] ?? false)
-                <p class="dm-note">Checked out {{ $ownToday['out_at'] }}. See you tomorrow.</p>
             @endif
 
             @if (! $available)
@@ -48,7 +49,7 @@
                     <div class="dm-table-wrap">
                         <table class="dm-table"><caption class="dm-sr-only">Attendance for the selected date</caption>
                             <thead>
-                                <tr><th scope="col">Person</th><th scope="col">Status</th><th scope="col">Check-in</th><th scope="col">Check-out</th><th scope="col">Late</th><th scope="col">Worked</th><th scope="col">Break</th><th scope="col">Overtime</th><th scope="col">Correct</th></tr>
+                                <tr><th scope="col">Person</th><th scope="col">Status</th><th scope="col">Check-in</th><th scope="col">Check-out</th><th scope="col">Sessions</th><th scope="col">Late</th><th scope="col">Worked</th><th scope="col">Break</th><th scope="col">Overtime</th><th scope="col">Correct</th></tr>
                             </thead>
                             <tbody>
                                 @foreach ($rows as $row)
@@ -57,6 +58,20 @@
                                         <td data-label="Status"><span class="dm-pill dm-pill-{{ $row['status'] }}">{{ str_replace('_', ' ', $row['status']) }}</span></td>
                                         <td data-label="Check-in">{{ $row['check_in'] }}</td>
                                         <td data-label="Check-out">{{ $row['check_out'] }}</td>
+                                        <td data-label="Sessions">
+                                            @if (! empty($row['intervals']))
+                                                <details class="dm-extra">
+                                                    <summary aria-label="Show sessions for {{ $row['name'] }}">{{ count($row['intervals']) }} {{ count($row['intervals']) === 1 ? 'session' : 'sessions' }}</summary>
+                                                    <ol class="dm-attendance-intervals">
+                                                        @foreach ($row['intervals'] as $interval)
+                                                            <li>{{ $interval['check_in'] }} – {{ $interval['check_out'] }}</li>
+                                                        @endforeach
+                                                    </ol>
+                                                </details>
+                                            @else
+                                                —
+                                            @endif
+                                        </td>
                                         <td data-label="Late">{{ $row['late_minutes'] > 0 ? $row['late_minutes'].'m' : '—' }}</td>
                                         <td data-label="Worked">{{ $row['worked'] }}</td>
                                         <td data-label="Break">{{ $row['break'] }}</td>
@@ -86,7 +101,7 @@
                     <div class="dm-table-wrap">
                         <table class="dm-table"><caption class="dm-sr-only">My attendance history this month</caption>
                             <thead>
-                                <tr><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Check-in</th><th scope="col">Check-out</th><th scope="col">Late</th><th scope="col">Worked</th><th scope="col">Overtime</th></tr>
+                                <tr><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Check-in</th><th scope="col">Check-out</th><th scope="col">Sessions</th><th scope="col">Late</th><th scope="col">Worked</th><th scope="col">Overtime</th></tr>
                             </thead>
                             <tbody>
                                 @foreach ($ownHistory as $row)
@@ -95,6 +110,20 @@
                                         <td data-label="Status"><span class="dm-pill dm-pill-{{ $row['status'] }}">{{ str_replace('_', ' ', $row['status']) }}</span></td>
                                         <td data-label="Check-in">{{ $row['check_in'] }}</td>
                                         <td data-label="Check-out">{{ $row['check_out'] }}</td>
+                                        <td data-label="Sessions">
+                                            @if (! empty($row['intervals']))
+                                                <details class="dm-extra">
+                                                    <summary aria-label="Show my sessions for {{ $row['date'] }}">{{ count($row['intervals']) }} {{ count($row['intervals']) === 1 ? 'session' : 'sessions' }}</summary>
+                                                    <ol class="dm-attendance-intervals">
+                                                        @foreach ($row['intervals'] as $interval)
+                                                            <li>{{ $interval['check_in'] }} – {{ $interval['check_out'] }}</li>
+                                                        @endforeach
+                                                    </ol>
+                                                </details>
+                                            @else
+                                                —
+                                            @endif
+                                        </td>
                                         <td data-label="Late">{{ $row['late_minutes'] > 0 ? $row['late_minutes'].'m' : '—' }}</td>
                                         <td data-label="Worked">{{ $row['worked'] }}</td>
                                         <td data-label="Overtime">{{ $row['overtime'] }}</td>

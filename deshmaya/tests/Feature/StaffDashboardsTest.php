@@ -147,7 +147,7 @@ class StaffDashboardsTest extends TestCase
             ->assertSee('Reply to buyer')
             ->assertSee('Accept')
             ->assertSee('Checked out')
-            ->assertDontSee('>Check-in</button>', false);
+            ->assertSee('>Check-in</button>', false);
     }
 
     public function test_notification_items_carry_swipe_key_and_badge_total(): void

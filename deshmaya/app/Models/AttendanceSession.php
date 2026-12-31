@@ -52,6 +52,11 @@ class AttendanceSession extends Model
         return $this->hasMany(AttendanceBreak::class);
     }
 
+    public function intervals(): HasMany
+    {
+        return $this->hasMany(AttendanceInterval::class)->orderBy('check_in_at')->orderBy('id');
+    }
+
     public function isCheckedIn(): bool
     {
         return $this->check_in_at !== null && $this->check_out_at === null;

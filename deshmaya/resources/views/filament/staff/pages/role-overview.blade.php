@@ -122,12 +122,13 @@
         </section>
 
         <section class="dm-quick" id="dm-checkin">
-            @if ($attendance['checked_out'])
-                <p class="dm-note">Checked out {{ $attendance['out_at'] }}. See you tomorrow.</p>
-            @elseif ($attendance['checked_in'])
+            @if ($attendance['checked_in'])
                 <p class="dm-note">Checked in {{ $attendance['in_at'] }}.@if (! empty($attendance['open_prior'])) Still open from {{ $attendance['open_since_label'] }} — check out first.@endif</p>
                 <form method="POST" action="{{ route('attendance.check-out') }}">@csrf<button class="dm-btn" type="submit">Check-out</button></form>
             @else
+                @if ($attendance['checked_out'])
+                    <p class="dm-note">Checked out {{ $attendance['out_at'] }}. Check in again whenever needed.</p>
+                @endif
                 <form method="POST" action="{{ route('attendance.check-in') }}">@csrf<button class="dm-btn dm-btn-primary" type="submit">Check-in</button></form>
             @endif
         </section>

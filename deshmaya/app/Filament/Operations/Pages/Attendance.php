@@ -7,6 +7,7 @@ use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
+use App\Models\AttendanceInterval;
 use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Services\AttendanceService;
@@ -127,7 +128,7 @@ class Attendance extends Page
                 ->get(['id', 'name', 'role', 'designation', 'is_active']);
             $sessions = AttendanceSession::query()
                 ->whereDate('work_date', $this->selectedDate)
-                ->with('breaks')->get()->keyBy('user_id');
+                ->with(['breaks', 'intervals'])->get()->keyBy('user_id');
         } catch (\Throwable $e) {
             report($e);
 
@@ -154,6 +155,7 @@ class Attendance extends Page
                 'worked' => AttendanceSession::hoursLabel($worked),
                 'break' => AttendanceSession::hoursLabel((int) ($session?->break_minutes ?? 0)),
                 'overtime' => AttendanceSession::hoursLabel((int) ($session?->overtime_minutes ?? 0)),
+                'intervals' => $this->intervalRows($session, $attendance),
                 'note' => $session?->note,
             ];
         })->all();
@@ -192,6 +194,7 @@ class Attendance extends Page
                 ->where('user_id', $user->id)
                 ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())
                 ->orderByDesc('work_date')
+                ->with('intervals')
                 ->get()
                 ->map(fn (AttendanceSession $session): array => [
                     'date' => $session->work_date?->format('d M Y'),
@@ -201,12 +204,40 @@ class Attendance extends Page
                     'late_minutes' => (int) $session->late_minutes,
                     'worked' => AttendanceSession::hoursLabel((int) $session->worked_minutes),
                     'overtime' => AttendanceSession::hoursLabel((int) $session->overtime_minutes),
+                    'intervals' => $this->intervalRows($session, app(AttendanceService::class)),
                 ])->all();
         } catch (\Throwable $e) {
             report($e);
 
             return [];
         }
+    }
+
+    /**
+     * @return array<int, array{check_in:string,check_out:string}>
+     */
+    protected function intervalRows(?AttendanceSession $session, AttendanceService $attendance): array
+    {
+        if (! $session) {
+            return [];
+        }
+
+        $intervals = $session->intervals;
+        if ($intervals->isEmpty() && $session->check_in_at) {
+            return [[
+                'check_in' => $this->timeLabel($session->check_in_at, $attendance),
+                'check_out' => $session->check_out_at
+                    ? $this->timeLabel($session->check_out_at, $attendance)
+                    : 'In progress',
+            ]];
+        }
+
+        return $intervals->map(fn (AttendanceInterval $interval): array => [
+            'check_in' => $this->timeLabel($interval->check_in_at, $attendance),
+            'check_out' => $interval->check_out_at
+                ? $this->timeLabel($interval->check_out_at, $attendance)
+                : 'In progress',
+        ])->all();
     }
 
     protected function timeLabel(?Carbon $at, AttendanceService $attendance): string

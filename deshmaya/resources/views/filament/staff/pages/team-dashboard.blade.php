@@ -215,7 +215,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
           </form>
         @endif
         <form class="tm-control-form" method="POST" action="{{ $checkedIn ? route('attendance.check-out') : route('attendance.check-in') }}">@csrf
-          <button class="tm-switch" type="submit" role="switch" aria-checked="{{ $checkedIn ? 'true' : 'false' }}" aria-label="{{ $checkedOut ? 'Checked out' : ($checkedIn ? 'Check out' : 'Check in') }}" title="{{ $checkedOut ? 'Checked out for today' : ($checkedIn ? 'Check out' : 'Check in') }}" @disabled($checkedOut)>
+          <button class="tm-switch" type="submit" role="switch" aria-checked="{{ $checkedIn ? 'true' : 'false' }}" aria-label="{{ $checkedIn ? 'Check out' : 'Check in' }}" title="{{ $checkedIn ? 'Check out' : 'Check in' }}">
             <span class="tm-switch-track {{ $checkedIn ? 'on' : '' }}"><span class="tm-switch-knob"></span></span>
           </button>
         </form>

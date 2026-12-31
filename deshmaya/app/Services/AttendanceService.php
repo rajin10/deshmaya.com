@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AttendanceBreak;
+use App\Models\AttendanceInterval;
 use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Support\Audit;
@@ -34,7 +35,8 @@ class AttendanceService
     {
         try {
             return Schema::hasTable('attendance_sessions')
-                && Schema::hasTable('attendance_breaks');
+                && Schema::hasTable('attendance_breaks')
+                && Schema::hasTable('attendance_intervals');
         } catch (\Throwable $e) {
             return false;
         }
@@ -70,7 +72,7 @@ class AttendanceService
             return AttendanceSession::query()
                 ->where('user_id', $user->id)
                 ->whereDate('work_date', $this->workDate())
-                ->with('breaks')
+                ->with(['breaks', 'intervals'])
                 ->first();
         } catch (\Throwable $e) {
             report($e);
@@ -79,72 +81,89 @@ class AttendanceService
         }
     }
 
-    /**
-     * Check in for today. Idempotent: a second check-in returns the
-     * existing session unchanged. Instant presence touch included.
-     */
+    /** Start a new work interval, or return the already-open interval. */
     public function checkIn(User $user, ?string $note = null): ?AttendanceSession
     {
         if (! $this->available()) {
             return null;
         }
 
+        $open = $this->openSessionFor($user);
+        if ($open?->isCheckedIn()
+            && $open->work_date?->toDateString() !== $this->workDate()) {
+            return $open;
+        }
+
+        $started = false;
         try {
-            $existing = $this->todayFor($user);
+            $session = DB::transaction(function () use ($user, $note, &$started): AttendanceSession {
+                $session = AttendanceSession::query()
+                    ->where('user_id', $user->id)
+                    ->whereDate('work_date', $this->workDate())
+                    ->with(['breaks', 'intervals'])
+                    ->lockForUpdate()
+                    ->first();
 
-            // Ager din er session khola thakle notun din shuru hobe
-            // na — age oi session check-out korte hobe, na hole
-            // khola session hariye jay. Khola session tai ferot.
-            $open = $this->openSessionFor($user);
-            if ($open?->isCheckedIn()
-                && $open->work_date?->toDateString() !== $this->workDate()) {
-                return $open;
-            }
+                if (! $session) {
+                    $session = AttendanceSession::query()->create([
+                        'user_id' => $user->id,
+                        'work_date' => $this->workDate(),
+                        'status' => AttendanceSession::PRESENT,
+                    ])->load(['breaks', 'intervals']);
+                }
 
-            if ($existing?->check_in_at) {
-                return $existing;
-            }
-            // V129: leave row check-in diye overwrite hobe na.
-            if ($existing
-                && strtolower(trim((string) $existing->status)) === 'leave') {
-                return $existing;
-            }
+                if (strtolower(trim((string) $session->status)) === AttendanceSession::LEAVE
+                    && ! $session->check_in_at) {
+                    return $session;
+                }
 
-            $now = now();
-            $late = $this->lateMinutes($now);
+                $this->ensureIntervalHistory($session);
+                $openInterval = $session->intervals
+                    ->first(fn (AttendanceInterval $interval): bool => $interval->check_out_at === null);
+                if ($openInterval) {
+                    $session->check_out_at = null;
+                    $session->save();
 
-            // Same date-cast/sqlite trap as DailyUpdateService: an
-            // updateOrCreate equality lookup on work_date 'Y-m-d' misses
-            // a row stored as 'Y-m-d 00:00:00' (e.g. an approved-leave
-            // row) and the insert violates unique(user_id, work_date).
-            $attributes = [
-                'check_in_at' => $now,
-                'status' => $late > 0 ? AttendanceSession::LATE : AttendanceSession::PRESENT,
-                'late_minutes' => $late,
-                'note' => $note ?: ($existing?->note),
-            ];
+                    return $session->load(['breaks', 'intervals']);
+                }
 
-            if ($existing) {
-                $existing->update($attributes);
-                $session = $existing;
-            } else {
-                $session = AttendanceSession::query()->create([
-                    'user_id' => $user->id,
-                    'work_date' => $this->workDate(),
-                    ...$attributes,
+                $now = now();
+                if (! $session->check_in_at) {
+                    $late = $this->lateMinutes($now);
+                    $session->check_in_at = $now;
+                    $session->status = $late > 0
+                        ? AttendanceSession::LATE : AttendanceSession::PRESENT;
+                    $session->late_minutes = $late;
+                }
+
+                $session->check_out_at = null;
+                $session->note = $note ?: $session->note;
+                $session->save();
+                $session->intervals()->create([
+                    'check_in_at' => $now,
+                    'worked_minutes' => 0,
                 ]);
+                $session->load(['breaks', 'intervals']);
+                $this->recalculate($session);
+                $session->save();
+                $started = true;
+
+                return $session;
+            });
+
+            if ($started) {
+                $this->touchPresence($user, PresenceService::ONLINE);
+                Audit::log('attendance.checked_in', $session,
+                    after: $this->snapshot($session), actor: $user);
             }
 
-            $this->touchPresence($user, PresenceService::ONLINE);
-            Audit::log('attendance.checked_in', $session, after: $this->snapshot($session), actor: $user);
-
-            return $session->load('breaks');
+            return $session;
         } catch (\Throwable $e) {
-            // V111: double-click race e unique hit kore
-            // "Check in first" asto, check-in hoye geleo.
-            // Session thakle setai ferot (idempotent).
+            // Concurrent first check-ins can race on the daily unique key.
             $again = $this->todayFor($user);
-            if ($again?->check_in_at) return $again->load('breaks');
+            if ($again?->isCheckedIn()) {
+                return $again;
+            }
             report($e);
 
             return null;
@@ -172,7 +191,7 @@ class AttendanceService
                 ->whereNull('check_out_at')
                 ->whereDate('work_date', '>=',
                     $this->localNow()->subDays(7)->toDateString())
-                ->with('breaks')
+                ->with(['breaks', 'intervals'])
                 ->orderByDesc('work_date')->orderByDesc('id')
                 ->first();
 
@@ -196,18 +215,28 @@ class AttendanceService
         }
 
         try {
-            // V112: ekshathe duita check-out e porer ta ager
-            // check_out_at overwrite kore worked time bodle dito.
-            // Lock kore fresh row — age check-out hole setai thake.
             $checkedOut = false;
             $session = DB::transaction(function () use ($session, &$checkedOut) {
                 $fresh = AttendanceSession::whereKey($session->id)
-                    ->lockForUpdate()->first();
+                    ->with(['breaks', 'intervals'])->lockForUpdate()->first();
                 if (! $fresh?->check_in_at || $fresh->check_out_at) {
                     return $fresh ?: $session;
                 }
-                $this->closeOpenBreak($fresh, now());
-                $fresh->check_out_at = now();
+                $this->ensureIntervalHistory($fresh);
+                $interval = $fresh->intervals
+                    ->filter(fn (AttendanceInterval $item): bool => $item->check_out_at === null)
+                    ->last();
+                if (! $interval) {
+                    return $fresh;
+                }
+                $checkedOutAt = now();
+                $this->closeOpenBreak($fresh, $checkedOutAt);
+                $interval->check_out_at = $checkedOutAt;
+                $interval->worked_minutes = $this->intervalWorkedMinutes(
+                    $fresh, $interval, $checkedOutAt);
+                $interval->save();
+                $fresh->check_out_at = $checkedOutAt;
+                $fresh->load(['breaks', 'intervals']);
                 $this->recalculate($fresh);
                 $fresh->save();
                 $checkedOut = true;
@@ -219,7 +248,7 @@ class AttendanceService
                 Audit::log('attendance.checked_out', $session, after: $this->snapshot($session), actor: $user);
             }
 
-            return $session->load('breaks');
+            return $session->load(['breaks', 'intervals']);
         } catch (\Throwable $e) {
             report($e);
 
@@ -339,9 +368,12 @@ class AttendanceService
         if ($locked) {
             $session->setRawAttributes($locked->getAttributes(), true);
             $session->unsetRelation('breaks');
+            $session->unsetRelation('intervals');
         }
 
         try {
+            $session->load(['breaks', 'intervals']);
+            $this->ensureIntervalHistory($session);
             $before = $this->snapshot($session);
 
             foreach (['check_in_at', 'check_out_at', 'status', 'note'] as $field) {
@@ -407,6 +439,10 @@ class AttendanceService
                     $session->check_out_at->copy());
             }
 
+            if (! $this->syncIntervalCorrections($session, $changes)) {
+                return null;
+            }
+
             $this->recalculate($session);
             $session->save();
 
@@ -414,7 +450,7 @@ class AttendanceService
                 before: $before, after: $this->snapshot($session),
                 reason: $reason, actor: $actor);
 
-            return $session->load('breaks');
+            return $session->load(['breaks', 'intervals']);
         } catch (\Throwable $e) {
             // V131: wrapper transaction rollback korbe.
             throw $e;
@@ -493,7 +529,7 @@ class AttendanceService
             try {
                 $sessions = AttendanceSession::query()
                     ->whereDate('work_date', $this->workDate())
-                    ->with('breaks')
+                    ->with(['breaks', 'intervals'])
                     ->get()
                     ->keyBy('user_id');
             } catch (\Throwable $e) {
@@ -545,6 +581,22 @@ class AttendanceService
     {
         if (! $session?->check_in_at) {
             return 0;
+        }
+
+        $intervals = $session->relationLoaded('intervals')
+            ? $session->intervals
+            : $session->intervals()->orderBy('check_in_at')->orderBy('id')->get();
+        if ($intervals->isNotEmpty()) {
+            $worked = 0;
+            foreach ($intervals as $interval) {
+                if ($interval->check_out_at) {
+                    $worked += (int) $interval->worked_minutes;
+                } elseif ($session->work_date?->toDateString() === $this->workDate()) {
+                    $worked += $this->intervalWorkedMinutes($session, $interval, now());
+                }
+            }
+
+            return max(0, $worked);
         }
 
         if ($session->check_out_at) {
@@ -609,12 +661,189 @@ class AttendanceService
         return true;
     }
 
+    protected function ensureIntervalHistory(AttendanceSession $session): void
+    {
+        $session->loadMissing('intervals');
+        if ($session->intervals->isNotEmpty() || ! $session->check_in_at) {
+            return;
+        }
+
+        $session->intervals()->create([
+            'check_in_at' => $session->check_in_at,
+            'check_out_at' => $session->check_out_at,
+            'worked_minutes' => (int) $session->worked_minutes,
+        ]);
+        $session->load('intervals');
+    }
+
+    protected function intervalWorkedMinutes(
+        AttendanceSession $session,
+        AttendanceInterval $interval,
+        Carbon $end
+    ): int {
+        if (! $interval->check_in_at || $end->lte($interval->check_in_at)) {
+            return 0;
+        }
+
+        $session->loadMissing('breaks');
+        $breakMinutes = 0;
+        foreach ($session->breaks as $break) {
+            if (! $break->started_at) {
+                continue;
+            }
+            $start = $break->started_at->copy()->max($interval->check_in_at);
+            $breakEnd = ($break->ended_at ?? $end)->copy()->min($end);
+            if ($breakEnd->gt($start)) {
+                $breakMinutes += (int) $start->diffInMinutes($breakEnd);
+            }
+        }
+
+        return max(0, (int) $interval->check_in_at->diffInMinutes($end) - $breakMinutes);
+    }
+
     /**
-     * worked = check-out − check-in − breaks.
-     * overtime = beyond standard minutes OR past shift end (greater).
+     * Keep the daily correction fields aligned with the first and last intervals.
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    protected function syncIntervalCorrections(AttendanceSession $session, array $changes): bool
+    {
+        if (array_key_exists('check_in_at', $changes) && ! $session->check_in_at) {
+            $session->intervals()->delete();
+            $session->unsetRelation('intervals');
+
+            return true;
+        }
+
+        $this->ensureIntervalHistory($session);
+        $intervals = $session->intervals()->orderBy('check_in_at')->orderBy('id')->get();
+
+        if (array_key_exists('check_in_at', $changes)) {
+            $first = $intervals->first();
+            if ($first) {
+                $first->check_in_at = $session->check_in_at;
+                $first->save();
+            } elseif ($session->check_in_at) {
+                $session->intervals()->create([
+                    'check_in_at' => $session->check_in_at,
+                    'check_out_at' => $session->check_out_at,
+                    'worked_minutes' => 0,
+                ]);
+            }
+        }
+
+        if (array_key_exists('check_out_at', $changes)) {
+            $intervals = $session->intervals()->orderBy('check_in_at')->orderBy('id')->get();
+            $last = $intervals->last();
+            if ($last) {
+                $last->check_out_at = $session->check_out_at;
+                $last->save();
+            } elseif ($session->check_in_at) {
+                $session->intervals()->create([
+                    'check_in_at' => $session->check_in_at,
+                    'check_out_at' => $session->check_out_at,
+                    'worked_minutes' => 0,
+                ]);
+            }
+        }
+
+        $intervals = $session->intervals()->orderBy('check_in_at')->orderBy('id')->get();
+        if ($intervals->isEmpty()) {
+            return true;
+        }
+
+        $previousEnd = null;
+        foreach ($intervals as $index => $interval) {
+            if (! $interval->check_in_at
+                || ($previousEnd && $interval->check_in_at->lt($previousEnd))
+                || ($interval->check_out_at && $interval->check_out_at->lte($interval->check_in_at))
+                || (! $interval->check_out_at && $index < $intervals->count() - 1)) {
+                return false;
+            }
+
+            if ($interval->check_out_at) {
+                $interval->worked_minutes = $this->intervalWorkedMinutes(
+                    $session, $interval, $interval->check_out_at);
+                $interval->save();
+                $previousEnd = $interval->check_out_at;
+            }
+        }
+
+        $session->check_in_at = $intervals->first()->check_in_at;
+        $session->check_out_at = $intervals->last()->check_out_at;
+        $session->setRelation('intervals', $intervals);
+
+        return true;
+    }
+
+    /**
+     * Recompute one day's totals from its checked-out intervals and live interval.
      */
     protected function recalculate(AttendanceSession $session): void
     {
+        $intervals = $session->relationLoaded('intervals')
+            ? $session->intervals
+            : $session->intervals()->orderBy('check_in_at')->orderBy('id')->get();
+
+        if ($intervals->isNotEmpty()) {
+            $session->setRelation('intervals', $intervals);
+            $isToday = $session->work_date
+                && $session->work_date->toDateString() === $this->workDate();
+            $breaks = $session->relationLoaded('breaks')
+                ? $session->breaks
+                : $session->breaks()->get();
+            $breakMinutes = 0;
+            foreach ($breaks as $break) {
+                if (! $break->started_at) {
+                    $breakMinutes += (int) $break->minutes;
+                    continue;
+                }
+                if (! $break->ended_at) {
+                    continue;
+                }
+                foreach ($intervals as $interval) {
+                    if (! $interval->check_in_at) {
+                        continue;
+                    }
+                    $intervalEnd = $interval->check_out_at
+                        ?? ($isToday ? now() : null);
+                    if (! $intervalEnd) {
+                        continue;
+                    }
+                    $start = $break->started_at->copy()->max($interval->check_in_at);
+                    $end = $break->ended_at->copy()->min($intervalEnd);
+                    if ($end->gt($start)) {
+                        $breakMinutes += (int) $start->diffInMinutes($end);
+                    }
+                }
+            }
+
+            $worked = 0;
+            foreach ($intervals as $interval) {
+                if (! $interval->check_in_at) {
+                    continue;
+                }
+                if ($interval->check_out_at) {
+                    $worked += (int) $interval->worked_minutes;
+                } elseif ($isToday) {
+                    $worked += $this->intervalWorkedMinutes($session, $interval, now());
+                }
+            }
+
+            $session->break_minutes = $breakMinutes;
+            $session->worked_minutes = $worked;
+            $session->overtime_minutes = $session->check_in_at && $session->check_out_at
+                ? $this->overtimeMinutes(
+                    (int) $session->user_id,
+                    $session->work_date?->toDateString(),
+                    $worked,
+                    $session->check_out_at)
+                : 0;
+
+            return;
+        }
+
+        // Preserve compatibility for manually imported daily rows without intervals.
         // V120: correction e check-in/out bodlale break er
         // baire pora ongsho o kata hoto. Break sudhu
         // [check_in, check_out] overlap tai gonbe; break row
@@ -729,10 +958,17 @@ class AttendanceService
     /** @return array<string, mixed> */
     protected function snapshot(AttendanceSession $session): array
     {
+        $session->loadMissing('intervals');
+
         return [
             'work_date' => $session->work_date?->toDateString(),
             'check_in_at' => $session->check_in_at?->toIso8601String(),
             'check_out_at' => $session->check_out_at?->toIso8601String(),
+            'intervals' => $session->intervals->map(fn (AttendanceInterval $interval): array => [
+                'check_in_at' => $interval->check_in_at?->toIso8601String(),
+                'check_out_at' => $interval->check_out_at?->toIso8601String(),
+                'worked_minutes' => (int) $interval->worked_minutes,
+            ])->all(),
             'status' => $session->status,
             'late_minutes' => (int) $session->late_minutes,
             'worked_minutes' => (int) $session->worked_minutes,
