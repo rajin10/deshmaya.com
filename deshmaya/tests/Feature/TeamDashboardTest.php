@@ -53,6 +53,53 @@ class TeamDashboardTest extends TestCase
             ->assertDontSee('tm-shortcuts', false);
     }
 
+    public function test_task_details_are_expandable_and_review_requires_proof(): void
+    {
+        $user = User::factory()->create(['name' => 'Bably']);
+        $user->forceFill(['role' => StaffRole::TeamMember])->save();
+        $task = Task::create([
+            'title' => 'Update product photos',
+            'brief' => 'Replace the old catalog photos with the approved product images.',
+            'assigned_to' => $user->id,
+            'status' => 'in_progress',
+            'priority' => 'high',
+        ]);
+
+        $response = $this->actingAs($user)->get('/team')->assertOk()
+            ->assertSee('class="tm-task-title"', false)
+            ->assertSee('class="tm-task-brief"', false)
+            ->assertSee('aria-label="View task: Update product photos"', false)
+            ->assertSee('role="dialog"', false)
+            ->assertSee('Replace the old catalog photos with the approved product images.')
+            ->assertSee('class="tm-status-trigger"', false)
+            ->assertSee('name="proof_url"', false)
+            ->assertSee('name="proof_note"', false)
+            ->assertSee('name="status" value="submitted"', false);
+        $body = $response->getContent();
+        $taskPosition = strpos($body, 'aria-labelledby="tm-tasks-title"');
+        $statsPosition = strpos($body, 'aria-label="Task summary"');
+        $this->assertNotFalse($taskPosition);
+        $this->assertNotFalse($statsPosition);
+        $this->assertLessThan($statsPosition, $taskPosition);
+
+        $this->post(route('tasks.transition', $task), [
+            'task_id' => $task->id,
+            'status' => 'submitted',
+        ])->assertRedirect()->assertSessionHas('task_error', 'Submitted needs proof (link or note).');
+        $this->assertSame('in_progress', $task->fresh()->status);
+
+        $this->post(route('tasks.transition', $task), [
+            'task_id' => $task->id,
+            'status' => 'submitted',
+            'proof_note' => 'Updated the catalog photos as requested.',
+        ])->assertRedirect()->assertSessionHas('task_status');
+        $this->assertDatabaseHas('tasks', [
+            'id' => $task->id,
+            'status' => 'submitted',
+            'proof_note' => 'Updated the catalog photos as requested.',
+        ]);
+    }
+
     public function test_other_staff_cannot_open_team_panel(): void
     {
         $user = User::factory()->create();

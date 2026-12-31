@@ -124,6 +124,7 @@ class TeamDashboard extends Dashboard
         $this->tasks = $dayTasks->map(fn (Task $t) => [
             'id' => $t->id,
             'name' => $t->title,
+            'brief' => $t->brief,
             'meta' => ucfirst((string) $t->priority).' priority'.($t->due_at ? ', due '.$t->due_at->copy()->setTimezone($tz)->format('d M, h:i A') : ''),
             'status' => $t->status,
             'label' => match ($t->status) {
@@ -133,6 +134,10 @@ class TeamDashboard extends Dashboard
                 'approved' => 'Done',
                 default => $t->statusLabel(),
             },
+            'blocked_reason' => $t->blocked_reason,
+            'proof_url' => $t->proof_url,
+            'proof_note' => $t->proof_note,
+            'progress_percent' => (int) $t->progress_percent,
         ])->all();
         $this->stats = [
             ['Total', count($this->tasks)],

@@ -90,13 +90,47 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-day[aria-current="date"],.tm-day.active{background:#15803D;color:#fff}
 .tm-day.active small{color:#fff}
 .tm-task-list{display:flex;flex-direction:column;gap:8px;padding:0;margin:0;list-style:none}
-.tm-task{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 8px 8px 12px;border:1px solid #DBE8F4;border-radius:12px;background:#fff;box-shadow:0 6px 14px -10px rgba(31,80,50,.3)}
-.tm-task-title{font-size:14px;font-weight:600;overflow-wrap:anywhere}
-.tm-task-meta{margin-top:3px;color:#4A5B70;font-size:12px}
-.tm-task-form{display:flex;align-items:center;gap:6px;flex:none;margin:0}
-.tm-task-form select{width:105px;min-height:36px;padding:4px 8px;border:1px solid #BAE6FD;border-radius:20px;background:#E0F2FE;color:#075985;font-size:12px;font-weight:600}
-.tm-proof-fields{display:flex;gap:6px;max-width:190px}
-.tm-proof-fields input{width:100%;min-width:0;min-height:36px;padding:6px 8px;border:1px solid #C3D2C6;border-radius:8px;font-size:12px}
+.tm-task{position:relative;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #EDF0F4;border-radius:18px;background:#fff;box-shadow:0 1px 2px rgba(15,31,51,.05),0 10px 30px -18px rgba(15,31,51,.22)}
+.tm-task-top{display:flex;align-items:center;gap:8px;min-width:0}
+.tm-task-copy{flex:1;min-width:0}
+.tm-task-title,.tm-task-brief{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm-task-title{font-size:14px;font-weight:600}
+.tm-task-brief{margin-top:3px;color:#64748B;font-size:12px}
+.tm-view-button{width:32px;height:32px;min-height:32px;flex:none;padding:0;border:0;border-radius:8px;background:transparent;color:#64748B;display:flex;align-items:center;justify-content:center}
+.tm-view-button:hover{background:#F1F5F9;color:#0F172A}
+.tm-view-button svg{width:18px;height:18px}
+.tm-task-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.tm-task-meta{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#64748B;font-size:12px}
+.tm-status-wrap{position:relative;flex:none}
+.tm-status-trigger{display:flex;align-items:center;gap:6px;min-height:36px;padding:0 4px;border:0;border-radius:8px;background:transparent;color:#17261D;font-size:12px;font-weight:600}
+.tm-status-trigger:hover{background:#F1F5F9}
+.tm-status-trigger svg{width:14px;height:14px;color:#475569}
+.tm-status-dot,.tm-status-option-dot{width:8px;height:8px;flex:none;border-radius:50%}
+.tm-status-dot-new,.tm-status-dot-accepted,.tm-status-dot-rework,.tm-status-option-todo{background:#F59E0B}
+.tm-status-dot-in_progress,.tm-status-option-progress{background:#1D6FE0}
+.tm-status-dot-blocked{background:#EF4444}
+.tm-status-dot-submitted,.tm-status-dot-qa_review,.tm-status-option-review{background:#8B5CF6}
+.tm-status-dot-approved{background:#16A34A}
+.tm-status-dot-cancelled{background:#94A3B8}
+.tm-status-static{display:flex;align-items:center;gap:6px;min-height:36px;padding:0 4px;color:#17261D;font-size:12px;font-weight:600}
+.tm-status-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:8;width:172px;padding:6px;border:1px solid #EDF0F4;border-radius:14px;background:rgba(255,255,255,.94);box-shadow:0 18px 40px -12px rgba(15,31,51,.28);backdrop-filter:blur(16px)}
+.tm-status-menu form{margin:0}
+.tm-status-option{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:#17261D;text-align:left;font-size:13px}
+.tm-status-option:hover{background:#F1F5F9}
+.tm-task-description{margin:8px 0 0;color:#334155;font-size:14px;line-height:1.65;overflow-wrap:anywhere;white-space:pre-line}
+.tm-task-detail-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.tm-task-detail-meta span{padding:5px 9px;border:1px solid #E2E8F0;border-radius:999px;color:#475569;font-size:12px}
+.tm-task-detail-note{margin-top:12px;padding:10px 12px;border-radius:10px;background:#F8FAFC;color:#334155;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.tm-task-detail-progress{margin-top:12px}
+.tm-task-detail-progress span{display:flex;justify-content:space-between;color:#475569;font-size:12px}
+.tm-task-detail-progress div{height:6px;margin-top:6px;border-radius:6px;background:#E2E8F0;overflow:hidden}
+.tm-task-detail-progress i{display:block;height:100%;border-radius:inherit;background:#1D6FE0}
+.tm-task-proof-form{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.tm-task-proof-form label{display:flex;flex-direction:column;gap:6px;color:#475569;font-size:13px}
+.tm-task-proof-form input,.tm-task-proof-form textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid #CBD5E1;border-radius:9px;background:#fff;color:#17261D}
+.tm-task-proof-form textarea{min-height:90px;resize:vertical}
+.tm-task-proof-form small{color:#64748B;font-size:12px}
+.tm-task-proof-form button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#1D6FE0;color:#fff;font-weight:600}
 .tm-muted{color:#4A5B70;font-size:13px}
 .tm-blue-card{background:linear-gradient(135deg,#0B3A82,#1D6FE0);color:#fff;border:0}
 .tm-blue-card p{margin:4px 0 0;font-size:12px}
@@ -152,10 +186,6 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 }
 @media(max-width:520px){
     .tm-wrap{padding-left:12px;padding-right:12px}
-    .tm-task{align-items:flex-start;flex-direction:column}
-    .tm-task-form{width:100%;flex-direction:column;align-items:stretch}
-    .tm-task-form select{width:100%}
-    .tm-proof-fields{width:100%;max-width:none}
     .tm-date-picker{width:142px}
 }
 @media(max-width:380px){
@@ -195,6 +225,12 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
     @if(session('attendance_error'))
       <div class="tm-alert tm-alert-error" role="alert">{{ session('attendance_error') }}</div>
     @endif
+    @if(session('task_status'))
+      <div class="tm-alert tm-alert-success" role="status">{{ session('task_status') }}</div>
+    @endif
+    @if(session('task_error'))
+      <div class="tm-alert tm-alert-error" role="alert">{{ session('task_error') }}</div>
+    @endif
 
     <section x-show="view==='home'" x-cloak aria-label="Home">
       <h1 class="tm-welcome">Hi, {{ $me['first'] }}.<br><span>What's on your mind today?</span></h1>
@@ -230,12 +266,6 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
         </section>
       </div>
 
-      <div class="tm-stats" aria-label="Task summary">
-        @foreach($stats as $stat)
-          <div class="tm-card tm-stat"><b>{{ $stat[1] }}</b><span>{{ $stat[0] }}</span></div>
-        @endforeach
-      </div>
-
       <section class="tm-card" aria-labelledby="tm-tasks-title">
         <div class="tm-task-heading">
           <h2 id="tm-tasks-title">Tasks</h2>
@@ -252,32 +282,116 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
           @endforeach
         </div>
         @forelse($tasks as $task)
-          <article class="tm-task">
-            <div>
-              <div class="tm-task-title" @if($task['label'] === 'Done') style="text-decoration:line-through" @endif>{{ $task['name'] }}</div>
-              <div class="tm-task-meta">{{ $task['meta'] }} · {{ $task['label'] }}</div>
-            </div>
-            @if(!in_array($task['status'], ['approved', 'cancelled', 'submitted', 'qa_review'], true))
-              <form class="tm-task-form" method="POST" action="{{ route('tasks.transition', $task['id']) }}">@csrf
-                @if(in_array($task['status'], ['accepted', 'in_progress'], true))
-                  <span class="tm-proof-fields">
-                    <input type="url" name="proof_url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="Proof link" aria-label="Proof link">
-                    <input type="text" name="proof_note" maxlength="2000" placeholder="Proof note" aria-label="Proof note">
-                  </span>
+          @php
+            $retainedTaskId = old('task_id');
+            $reopenTaskDetails = is_scalar($retainedTaskId) && (string) $retainedTaskId === (string) $task['id'];
+            $taskProofUrl = $reopenTaskDetails && is_string(old('proof_url')) ? old('proof_url') : $task['proof_url'];
+            $taskProofNote = $reopenTaskDetails && is_string(old('proof_note')) ? old('proof_note') : $task['proof_note'];
+          @endphp
+          <article class="tm-task" x-data="{open:@js($reopenTaskDetails),menuOpen:false}" x-on:keydown.escape.window="open=false;menuOpen=false">
+            <div class="tm-task-top">
+              <div class="tm-task-copy">
+                <div class="tm-task-title" @if($task['label'] === 'Done') style="text-decoration:line-through" @endif>{{ $task['name'] }}</div>
+                @if(filled($task['brief']))
+                  <div class="tm-task-brief">{{ $task['brief'] }}</div>
                 @endif
-                <select name="status" aria-label="Task status" onchange="this.form.submit()">
-                  <option value="">Status</option>
-                  @if(in_array($task['status'], ['new', 'rework', 'blocked'], true))<option value="accepted">To do</option>@endif
-                  @if(in_array($task['status'], ['accepted', 'blocked'], true))<option value="in_progress">In progress</option>@endif
-                  @if(in_array($task['status'], ['accepted', 'in_progress'], true))<option value="submitted">Review</option>@endif
-                </select>
-              </form>
-            @endif
+              </div>
+              <button type="button" class="tm-view-button" aria-label="View task: {{ $task['name'] }}" title="View task details" x-on:click="open=true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+            <div class="tm-task-controls">
+              <div class="tm-task-meta">{{ $task['meta'] }}</div>
+              @if(in_array($task['status'], ['new', 'accepted', 'in_progress', 'blocked', 'rework'], true))
+                <div class="tm-status-wrap" x-on:click.outside="menuOpen=false">
+                  <button type="button" class="tm-status-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="Change task status, current: {{ $task['label'] }}" x-bind:aria-expanded="menuOpen.toString()" x-on:click="menuOpen=!menuOpen">
+                    <span class="tm-status-dot tm-status-dot-{{ $task['status'] }}" aria-hidden="true"></span>{{ $task['label'] }}
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="tm-status-menu" role="menu" x-show="menuOpen" x-cloak>
+                    @if(in_array($task['status'], ['new', 'rework', 'blocked'], true))
+                      <form method="POST" action="{{ route('tasks.transition', $task['id']) }}">@csrf
+                        <input type="hidden" name="status" value="accepted">
+                        <button type="submit" class="tm-status-option" role="menuitem"><span class="tm-status-option-dot tm-status-option-todo" aria-hidden="true"></span>To do</button>
+                      </form>
+                    @endif
+                    @if(in_array($task['status'], ['accepted', 'blocked'], true))
+                      <form method="POST" action="{{ route('tasks.transition', $task['id']) }}">@csrf
+                        <input type="hidden" name="status" value="in_progress">
+                        <button type="submit" class="tm-status-option" role="menuitem"><span class="tm-status-option-dot tm-status-option-progress" aria-hidden="true"></span>In progress</button>
+                      </form>
+                    @endif
+                    @if(in_array($task['status'], ['accepted', 'in_progress'], true))
+                      <button type="button" class="tm-status-option" role="menuitem" x-on:click="menuOpen=false;open=true"><span class="tm-status-option-dot tm-status-option-review" aria-hidden="true"></span>Review</button>
+                    @endif
+                  </div>
+                </div>
+              @else
+                <div class="tm-status-static"><span class="tm-status-dot tm-status-dot-{{ $task['status'] }}" aria-hidden="true"></span>{{ $task['label'] }}</div>
+              @endif
+            </div>
+            <div class="tm-modal" x-show="open" x-cloak x-on:click.self="open=false">
+              <section class="tm-modal-card" role="dialog" aria-modal="true" aria-labelledby="tm-task-details-title-{{ (int) $task['id'] }}" x-on:click.stop>
+                <div class="tm-modal-head">
+                  <div>
+                    <b id="tm-task-details-title-{{ (int) $task['id'] }}">{{ $task['name'] }}</b>
+                    <div class="tm-message-time">{{ $task['meta'] }}</div>
+                  </div>
+                  <button type="button" aria-label="Close task details" x-on:click="open=false">Close</button>
+                </div>
+                <div class="tm-task-detail-meta">
+                  <span>{{ $task['label'] }}</span>
+                  @if($task['status'] === 'blocked' && filled($task['blocked_reason']))
+                    <span>Blocked</span>
+                  @endif
+                </div>
+                @if(filled($task['brief']))
+                  <p class="tm-task-description">{{ $task['brief'] }}</p>
+                @else
+                  <p class="tm-task-description">No description provided.</p>
+                @endif
+                @if($task['status'] === 'blocked' && filled($task['blocked_reason']))
+                  <div class="tm-task-detail-note"><b>Blocked:</b> {{ $task['blocked_reason'] }}</div>
+                @endif
+                @if(filled($task['proof_url']))
+                  <div class="tm-task-detail-note"><b>Proof link:</b> <a href="{{ $task['proof_url'] }}" target="_blank" rel="noopener noreferrer">{{ $task['proof_url'] }}</a></div>
+                @endif
+                @if(filled($task['proof_note']))
+                  <div class="tm-task-detail-note"><b>Proof note:</b> {{ $task['proof_note'] }}</div>
+                @endif
+                @if($task['progress_percent'] > 0)
+                  <div class="tm-task-detail-progress">
+                    <span><b>Progress</b><b>{{ $task['progress_percent'] }}%</b></span>
+                    <div role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $task['progress_percent'] }}"><i style="width:{{ $task['progress_percent'] }}%"></i></div>
+                  </div>
+                @endif
+                @if(in_array($task['status'], ['accepted', 'in_progress'], true))
+                  <form class="tm-task-proof-form" method="POST" action="{{ route('tasks.transition', $task['id']) }}">@csrf
+                    <input type="hidden" name="task_id" value="{{ $task['id'] }}">
+                    <input type="hidden" name="status" value="submitted">
+                    <small>Add a proof link or note before submitting this task for review.</small>
+                    <label>Proof link
+                      <input type="url" name="proof_url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="https://…" value="{{ $taskProofUrl }}">
+                    </label>
+                    <label>Proof note
+                      <textarea name="proof_note" maxlength="2000" placeholder="Describe the completed work">{{ $taskProofNote }}</textarea>
+                    </label>
+                    <button type="submit">Submit for review</button>
+                  </form>
+                @endif
+              </section>
+            </div>
           </article>
         @empty
           <p class="tm-muted">No tasks for this date. Pick another date.</p>
         @endforelse
       </section>
+
+      <div class="tm-stats" aria-label="Task summary">
+        @foreach($stats as $stat)
+          <div class="tm-card tm-stat"><b>{{ $stat[1] }}</b><span>{{ $stat[0] }}</span></div>
+        @endforeach
+      </div>
     </section>
 
     <section x-show="view==='daily'" x-cloak aria-labelledby="tm-daily-title">
