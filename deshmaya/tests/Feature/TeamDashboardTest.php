@@ -25,7 +25,7 @@ class TeamDashboardTest extends TestCase
     public function test_team_dashboard_shows_design_features_with_real_task(): void
     {
         $user = User::factory()->create(['name' => 'Bably']);
-        $user->forceFill(['role' => StaffRole::TeamMember, 'designation' => 'Team Member'])->save();
+        $user->forceFill(['role' => StaffRole::TeamMember, 'designation' => 'Test Designation'])->save();
         Task::create([
             'title' => 'Update product photos',
             'assigned_to' => $user->id,
@@ -38,7 +38,9 @@ class TeamDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('data-team-dashboard', false)
             ->assertSee('body:has([data-team-dashboard]) .dm-global-header', false)
-            ->assertSee('Team member')
+            ->assertSee('<strong>Bably</strong>', false)
+            ->assertSee('<small>Team Member</small>', false)
+            ->assertSee('value="Team Member"', false)
             ->assertSee("What's on your mind today?", false)
             ->assertSee('Weekly goal')
             ->assertSee('Update product photos')
@@ -47,6 +49,7 @@ class TeamDashboardTest extends TestCase
             ->assertSee('Inbox')
             ->assertSee('Profile')
             ->assertSee('Sign out')
+            ->assertSee('tm-signout-card', false)
             ->assertDontSee('tm-shortcuts', false);
     }
 

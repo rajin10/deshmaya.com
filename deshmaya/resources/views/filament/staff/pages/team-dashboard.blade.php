@@ -127,7 +127,18 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-settings-grid{display:grid;grid-template-columns:1fr;gap:12px}
 .tm-profile-form{display:flex;flex-direction:column;gap:12px}
 .tm-profile-form input:disabled{color:#4A5B70;background:#EEF4F8}
-.tm-signout-button{background:#0B2545}
+.tm-signout-card{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:118px;border:0;color:#fff;background:linear-gradient(125deg,#0B2545,#0B3A82 62%,#1D6FE0);box-shadow:0 16px 30px -20px rgba(11,37,69,.85)}
+.tm-signout-card:before{content:"";position:absolute;right:18%;top:-58px;width:170px;height:170px;border:1px solid rgba(255,255,255,.1);border-radius:50%;box-shadow:0 0 0 22px rgba(255,255,255,.035),0 0 0 45px rgba(255,255,255,.025)}
+.tm-signout-copy{position:relative;z-index:1;display:flex;align-items:center;gap:12px;min-width:0}
+.tm-signout-icon{width:46px;height:46px;flex:none;display:grid;place-items:center;border:1px solid rgba(255,255,255,.2);border-radius:15px;background:rgba(255,255,255,.12);color:#fff}
+.tm-signout-icon svg{width:21px;height:21px}
+.tm-signout-copy h2{margin:0 0 4px;color:#fff;font-size:16px}
+.tm-signout-copy p{margin:0;color:#DBEAFE;font-size:12px;line-height:1.5}
+.tm-signout-form{position:relative;z-index:1;flex:none;margin:0}
+.tm-signout-button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.7);border-radius:12px;background:#fff;color:#0B2545;font-size:13px;font-weight:700;box-shadow:0 8px 16px -10px rgba(0,0,0,.55);transition:transform .15s ease,box-shadow .15s ease}
+.td .tm-signout-card .tm-signout-button[type=submit]{background:#fff!important;color:#0B2545!important;border:1px solid rgba(255,255,255,.7)!important;box-shadow:0 8px 16px -10px rgba(0,0,0,.55)!important}
+.tm-signout-button:hover{transform:translateY(-1px);box-shadow:0 10px 18px -9px rgba(0,0,0,.5)}
+.tm-signout-button svg{width:16px;height:16px}
 .tm-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));border-top:1px solid #DBE8F4;background:#fff}
 .tm-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;padding:0;border:0;border-radius:8px;background:transparent;color:#526478;font-size:11px}
 .tm-nav button.active{color:#15803D}
@@ -147,6 +158,10 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
     .tm-proof-fields{width:100%;max-width:none}
     .tm-date-picker{width:142px}
 }
+@media(max-width:380px){
+    .tm-signout-card{align-items:flex-start;flex-direction:column}
+    .tm-signout-form,.tm-signout-button{width:100%}
+}
 @media(prefers-reduced-motion:reduce){.tm-switch-track,.tm-switch-knob{transition:none}}
 </style>
 <div class="td tm-dashboard" data-team-dashboard x-data="{view:@js($initialView),openMessage:null}">
@@ -154,7 +169,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
     <header class="tm-header">
       <div class="tm-identity">
         <span class="tm-avatar">@if($me['photo'])<img src="{{ $me['photo'] }}" alt="" loading="lazy" decoding="async">@else{{ $me['initials'] }}@endif</span>
-        <div class="tm-identity-copy"><strong>Team member</strong><small>{{ $me['name'] }} · {{ $me['designation'] }}</small></div>
+        <div class="tm-identity-copy"><strong>{{ $me['name'] }}</strong><small>{{ $me['designation'] }}</small></div>
       </div>
       <div class="tm-controls">
         @if($checkedIn)
@@ -329,9 +344,18 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
           <label>Email (automatic)<input value="{{ $me['email'] }}" disabled></label>
           <button type="submit">Save profile</button>
         </form>
-        <section class="tm-card">
-          <form method="POST" action="{{ url('/team/logout') }}">@csrf
-            <button class="tm-signout-button" type="submit">Sign out</button>
+        <section class="tm-card tm-signout-card" aria-labelledby="tm-signout-title">
+          <div class="tm-signout-copy">
+            <span class="tm-signout-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3M21 19V5a2 2 0 0 0-2-2h-5"/></svg>
+            </span>
+            <div><h2 id="tm-signout-title">Sign out</h2><p>Securely end your session on this device.</p></div>
+          </div>
+          <form class="tm-signout-form" method="POST" action="{{ url('/team/logout') }}">@csrf
+            <button class="tm-signout-button" type="submit" aria-label="Sign out now">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17l5-5-5-5M14 12H3M21 19V5a2 2 0 0 0-2-2h-5"/></svg>
+              <span>Sign out now</span>
+            </button>
           </form>
         </section>
       </div>
