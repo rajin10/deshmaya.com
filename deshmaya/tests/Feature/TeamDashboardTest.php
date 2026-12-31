@@ -45,7 +45,9 @@ class TeamDashboardTest extends TestCase
             ->assertSee("Today's update", false)
             ->assertSee('M6 9a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4', false)
             ->assertSee('Inbox')
-            ->assertSee('Profile');
+            ->assertSee('Profile')
+            ->assertSee('Sign out')
+            ->assertDontSee('tm-shortcuts', false);
     }
 
     public function test_other_staff_cannot_open_team_panel(): void

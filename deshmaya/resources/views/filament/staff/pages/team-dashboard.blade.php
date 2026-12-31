@@ -127,8 +127,6 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-settings-grid{display:grid;grid-template-columns:1fr;gap:12px}
 .tm-profile-form{display:flex;flex-direction:column;gap:12px}
 .tm-profile-form input:disabled{color:#4A5B70;background:#EEF4F8}
-.tm-shortcuts{display:flex;flex-wrap:wrap;gap:8px}
-.tm-shortcuts a{padding:10px 12px;border:1px solid #DBE8F4;border-radius:10px;background:#fff;color:#15803D;text-decoration:none}
 .tm-signout-button{background:#0B2545}
 .tm-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));border-top:1px solid #DBE8F4;background:#fff}
 .tm-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;padding:0;border:0;border-radius:8px;background:transparent;color:#526478;font-size:11px}
@@ -332,14 +330,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
           <button type="submit">Save profile</button>
         </form>
         <section class="tm-card">
-          <h2>More</h2>
-          <div class="tm-shortcuts">
-            <a href="{{ url('/team/attendance') }}">Attendance</a>
-            <a href="{{ url('/team/my-payslip') }}">Payslips</a>
-            <a href="{{ url('/team/announcements') }}">Announcements</a>
-            <a href="{{ url('/team/team-channel') }}">Team channel</a>
-          </div>
-          <form method="POST" action="{{ url('/team/logout') }}" style="margin-top:16px">@csrf
+          <form method="POST" action="{{ url('/team/logout') }}">@csrf
             <button class="tm-signout-button" type="submit">Sign out</button>
           </form>
         </section>
