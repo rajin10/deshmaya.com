@@ -46,7 +46,11 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-avatar{width:40px;height:40px;border-radius:50%;background:#E0F2FE;color:#14532D;display:grid;place-items:center;font-weight:700;overflow:hidden;flex:none}
 .tm-avatar img{width:100%;height:100%;object-fit:cover}
 .tm-identity-copy{min-width:0}
-.tm-identity-copy strong{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-identity-copy strong{display:flex;align-items:center;gap:5px;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-employee-name-text{min-width:0;overflow-wrap:anywhere}
+.tm-identity-copy .tm-employee-name-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm-name-badge{width:16px;height:16px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#15803D;color:#fff}
+.tm-name-badge svg{width:11px;height:11px}
 .tm-identity-copy small{display:block;font-size:11px;color:#4A5B70}
 .tm-controls{display:flex;align-items:center;gap:8px;flex:none}
 .tm-control-form{position:relative;margin:0}
@@ -149,22 +153,49 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-blue-card p{margin:4px 0 0;font-size:12px}
 .tm-progress{height:6px;margin-top:10px;border-radius:6px;background:rgba(255,255,255,.25);overflow:hidden}
 .tm-progress span{display:block;height:100%;border-radius:inherit;background:#fff}
+.tm-daily-hero{display:flex;flex-direction:column;gap:14px;padding:18px 20px;border:1px solid #DCEDE2;background:linear-gradient(135deg,#F0FDF4,#fff 78%);box-shadow:0 10px 24px -18px rgba(21,128,61,.32)}
+.tm-daily-hero-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tm-daily-hero-copy{display:flex;align-items:center;gap:12px;min-width:0}
+.tm-daily-hero-icon{width:42px;height:42px;flex:none;display:grid;place-items:center;border:1px solid #BBF7D0;border-radius:13px;background:#DCFCE7;color:#15803D}
+.tm-daily-hero-icon svg{width:21px;height:21px}
+.tm-daily-hero-copy>div{min-width:0}
+.tm-daily-hero-copy b{display:block;color:#163323;font-size:17px;line-height:1.3}
+.tm-daily-hero-copy p{margin:4px 0 0;color:#526478;font-size:12px;line-height:1.45}
+.tm-daily-count{min-width:74px;padding:7px 10px;border:1px solid #DCEDE2;border-radius:12px;background:rgba(255,255,255,.85);color:#14532D;text-align:center}
+.tm-daily-count b{display:block;font-size:17px;line-height:1.2}
+.tm-daily-count span{display:block;margin-top:2px;color:#52705D;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.tm-daily-progress{height:7px;border-radius:999px;background:#DDEBE1;overflow:hidden}
+.tm-daily-progress span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#22C55E,#15803D);transition:width .25s ease}
+.tm-daily-form{padding:16px}
+.tm-daily-field-title{display:flex;align-items:center;gap:9px}
+.tm-daily-field-index{width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:8px;background:#DCFCE7;color:#15803D;font-size:11px;font-weight:700}
+.tm-daily-field label small{margin-left:33px;color:#64748B;font-size:12px;font-weight:400;line-height:1.4}
+.tm-daily-submit{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;transition:transform .15s ease,box-shadow .15s ease}
+.tm-daily-submit svg{width:17px;height:17px}
+.td .tm-daily-submit[type=submit],.td .tm-daily-submit[type=submit]:hover,.td .tm-daily-submit[type=submit]:active{background:#15803D!important;color:#fff!important;border:0!important;box-shadow:0 8px 18px -10px rgba(21,128,61,.6)!important}
+.td .tm-daily-submit[type=submit]:hover{transform:translateY(-1px)}
 .tm-daily-fields{display:flex;flex-direction:column;gap:10px}
 .tm-daily-field{border-top:3px solid #16A34A}
 .tm-daily-field label,.tm-profile-form label{display:flex;flex-direction:column;gap:6px;color:#4A5B70;font-size:13px}
 .tm-daily-field textarea,.tm-profile-form input{width:100%;min-height:44px;margin-top:6px;padding:10px 12px;border:1px solid #DBE8F4;border-radius:8px;background:#F2F8FD;color:#17261D}
 .tm-daily-field textarea{min-height:100px;resize:vertical}
+.tm-daily-field{padding:12px 14px;border:1px solid #E2E8F0;border-radius:14px;background:#FBFDFB;transition:border-color .15s ease,box-shadow .15s ease}
+.tm-daily-field:focus-within{border-color:#86EFAC;box-shadow:0 0 0 3px rgba(21,128,61,.08)}
+.tm-daily-field label{gap:7px;color:#1F2937;font-size:14px;font-weight:600;line-height:1.4}
+.tm-daily-field textarea{min-height:92px;margin-top:3px;padding:12px 13px;border:1px solid #D8E2EC;border-radius:11px;background:#fff;color:#17261D;font-size:14px;font-weight:400;line-height:1.55;resize:vertical}
+.tm-daily-field textarea::placeholder{color:#94A3B8}
+.tm-daily-field textarea:focus{border-color:#22C55E;outline:none;box-shadow:0 0 0 3px rgba(34,197,94,.12)}
 .tm-primary-button{min-height:48px;padding:0 16px;border:0;border-radius:14px;background:#1D6FE0;color:#fff;font-weight:600}
 .tm-alert{margin-bottom:10px;padding:12px;border-radius:10px;background:#fff;color:#17261D}
 .tm-alert-success{border-left:4px solid #15803D}
 .tm-alert-error{color:#B42318}
 .tm-message-list{display:flex;flex-direction:column;gap:8px}
-.tm-message{width:100%;min-height:88px;padding:14px;border:1px solid #C3D2C6;border-radius:14px;background:#fff;box-shadow:0 2px 8px rgba(15,31,51,.08);display:flex;align-items:flex-start;gap:12px;text-align:left;color:#17261D}
+.tm-message{width:100%;min-height:88px;padding:14px;border:1px solid #C3D2C6;border-radius:14px;background:#fff;box-shadow:0 2px 8px rgba(15,31,51,.08);display:flex;align-items:flex-start;gap:12px;text-align:left;text-decoration:none;color:#17261D}
 .tm-message:hover,.tm-message:focus-visible{border-color:#94A3B8;background:#F8FAFC}
 .tm-message:focus-visible{outline:2px solid #15803D;outline-offset:2px}
 .tm-message-copy{flex:1;min-width:0}
-.tm-message-copy b{display:block;overflow-wrap:anywhere;color:#0F172A;font-size:15px}
-.tm-message-copy span{display:-webkit-box;overflow:hidden;margin-top:4px;color:#334155;font-size:14px;line-height:1.5;overflow-wrap:anywhere;white-space:normal;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.tm-message-copy b{display:flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere;color:#0F172A;font-size:15px}
+.tm-message-copy>span{display:-webkit-box;overflow:hidden;margin-top:4px;color:#334155;font-size:14px;line-height:1.5;overflow-wrap:anywhere;white-space:normal;-webkit-box-orient:vertical;-webkit-line-clamp:3}
 .tm-message-time{flex:none;color:#334155;font-size:12px;font-weight:600;white-space:nowrap}
 .tm-modal{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:16px;background:rgba(10,30,18,.4)}
 .tm-modal-card{width:100%;max-width:640px;max-height:85dvh;overflow:auto;padding:22px 24px calc(20px + env(safe-area-inset-bottom,0px));border-radius:20px 20px 0 0;background:#fff}
@@ -197,6 +228,8 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
     .tm-carousel{overflow:visible}
     .tm-chart-card,.tm-goal-card{flex:1}
     .tm-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .tm-daily-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .tm-daily-fields>.tm-muted,.tm-daily-fields>.tm-daily-field-wide,.tm-daily-fields>.tm-daily-submit{grid-column:1/-1}
     .tm-settings-grid{grid-template-columns:1fr 1fr}
     .tm-nav{left:50%;right:auto;bottom:12px;width:min(460px,calc(100% - 32px));transform:translateX(-50%);border:1px solid #DBE8F4;border-radius:14px}
     .tm-modal{align-items:center}
@@ -218,12 +251,12 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 }
 @media(prefers-reduced-motion:reduce){.tm-switch-track,.tm-switch-knob,.tm-switch-tooltip{transition:none}}
 </style>
-<div class="td tm-dashboard" data-team-dashboard x-data="{view:@js($initialView),openMessage:null}">
+<div class="td tm-dashboard" data-team-dashboard x-data="{view:@js($initialView)}">
   <main class="tm-wrap">
     <header class="tm-header">
       <div class="tm-identity">
         <span class="tm-avatar">@if($me['photo'])<img src="{{ $me['photo'] }}" alt="" loading="lazy" decoding="async">@else{{ $me['initials'] }}@endif</span>
-        <div class="tm-identity-copy"><strong>{{ $me['name'] }}</strong><small>{{ $me['designation'] }}</small></div>
+        <div class="tm-identity-copy"><strong class="tm-employee-name"><span class="tm-employee-name-text">{{ $me['name'] }}</span><span class="tm-name-badge" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="m4 8 2.5 2.5L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></strong><small>{{ $me['designation'] }}</small></div>
       </div>
       <div class="tm-controls">
         @if($checkedIn)
@@ -430,29 +463,34 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
     </section>
 
     <section x-show="view==='daily'" x-cloak aria-labelledby="tm-daily-title">
-      <div class="tm-card tm-blue-card">
-        <b id="tm-daily-title" style="font-size:17px">Today's update</b>
-        <p>{{ $update['date_label'] }}. {{ $filled }} of 3 filled.</p>
-        <div class="tm-progress" role="progressbar" aria-label="Daily update completion" aria-valuemin="0" aria-valuemax="3" aria-valuenow="{{ $filled }}"><span style="width:{{ $filled * 100 / 3 }}%"></span></div>
+      <div class="tm-card tm-daily-hero">
+        <div class="tm-daily-hero-head">
+          <div class="tm-daily-hero-copy">
+            <span class="tm-daily-hero-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M9 10h6M9 14h6M9 18h3"/></svg></span>
+            <div><b id="tm-daily-title">Today's update</b><p>{{ $update['date_label'] }} · A quick check-in for your day</p></div>
+          </div>
+          <div class="tm-daily-count" aria-label="{{ $filled }} of 3 sections completed"><b>{{ $filled }}/3</b><span>completed</span></div>
+        </div>
+        <div class="tm-daily-progress" role="progressbar" aria-label="Daily update completion" aria-valuemin="0" aria-valuemax="3" aria-valuenow="{{ $filled }}"><span style="width:{{ $filled * 100 / 3 }}%"></span></div>
       </div>
       @if(session('daily_update_status'))<div class="tm-card tm-alert" role="status">{{ session('daily_update_status') }}</div>@endif
       @if(session('daily_update_error'))<div class="tm-card tm-alert tm-alert-error" role="alert">{{ session('daily_update_error') }}</div>@endif
       @if($errors->any())<div class="tm-card tm-alert tm-alert-error" role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
       @if(in_array($update['status'] ?? null, ['submitted', 'approved'], true))
-        <section class="tm-card tm-daily-fields">
+        <section class="tm-card tm-daily-fields tm-daily-form">
           <p class="tm-muted">{{ $update['status'] === 'approved' ? 'Approved by the Operation Manager. This update is locked.' : 'Submitted. Waiting for OM review - ask OM if you need a correction.' }}</p>
-          <div class="tm-daily-field"><label>Today's plan<textarea rows="3" readonly>{{ $update['plan'] }}</textarea></label></div>
-          <div class="tm-daily-field"><label>What I completed<textarea rows="3" readonly>{{ $update['done'] }}</textarea></label></div>
-          <div class="tm-daily-field"><label>Blockers / support needed<textarea rows="3" readonly>{{ $update['blockers'] }}</textarea></label></div>
+          <div class="tm-daily-field"><label><span class="tm-daily-field-title"><span class="tm-daily-field-index">01</span>Today's plan</span><small>Outline the main priorities for your day.</small><textarea rows="3" readonly>{{ $update['plan'] }}</textarea></label></div>
+          <div class="tm-daily-field"><label><span class="tm-daily-field-title"><span class="tm-daily-field-index">02</span>What I completed</span><small>Summarize the work you finished today.</small><textarea rows="3" readonly>{{ $update['done'] }}</textarea></label></div>
+          <div class="tm-daily-field tm-daily-field-wide"><label><span class="tm-daily-field-title"><span class="tm-daily-field-index">03</span>Blockers / support needed</span><small>Share anything slowing you down or where you need help.</small><textarea rows="3" readonly>{{ $update['blockers'] }}</textarea></label></div>
         </section>
       @else
-        <form class="tm-card tm-daily-fields" method="POST" action="{{ route('daily-updates.store') }}">@csrf
+        <form class="tm-card tm-daily-fields tm-daily-form" method="POST" action="{{ route('daily-updates.store') }}">@csrf
           <input type="hidden" name="work_date" value="{{ now('Asia/Dhaka')->toDateString() }}">
-          <div class="tm-daily-field"><label>Today's plan<textarea name="plan" rows="3" maxlength="5000">{{ old('plan', $update['plan']) }}</textarea></label></div>
-          <div class="tm-daily-field"><label>What I completed<textarea name="done" rows="3" maxlength="5000">{{ old('done', $update['done']) }}</textarea></label></div>
-          <div class="tm-daily-field"><label>Blockers / support needed<textarea name="blockers" rows="3" maxlength="5000">{{ old('blockers', $update['blockers']) }}</textarea></label></div>
+          <div class="tm-daily-field"><label><span class="tm-daily-field-title"><span class="tm-daily-field-index">01</span>Today's plan</span><small>Outline the main priorities for your day.</small><textarea name="plan" rows="3" maxlength="5000" placeholder="What are the most important things you want to work on?">{{ old('plan', $update['plan']) }}</textarea></label></div>
+          <div class="tm-daily-field"><label><span class="tm-daily-field-title"><span class="tm-daily-field-index">02</span>What I completed</span><small>Summarize the work you finished today.</small><textarea name="done" rows="3" maxlength="5000" placeholder="Add a short update on what you have completed so far.">{{ old('done', $update['done']) }}</textarea></label></div>
+          <div class="tm-daily-field tm-daily-field-wide"><label><span class="tm-daily-field-title"><span class="tm-daily-field-index">03</span>Blockers / support needed</span><small>Share anything slowing you down or where you need help.</small><textarea name="blockers" rows="3" maxlength="5000" placeholder="Mention a blocker, or leave this blank if everything is on track.">{{ old('blockers', $update['blockers']) }}</textarea></label></div>
           <input type="hidden" name="tomorrow" value="{{ $update['tomorrow'] }}"><input type="hidden" name="status" value="submitted">
-          <button class="tm-primary-button" type="submit">Send update</button>
+          <button class="tm-primary-button tm-daily-submit" type="submit"><span>Send update</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg></button>
         </form>
       @endif
     </section>
@@ -461,21 +499,11 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
       <section class="tm-card">
         <h2 id="tm-inbox-title">Inbox</h2>
         @forelse($messages as $message)
-          <button type="button" class="tm-message" x-on:click="openMessage={{ (int) $message['id'] }}">
+          <a class="tm-message" href="{{ url('/team/inbox?conversation='.$message['id']) }}" aria-label="Open conversation with {{ $message['from'] }}">
             <span class="tm-avatar">{{ $message['initial'] }}</span>
-            <span class="tm-message-copy"><b>{{ $message['from'] }}</b><span>{{ $message['text'] }}</span></span>
+            <span class="tm-message-copy"><b @class(['tm-employee-name' => $message['from_is_employee']])><span class="tm-employee-name-text">{{ $message['from'] }}</span>@if($message['from_is_employee'])<span class="tm-name-badge" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="m4 8 2.5 2.5L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>@endif</b><span>{{ $message['text'] }}</span></span>
             <span class="tm-message-time">{{ $message['time'] }}</span>
-          </button>
-          <div class="tm-modal" x-show="openMessage === {{ (int) $message['id'] }}" x-cloak x-on:click.self="openMessage=null" x-on:keydown.escape.window="openMessage=null">
-            <section class="tm-modal-card" role="dialog" aria-modal="true" aria-label="Message from {{ $message['from'] }}">
-              <div class="tm-modal-head"><div><b>{{ $message['from'] }}</b><div class="tm-message-time">{{ $message['time'] }}</div></div><button type="button" aria-label="Close message" x-on:click="openMessage=null">Close</button></div>
-              <p class="tm-message-body">{{ $message['text'] }}</p>
-              <form class="tm-reply-form" method="POST" action="{{ route('conversations.messages.store', $message['id']) }}">@csrf
-                <input name="body" required placeholder="Write a reply" aria-label="Write a reply">
-                <button type="submit">Send</button>
-              </form>
-            </section>
-          </div>
+          </a>
         @empty
           <p class="tm-muted">No messages yet.</p>
         @endforelse

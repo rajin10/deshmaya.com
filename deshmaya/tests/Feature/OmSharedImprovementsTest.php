@@ -940,15 +940,12 @@ class OmSharedImprovementsTest extends TestCase
 
     public function test_v82_file_pickers_match_server_types(): void
     {
-        // V82: pickers said image/*, audio/* but the server only takes
-        // named types, so HEIC/FLAC/SVG picks failed after submit with
-        // no clear reason. Picker accept + client extension guard now
-        // match the server lists (inbox is shared by all 3 dashboards).
+        // V82: conversation attachments accept any file type; the
+        // microphone recorder remains limited to its generated audio types.
         $inbox = file_get_contents(resource_path('views/filament/operations/pages/inbox.blade.php'));
-        $this->assertStringContainsString(
-            'data-dm-ext="jpg,jpeg,png,gif,webp,pdf,mp3,wav,ogg,m4a,webm,mp4,aac,doc,docx,xls,xlsx,txt,zip"',
-            $inbox
-        );
+        $this->assertStringContainsString('Attach any file type', $inbox);
+        $this->assertStringNotContainsString('accept=".jpg', $inbox);
+        $this->assertStringNotContainsString('data-dm-ext="jpg,jpeg,png,gif,webp,pdf', $inbox);
         $this->assertStringContainsString('data-dm-ext="mp3,wav,ogg,m4a,webm,mp4,aac"', $inbox);
         $this->assertStringNotContainsString('accept="image/*', $inbox);
         $this->assertStringNotContainsString('accept="audio/*"', $inbox);
@@ -966,12 +963,10 @@ class OmSharedImprovementsTest extends TestCase
         $this->assertStringContainsString("getAttribute('data-dm-ext')", $js);
         $this->assertStringContainsString('type is not allowed', $js);
 
-        // Server lists the client now mirrors.
+        // Server accepts any file content while retaining count and size limits.
         $controller = file_get_contents(app_path('Http/Controllers/ConversationController.php'));
-        $this->assertStringContainsString(
-            'mimes:jpg,jpeg,png,gif,webp,pdf,mp3,wav,ogg,m4a,webm,mp4,aac,doc,docx,xls,xlsx,txt,zip',
-            $controller
-        );
+        $this->assertStringContainsString("'attachments.*' => ['file', 'max:10240']", $controller);
+        $this->assertStringNotContainsString("'attachments.*' => ['file', 'max:10240', 'mimes:", $controller);
     }
 
     public function test_v83_money_amounts_capped_at_column_limit(): void

@@ -190,4 +190,31 @@ class ConversationTest extends TestCase
         $this->assertSame([], \Illuminate\Support\Facades\Storage::disk('local')->allFiles());
         $this->actingAs($om)->get($attachment->url())->assertNotFound();
     }
+
+    public function test_v140_any_file_type_can_be_attached_and_downloaded_privately(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $om = $this->staffUser(StaffRole::OperationManager);
+        $worker = $this->staffUser(StaffRole::ContentLead);
+        $conversation = app(ConversationService::class)->directBetween($om, $worker);
+
+        $this->actingAs($worker)->post(
+            route('conversations.messages.store', $conversation->id), [
+                'body' => 'Project archive',
+                'attachments' => [\Illuminate\Http\UploadedFile::fake()
+                    ->createWithContent('source.7z', 'private archive bytes')],
+            ])->assertSessionHas('conversation_status');
+
+        $attachment = \App\Models\MessageAttachment::firstOrFail();
+        $this->assertSame('source.7z', $attachment->original_name);
+        $this->assertCount(1, \Illuminate\Support\Facades\Storage::disk('local')->allFiles());
+
+        $response = $this->actingAs($worker)->get($attachment->url())->assertOk()
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Content-Security-Policy', 'sandbox');
+        $this->assertStringContainsString(
+            'attachment',
+            strtolower((string) $response->headers->get('Content-Disposition'))
+        );
+    }
 }

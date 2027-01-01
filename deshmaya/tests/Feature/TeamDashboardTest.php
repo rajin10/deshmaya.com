@@ -43,7 +43,7 @@ class TeamDashboardTest extends TestCase
             ->assertSee('data-team-dashboard', false)
             ->assertSee('body:has([data-team-dashboard]) .dm-global-header', false)
             ->assertSee('body:has([data-team-dashboard]) .fi-main{max-width:none!important;width:100%!important;margin:0!important;padding:0!important;transform:none!important;animation:none!important}', false)
-            ->assertSee('<strong>Bably</strong>', false)
+            ->assertSee('<strong class="tm-employee-name"><span class="tm-employee-name-text">Bably</span><span class="tm-name-badge" aria-hidden="true">', false)
             ->assertSee('<small>Software Engineer</small>', false)
             ->assertDontSee('<small>Team Member</small>', false)
             ->assertSee('value="Software Engineer"', false)
@@ -196,19 +196,33 @@ class TeamDashboardTest extends TestCase
     {
         $user = User::factory()->create();
         $user->forceFill(['role' => StaffRole::TeamMember])->save();
-        $sender = User::factory()->create();
+        $sender = User::factory()->create(['name' => 'Fahad Khan Rajin']);
         $sender->forceFill(['role' => StaffRole::TeamMember])->save();
         $conversations = app(ConversationService::class);
         $conversation = $conversations->directBetween($user, $sender);
+        $earlierMessage = 'Please share the updated product details.';
         $messageText = 'Please review the updated product details and confirm whether the shipment can proceed today.';
+        $conversations->send($user, $conversation, $earlierMessage);
         $conversations->send($sender, $conversation, $messageText);
 
-        $this->actingAs($user)->get('/team')
+        $response = $this->actingAs($user)->get('/team');
+        $response
             ->assertOk()
             ->assertSee($messageText)
-            ->assertSee('class="tm-message-body"', false)
-            ->assertSee('-webkit-line-clamp:3', false)
-            ->assertSee('font-size:16px', false);
+            ->assertSee('/team/inbox?conversation='.$conversation->id, false)
+            ->assertSee('<span class="tm-employee-name-text">Fahad Khan Rajin</span>', false)
+            ->assertSee('class="tm-message-copy"', false);
+        $this->assertSame(1, substr_count($response->getContent(),
+            '<span class="tm-employee-name-text">Fahad Khan Rajin</span>'));
+        $this->assertSame(2, substr_count($response->getContent(), 'class="tm-name-badge"'));
+
+        $this->actingAs($user)->get('/team/inbox?conversation='.$conversation->id)
+            ->assertOk()
+            ->assertSee($earlierMessage)
+            ->assertSee($messageText)
+            ->assertSee('id="dm-thread"', false)
+            ->assertSee('Attach any file type', false)
+            ->assertSee('type="file" name="attachments[]"', false);
     }
 
     public function test_other_staff_cannot_open_team_panel(): void

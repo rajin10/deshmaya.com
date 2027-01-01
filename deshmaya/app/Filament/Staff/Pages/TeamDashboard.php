@@ -167,6 +167,7 @@ class TeamDashboard extends Dashboard
             ->map(fn ($c) => [
                 'id' => $c->id,
                 'from' => $c->latestMessage->sender?->name ?? $c->displayTitle($user),
+                'from_is_employee' => $c->latestMessage->sender !== null,
                 'initial' => strtoupper(substr($c->latestMessage->sender?->name ?? 'T', 0, 1)),
                 'text' => $c->latestMessage->body,
                 'time' => $c->latestMessage->created_at?->copy()->setTimezone($tz)->format('h:i A'),

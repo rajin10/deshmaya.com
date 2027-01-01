@@ -28,8 +28,7 @@ class ConversationController extends Controller
             'body' => ['nullable', 'string', 'max:5000'],
             'is_urgent' => ['nullable', 'boolean'],
             'attachments' => ['nullable', 'array', 'max:5'],
-            'attachments.*' => ['file', 'max:10240',
-                'mimes:jpg,jpeg,png,gif,webp,pdf,mp3,wav,ogg,m4a,webm,mp4,aac,doc,docx,xls,xlsx,txt,zip'],
+            'attachments.*' => ['file', 'max:10240'],
         ]);
 
         // V97: access check er age file public disk e save hoto —
