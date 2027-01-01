@@ -36,6 +36,7 @@ class MoneySalaryPaymentTest extends TestCase
 
     public function test_payroll_fixed_mode_with_advance_adjust(): void
     {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-30 10:00:00', 'Asia/Dhaka'));
         $om = $this->om(); $worker = $this->staff(StaffRole::ContentLead);
         $payroll = app(PayrollService::class);
         $payroll->saveStructure($om, $worker, ['basic' => 30000, 'allowances_total' => 5000, 'mode' => 'fixed']);
@@ -133,6 +134,7 @@ class MoneySalaryPaymentTest extends TestCase
 
     public function test_v118_release_applies_exactly_reserved_advance(): void
     {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-30 10:00:00', 'Asia/Dhaka'));
         $om = $this->om(); $worker = $this->staff(StaffRole::ContentLead);
         $payroll = app(PayrollService::class);
         $payroll->saveStructure($om, $worker, ['basic' => 30000, 'mode' => 'fixed']);
@@ -148,6 +150,7 @@ class MoneySalaryPaymentTest extends TestCase
 
     public function test_v118_release_blocked_when_advance_cancelled_after_generate(): void
     {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-30 10:00:00', 'Asia/Dhaka'));
         // V118: cancel race e reserved taka hariye release hobe
         // na — locked check e atke, run approved ei thakbe.
         $om = $this->om(); $worker = $this->staff(StaffRole::Social);

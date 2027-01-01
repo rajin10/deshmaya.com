@@ -62,6 +62,7 @@ class ReportsExportImportTest extends TestCase
 
     public function test_export_csv_content_and_formula_injection_guard(): void
     {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-30 10:00:00', 'Asia/Dhaka'));
         $om = $this->om();
         $worker = $this->staff(StaffRole::Social);
         Task::create(['title' => '=HYPERLINK("https://example.invalid")',

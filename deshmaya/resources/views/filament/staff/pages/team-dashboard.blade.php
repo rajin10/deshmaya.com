@@ -395,7 +395,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
                     <input type="hidden" name="task_id" value="{{ $task['id'] }}">
                     <input type="hidden" name="status" value="in_progress">
                     <label>Work progress (%)
-                      <input type="number" name="progress" min="0" max="100" step="1" value="{{ $reopenTaskDetails && is_scalar(old('progress')) ? old('progress') : $task['progress_percent'] }}" required>
+                      <input type="number" name="progress" inputmode="numeric" min="0" max="100" step="1" value="{{ $reopenTaskDetails && is_scalar(old('progress')) ? old('progress') : $task['progress_percent'] }}" required>
                     </label>
                     <button type="submit">Save progress</button>
                   </form>

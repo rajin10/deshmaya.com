@@ -1293,6 +1293,7 @@ class OmSharedImprovementsTest extends TestCase
 
     public function test_v92_released_payroll_draft_review_closed_task_guards(): void
     {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-30 10:00:00', 'Asia/Dhaka'));
         // V92: released run abar approve -> abar release -> advance
         // duibar; held payslip released run e adjust; draft daily
         // update approve; closed task assignee reopen — sob badha.
