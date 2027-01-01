@@ -47,7 +47,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-avatar{width:40px;height:40px;border-radius:50%;background:#E0F2FE;color:#14532D;display:grid;place-items:center;font-weight:700;overflow:hidden;flex:none}
 .tm-avatar img{width:100%;height:100%;object-fit:cover}
 .tm-profile-avatar{position:relative;overflow:visible;background:transparent;isolation:isolate}
-.tm-profile-avatar:before{content:"";position:absolute;inset:-2px;z-index:0;border-radius:50%;background:conic-gradient(from 0deg,#00A63E,#A7F3D0 72deg,#fff 144deg,#22C55E 216deg,#00A63E 288deg,#A7F3D0 324deg,#00A63E);box-shadow:0 3px 10px rgba(21,128,61,.2);animation:tm-avatar-ring-spin 5s linear infinite}
+.tm-profile-avatar:before{content:"";position:absolute;inset:-2px;z-index:0;border-radius:50%;background:conic-gradient(from 0deg,#15803D,#4ADE80 80deg,#DCFCE7 160deg,#15803D 235deg,#86EFAC 315deg,#15803D);box-shadow:0 2px 8px rgba(21,128,61,.16);animation:tm-avatar-ring-spin 8s linear infinite}
 .tm-profile-avatar img,.tm-profile-avatar .tm-avatar-initials{position:relative;z-index:1;width:100%;height:100%;border:2px solid #fff;border-radius:50%;object-fit:cover}
 .tm-avatar-initials{display:grid;place-items:center;background:#E0F2FE;color:#14532D;font-weight:700}
 @keyframes tm-avatar-ring-spin{to{transform:rotate(360deg)}}
@@ -55,12 +55,14 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-identity-copy strong{display:flex;align-items:center;gap:5px;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tm-employee-name-text{min-width:0;overflow-wrap:anywhere}
 .tm-identity-copy .tm-employee-name-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tm-name-badge{width:16px;height:16px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.tm-name-badge{width:14px;height:14px;flex:none;display:inline-flex;align-items:center;justify-content:center}
 .tm-name-badge svg{display:block;width:100%;height:100%;overflow:visible}
 .tm-identity-copy small{display:flex;align-items:center;gap:4px;min-width:0;font-size:11px;color:#4A5B70;white-space:nowrap}
 .tm-designation-icon{width:14px;height:14px;flex:none;color:#64748B}
 .tm-designation-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.tm-company-label{flex:none;color:#15803D;font-weight:600}
+.tm-company-label{flex:none;color:#15803D;font-weight:600;text-decoration:none}
+.tm-company-label:hover{text-decoration:underline;text-underline-offset:2px}
+.tm-company-label:focus-visible{outline:2px solid #15803D;outline-offset:2px;border-radius:2px}
 .tm-controls{display:flex;align-items:center;gap:8px;flex:none}
 .tm-control-form{position:relative;margin:0}
 .tm-control-form[data-attendance-toggle]{z-index:1}
@@ -272,25 +274,33 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 <div class="td tm-dashboard" data-team-dashboard x-data="{view:@js($initialView)}">
   <svg class="tm-svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
     <defs>
-      <linearGradient id="tm-verified-fill" x1="12" y1="8" x2="58" y2="66" gradientUnits="userSpaceOnUse">
-        <stop stop-color="#55FF91"/>
-        <stop offset=".48" stop-color="#00D956"/>
-        <stop offset="1" stop-color="#00A63E"/>
-      </linearGradient>
+      <radialGradient id="tm-verified-fill" cx="28%" cy="22%" r="82%">
+        <stop stop-color="#27F778"/>
+        <stop offset=".48" stop-color="#00B94A"/>
+        <stop offset="1" stop-color="#005D28"/>
+      </radialGradient>
       <linearGradient id="tm-verified-rim" x1="36" y1="3" x2="36" y2="69" gradientUnits="userSpaceOnUse">
-        <stop stop-color="#00A63E"/>
-        <stop offset=".5" stop-color="#B8FFD0"/>
-        <stop offset="1" stop-color="#008B35"/>
+        <stop stop-color="#005A25"/>
+        <stop offset=".28" stop-color="#43F17A"/>
+        <stop offset=".48" stop-color="#D6FFE3"/>
+        <stop offset=".7" stop-color="#00A83E"/>
+        <stop offset="1" stop-color="#00441D"/>
       </linearGradient>
-      <filter id="tm-verified-shadow" x="-15%" y="-10%" width="130%" height="135%">
-        <feDropShadow dx="0" dy="1.5" stdDeviation="1.4" flood-color="#005B2B" flood-opacity=".42"/>
+      <linearGradient id="tm-verified-highlight" x1="10" y1="10" x2="62" y2="62" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#E5FFED"/>
+        <stop offset=".52" stop-color="#5CFF92"/>
+        <stop offset="1" stop-color="#8CFFB2"/>
+      </linearGradient>
+      <filter id="tm-verified-shadow" x="-18%" y="-15%" width="136%" height="145%">
+        <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#003B1B" flood-opacity=".48"/>
       </filter>
-      <filter id="tm-verified-check-shadow" x="-15%" y="-15%" width="130%" height="140%">
-        <feDropShadow dx="0" dy="1.5" stdDeviation="1.3" flood-color="#005B2B" flood-opacity=".35"/>
+      <filter id="tm-verified-check-shadow" x="-18%" y="-18%" width="136%" height="145%">
+        <feDropShadow dx="1" dy="2" stdDeviation="1.5" flood-color="#003B1B" flood-opacity=".4"/>
       </filter>
+      <path id="tm-verified-seal-shape" d="M36 2c6 0 10 6 15 6s10-4 14 0 0 10 3 15 2 9 2 13 1 9-2 13 1 11-3 15-9 0-14 0-9 6-15 6-10-6-15-6-10 4-14 0 0-11-3-15-2-9-2-13-1-9 2-13-1-11 3-15 9 0 14 0 9-6 15-6Z"/>
       <symbol id="tm-verified-badge" viewBox="0 0 72 72">
-        <path d="M36 2c6 0 10 6 15 6s10-4 14 0 0 10 3 15 2 9 2 13 1 9-2 13 1 11-3 15-9 0-14 0-9 6-15 6-10-6-15-6-10 4-14 0 0-11-3-15-2-9-2-13-1-9 2-13-1-11 3-15 9 0 14 0 9-6 15-6Z" fill="url(#tm-verified-fill)" stroke="url(#tm-verified-rim)" stroke-width="2" filter="url(#tm-verified-shadow)"/>
-        <path d="M12 24c2-5 6-9 12-10M42 10c5 0 8 2 12 5M61 20c2 2 3 5 4 8" fill="none" stroke="#E8FFF0" stroke-linecap="round" stroke-width="1.8" opacity=".9"/>
+        <use href="#tm-verified-seal-shape" fill="url(#tm-verified-fill)" stroke="#00491F" stroke-width="2.4" filter="url(#tm-verified-shadow)"/>
+        <use href="#tm-verified-seal-shape" transform="translate(3 3) scale(.917)" fill="none" stroke="url(#tm-verified-highlight)" stroke-width="1.35" opacity=".92"/>
         <path d="m21 36 10 10 21-21" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="8" filter="url(#tm-verified-check-shadow)"/>
       </symbol>
     </defs>
@@ -301,7 +311,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
         <span class="tm-avatar tm-profile-avatar">@if($me['photo'])<img src="{{ $me['photo'] }}" alt="" loading="lazy" decoding="async">@else<span class="tm-avatar-initials">{{ $me['initials'] }}</span>@endif</span>
         <div class="tm-identity-copy"><strong class="tm-employee-name"><span class="tm-employee-name-text">{{ $me['name'] }}</span><span class="tm-name-badge" aria-hidden="true"><svg viewBox="0 0 72 72"><use href="#tm-verified-badge"/></svg></span></strong>
           @if(filled($me['designation']))
-            <small><svg class="tm-designation-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></svg><span class="tm-designation-text">{{ $me['designation'] }}</span><span class="tm-company-label">at DeshMaya</span></small>
+            <small><svg class="tm-designation-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></svg><span class="tm-designation-text">{{ $me['designation'] }}</span><a class="tm-company-label" href="https://deshmaya.com" target="_blank" rel="noopener noreferrer" aria-label="Visit DeshMaya website (opens in new tab)">at DeshMaya</a></small>
           @endif
         </div>
       </div>

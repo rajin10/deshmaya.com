@@ -52,6 +52,8 @@ class TeamDashboardTest extends TestCase
             ->assertSee('href="#tm-verified-badge"', false)
             ->assertSee('Software Engineer')
             ->assertSee('at DeshMaya')
+            ->assertSee('href="https://deshmaya.com"', false)
+            ->assertSee('aria-label="Visit DeshMaya website (opens in new tab)"', false)
             ->assertSee('tm-designation-icon', false)
             ->assertSee('tm-avatar-ring-spin', false)
             ->assertDontSee('<small>Team Member</small>', false)
