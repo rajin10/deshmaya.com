@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    @php $isTeamInbox = request()->segment(1) === 'team'; @endphp
     <style>
         .dm-inbox-columns{grid-template-columns:minmax(240px,.82fr) minmax(0,1.55fr);gap:14px;align-items:start}
         .dm-inbox-columns>.dm-section{min-width:0}
@@ -83,8 +84,36 @@
             .dm-inbox-compose{padding-top:10px}
         }
     </style>
+    @if ($isTeamInbox)
+        <style>
+            body:has(.dm-team-inbox){background:#F2F8FD}
+            body:has(.dm-team-inbox) .fi-topbar,
+            body:has(.dm-team-inbox) .fi-sidebar,
+            body:has(.dm-team-inbox) .fi-sidebar-close-overlay,
+            body:has(.dm-team-inbox) .fi-layout-sidebar-toggle-btn-ctn,
+            body:has(.dm-team-inbox) .fi-header,
+            body:has(.dm-team-inbox) .fi-page-header,
+            body:has(.dm-team-inbox) .dm-footer,
+            body:has(.dm-team-inbox) .dm-bottom-sheet,
+            body:has(.dm-team-inbox) .dm-fab-wrap,
+            body:has(.dm-team-inbox) .dm-shortcut-help{display:none!important}
+            body:has(.dm-team-inbox) .fi-layout{display:block!important}
+            body:has(.dm-team-inbox) .fi-main-ctn{display:block!important;width:100%!important;margin:0!important;grid-column:1/-1!important}
+            body:has(.dm-team-inbox) .fi-main{max-width:none!important;width:100%!important;margin:0!important;padding:92px 12px calc(96px + env(safe-area-inset-bottom,0px))!important;transform:none!important;animation:none!important}
+            body:has(.dm-team-inbox) .fi-page{max-width:960px!important;margin:0 auto!important;padding:0!important}
+            body:has(.dm-team-inbox) .dm-global-header{left:50%;right:auto;width:min(960px,calc(100% - 24px));transform:translateX(-50%)}
+            .dm-team-inbox{max-width:960px!important;width:100%;margin:0 auto!important;padding:8px 0 20px!important}
+            .dm-team-inbox .dm-section{border-color:#DBE8F4;border-radius:18px;box-shadow:0 8px 24px -14px rgba(31,80,50,.25)}
+            .dm-team-inbox-nav{position:fixed;left:50%;right:auto;bottom:8px;z-index:100;width:min(460px,calc(100% - 24px));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);border:1px solid #DBE8F4;border-radius:14px;background:rgba(255,255,255,.97);box-shadow:0 10px 28px rgba(15,31,51,.12);backdrop-filter:blur(12px)}
+            .dm-team-inbox-nav a{display:flex;min-width:0;min-height:48px;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:9px;color:#526478;font-size:11px;text-decoration:none}
+            .dm-team-inbox-nav a[aria-current=page]{background:#F0FDF4;color:#15803D;font-weight:700}
+            .dm-team-inbox-nav svg{width:19px;height:19px;flex:none}
+            @media(max-width:640px){.dm-team-inbox{padding-inline:12px!important}.dm-team-inbox-nav{bottom:6px}}
+            @media(prefers-reduced-motion:reduce){.dm-team-inbox-nav{backdrop-filter:none}}
+        </style>
+    @endif
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
-    <div class="dm-home dm-inbox-page {{ $open ? 'dm-inbox-page-has-open' : '' }}">
+    <div class="dm-home dm-inbox-page {{ $open ? 'dm-inbox-page-has-open' : '' }} {{ $isTeamInbox ? 'dm-team-inbox' : '' }}">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
                 @if (session('conversation_status'))<p class="dm-note" role="status">{{ session('conversation_status') }}</p>@endif
         @if (session('conversation_error'))<p class="dm-note dm-note-error" role="alert">{{ session('conversation_error') }}</p>@endif
@@ -271,6 +300,26 @@
             </div>
         @endif
     </div>
+    @if ($isTeamInbox)
+        <nav class="dm-team-inbox-nav" aria-label="Main">
+            <a href="{{ url('/team') }}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>
+                <span>Home</span>
+            </a>
+            <a href="{{ url('/team/daily-updates') }}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2M8 12h8M8 16h5"/></svg>
+                <span>Daily</span>
+            </a>
+            <a href="{{ url('/team/inbox') }}" aria-current="page">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM4 14h5l1 3h4l1-3h5"/></svg>
+                <span>Inbox</span>
+            </a>
+            <a href="{{ url('/team/my-profile') }}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"/></svg>
+                <span>Settings</span>
+            </a>
+        </nav>
+    @endif
     <script>
         (function () {
             var thread = document.getElementById('dm-thread');

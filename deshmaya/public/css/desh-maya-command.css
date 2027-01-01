@@ -998,3 +998,14 @@ html{scrollbar-gutter:stable}
 .fi-simple-header .fi-logo{font-weight:800;letter-spacing:-.03em;color:#0b0b0f}
 .fi-simple-main .fi-input-wrp{border-radius:10px!important;min-height:52px}
 .fi-simple-main .fi-btn{background:#0a0a0a!important;color:#fff!important;border-radius:10px!important;min-height:52px;font-weight:600}
+
+/* Consistent staff identity label in the shared panel header */
+.dm-gh-meta small{display:flex!important;align-items:center;gap:4px;letter-spacing:0!important;text-transform:none!important}
+.dm-gh-designation-icon{width:13px;height:13px;flex:none;color:#64748b}
+.dm-gh-designation{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dm-gh-company{flex:none;color:#15803d;font-weight:700}
+@media(max-width:480px){
+ .dm-gh-meta{min-width:0}
+ .dm-gh-meta strong{max-width:calc(100vw - 126px)}
+ .dm-gh-meta small{max-width:calc(100vw - 126px);font-size:10px}
+}

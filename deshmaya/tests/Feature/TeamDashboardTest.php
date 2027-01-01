@@ -50,7 +50,10 @@ class TeamDashboardTest extends TestCase
             ->assertSee('<strong class="tm-employee-name"><span class="tm-employee-name-text">Bably</span><span class="tm-name-badge" aria-hidden="true">', false)
             ->assertSee('id="tm-verified-badge"', false)
             ->assertSee('href="#tm-verified-badge"', false)
-            ->assertSee('<small>Software Engineer</small>', false)
+            ->assertSee('Software Engineer')
+            ->assertSee('at DeshMaya')
+            ->assertSee('tm-designation-icon', false)
+            ->assertSee('tm-avatar-ring-spin', false)
             ->assertDontSee('<small>Team Member</small>', false)
             ->assertSee('value="Software Engineer"', false)
             ->assertSee("What's on your mind today?", false)
@@ -281,6 +284,8 @@ class TeamDashboardTest extends TestCase
             ->assertSee($earlierMessage)
             ->assertSee($messageText)
             ->assertSee('id="dm-thread"', false)
+            ->assertSee('class="dm-team-inbox-nav"', false)
+            ->assertSee('body:has(.dm-team-inbox) .fi-sidebar', false)
             ->assertSee('Attach any file type', false)
             ->assertSee('type="file" name="attachments[]"', false);
     }

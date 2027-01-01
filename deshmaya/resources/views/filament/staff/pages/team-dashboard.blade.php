@@ -43,16 +43,24 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-wrap{max-width:960px;margin:0 auto;padding:16px 16px calc(100px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
 .tm-svg-defs{position:absolute;width:0;height:0;overflow:hidden}
 .tm-header{position:sticky;top:0;z-index:4;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid #DBE8F4;border-radius:18px;background:linear-gradient(135deg,#fff,#E0F2FE 60%,#DCFCE7);box-shadow:0 10px 24px -16px rgba(3,105,161,.45)}
-.tm-identity{display:flex;align-items:center;gap:10px;min-width:0}
+.tm-identity{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
 .tm-avatar{width:40px;height:40px;border-radius:50%;background:#E0F2FE;color:#14532D;display:grid;place-items:center;font-weight:700;overflow:hidden;flex:none}
 .tm-avatar img{width:100%;height:100%;object-fit:cover}
+.tm-profile-avatar{position:relative;overflow:visible;background:transparent;isolation:isolate}
+.tm-profile-avatar:before{content:"";position:absolute;inset:-2px;z-index:0;border-radius:50%;background:conic-gradient(from 0deg,#00A63E,#A7F3D0 72deg,#fff 144deg,#22C55E 216deg,#00A63E 288deg,#A7F3D0 324deg,#00A63E);box-shadow:0 3px 10px rgba(21,128,61,.2);animation:tm-avatar-ring-spin 5s linear infinite}
+.tm-profile-avatar img,.tm-profile-avatar .tm-avatar-initials{position:relative;z-index:1;width:100%;height:100%;border:2px solid #fff;border-radius:50%;object-fit:cover}
+.tm-avatar-initials{display:grid;place-items:center;background:#E0F2FE;color:#14532D;font-weight:700}
+@keyframes tm-avatar-ring-spin{to{transform:rotate(360deg)}}
 .tm-identity-copy{min-width:0}
 .tm-identity-copy strong{display:flex;align-items:center;gap:5px;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tm-employee-name-text{min-width:0;overflow-wrap:anywhere}
 .tm-identity-copy .tm-employee-name-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tm-name-badge{width:22px;height:22px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.tm-name-badge{width:16px;height:16px;flex:none;display:inline-flex;align-items:center;justify-content:center}
 .tm-name-badge svg{display:block;width:100%;height:100%;overflow:visible}
-.tm-identity-copy small{display:block;font-size:11px;color:#4A5B70}
+.tm-identity-copy small{display:flex;align-items:center;gap:4px;min-width:0;font-size:11px;color:#4A5B70;white-space:nowrap}
+.tm-designation-icon{width:14px;height:14px;flex:none;color:#64748B}
+.tm-designation-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tm-company-label{flex:none;color:#15803D;font-weight:600}
 .tm-controls{display:flex;align-items:center;gap:8px;flex:none}
 .tm-control-form{position:relative;margin:0}
 .tm-control-form[data-attendance-toggle]{z-index:1}
@@ -259,7 +267,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
     .tm-signout-card{align-items:flex-start;flex-direction:column}
     .tm-signout-form,.tm-signout-button{width:100%}
 }
-@media(prefers-reduced-motion:reduce){.tm-switch-track,.tm-switch-knob,.tm-switch-tooltip{transition:none}}
+@media(prefers-reduced-motion:reduce){.tm-switch-track,.tm-switch-knob,.tm-switch-tooltip{transition:none}.tm-profile-avatar:before{animation:none}}
 </style>
 <div class="td tm-dashboard" data-team-dashboard x-data="{view:@js($initialView)}">
   <svg class="tm-svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
@@ -290,8 +298,12 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
   <main class="tm-wrap">
     <header class="tm-header">
       <div class="tm-identity">
-        <span class="tm-avatar">@if($me['photo'])<img src="{{ $me['photo'] }}" alt="" loading="lazy" decoding="async">@else{{ $me['initials'] }}@endif</span>
-        <div class="tm-identity-copy"><strong class="tm-employee-name"><span class="tm-employee-name-text">{{ $me['name'] }}</span><span class="tm-name-badge" aria-hidden="true"><svg viewBox="0 0 72 72"><use href="#tm-verified-badge"/></svg></span></strong><small>{{ $me['designation'] }}</small></div>
+        <span class="tm-avatar tm-profile-avatar">@if($me['photo'])<img src="{{ $me['photo'] }}" alt="" loading="lazy" decoding="async">@else<span class="tm-avatar-initials">{{ $me['initials'] }}</span>@endif</span>
+        <div class="tm-identity-copy"><strong class="tm-employee-name"><span class="tm-employee-name-text">{{ $me['name'] }}</span><span class="tm-name-badge" aria-hidden="true"><svg viewBox="0 0 72 72"><use href="#tm-verified-badge"/></svg></span></strong>
+          @if(filled($me['designation']))
+            <small><svg class="tm-designation-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></svg><span class="tm-designation-text">{{ $me['designation'] }}</span><span class="tm-company-label">at DeshMaya</span></small>
+          @endif
+        </div>
       </div>
       <div class="tm-controls">
         @if($checkedIn)
@@ -463,7 +475,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
                         <li>
                           <b>{{ $asset['title'] }}</b>
                           @if(filled($asset['note']))<div>{{ $asset['note'] }}</div>@endif
-                          @if(filled($asset['url']))<a href="{{ $asset['url'] }}" target="_blank" rel="noopener noreferrer">Open resource</a>@endif
+                          @if(filled($asset['url']))<a href="{{ $asset['url'] }}" target="_blank" rel="noopener noreferrer" aria-label="Open {{ $asset['title'] }} (opens in new tab)">Open resource (opens in new tab)</a>@endif
                         </li>
                       @endforeach
                     </ul>
