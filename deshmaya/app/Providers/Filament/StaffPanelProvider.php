@@ -67,9 +67,8 @@ abstract class StaffPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Green,
             ])
-            // Dark mode is Filament native (user-menu switcher, stored
-            // by Filament as localStorage "theme"); light by default.
-            ->darkMode()
+            // Keep staff and operations dashboards in light mode.
+            ->darkMode(false)
             ->defaultThemeMode(ThemeMode::Light)
             ->login(\App\Filament\Auth\SyncRedirectLogin::class)
             ->passwordReset()
@@ -245,8 +244,7 @@ var langBtn=document.getElementById("dm-lang-toggle");
 if(langBtn){langBtn.setAttribute("aria-label",lang==="bn"?"Switch to English":"Switch to Bangla");
 langBtn.addEventListener("click",function(){lang=lang==="bn"?"en":"bn";applyLang(lang);
 langBtn.setAttribute("aria-label",lang==="bn"?"Switch to English":"Switch to Bangla");});}
-var darkBtn=document.getElementById("dm-dark-toggle");
-if(darkBtn)darkBtn.setAttribute("aria-pressed",document.documentElement.classList.contains("dark")?"true":"false");}
+}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",dmWireMenu);else dmWireMenu();
 /* Keyboard: g then h/t/i, ? help, Esc close. Never while typing. */
 var gAt=0;
@@ -267,7 +265,7 @@ if(k==="h"){location.href=HOME;}else if(k==="t"){location.href=TASKS;}else if(k=
                             ? '<a href="'.url('/operations/assign-board').'" data-en="Create task" data-bn="কাজ তৈরি">Create task</a><a href="'.url('/operations/action-centre').'" data-en="Action Centre" data-bn="অ্যাকশন সেন্টার">Action Centre</a><a href="'.url('/operations/work-intake').'" data-en="Work Intake" data-bn="কাজের তালিকা">Work Intake</a><a href="'.url('/operations/employees').'" data-en="Employees" data-bn="কর্মী">Employees</a><a href="'.url('/operations/attendance').'" data-en="Attendance" data-bn="উপস্থিতি">Attendance</a><a href="'.url('/operations/payments').'" data-en="Payments" data-bn="পেমেন্ট">Payments</a><a href="'.url('/operations/salary-payroll').'" data-en="Salary" data-bn="বেতন">Salary</a><a href="'.url('/operations/reports').'" data-en="Reports" data-bn="রিপোর্ট">Reports</a><a href="'.url('/operations/identity-branding').'" data-en="Settings" data-bn="সেটিংস">Settings</a>'
                             : '<a href="'.$home.'" data-en="Home" data-bn="হোম">Home</a>'.($isOm ? '<a href="'.url('/operations/my-tasks').'">My tasks</a>' : '<a href="'.$roleUrl.'">'.$roleLabel.'</a>').'<a href="'.$inboxUrl.'" data-en="Inbox" data-bn="ইনবক্স">Inbox</a><a href="'.url($base.'/daily-updates').'" data-en="Daily update" data-bn="দৈনিক আপডেট">Daily update</a><a href="'.$tasksUrl.'" data-en="My tasks" data-bn="আমার কাজ">My tasks</a><a href="'.$checkinUrl.'" data-en="Attendance" data-bn="উপস্থিতি">Attendance</a>')
                         .'<button type="button" id="dm-lang-toggle">বাংলা / English</button>'
-                        .'<button type="button" id="dm-dark-toggle" aria-pressed="false" data-en="Dark mode" data-bn="ডার্ক মোড" onclick="var d=document.documentElement.classList.toggle(\'dark\');this.setAttribute(\'aria-pressed\',d?\'true\':\'false\');try{localStorage.setItem(\'theme\',d?\'dark\':\'light\');localStorage.removeItem(\'dmDark\')}catch(e){}">Dark mode</button><form method="POST" action="'.url($base.'/logout').'"><input type="hidden" name="_token" value="'.csrf_token().'"><button type="submit">Sign out</button></form></div>'
+                        .'<form method="POST" action="'.url($base.'/logout').'"><input type="hidden" name="_token" value="'.csrf_token().'"><button type="submit">Sign out</button></form></div>'
                         .'<div class="dm-fab-wrap"><div class="dm-fab-menu" id="dm-fab-menu" role="region" aria-label="Quick actions">'
                         .($isOmUser
                             ? '<a href="'.url('/operations/assign-board').'">+ Create task</a><a href="'.url('/operations/attendance').'">◷ Check-in</a>'

@@ -473,13 +473,14 @@ class OmSharedImprovementsTest extends TestCase
             'aria-controls="dm-fab-menu"',
             'aria-label="Mark read: ',
             'aria-label="Working on: ',
-            'id="dm-dark-toggle" aria-pressed="false"',
             'function dmWireMenu()',
             'document.readyState==="loading"',
             '"Switch to English"',
         ] as $needle) {
             $this->assertStringContainsString($needle, $chrome, $needle);
         }
+        $this->assertStringContainsString('->darkMode(false)', $chrome);
+        $this->assertStringNotContainsString('id="dm-dark-toggle"', $chrome);
     }
 
     public function test_dashboard_tables_have_captions_and_summary_context(): void

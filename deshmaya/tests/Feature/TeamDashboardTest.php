@@ -3,9 +3,10 @@
 namespace Tests\Feature;
 
 use App\Enums\StaffRole;
+use App\Filament\Staff\Pages\TeamDashboard;
 use App\Models\Task;
 use App\Models\User;
-use App\Filament\Staff\Pages\TeamDashboard;
+use App\Services\ConversationService;
 use Carbon\Carbon;
 use Database\Seeders\StaffUsersSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,8 +29,8 @@ class TeamDashboardTest extends TestCase
     public function test_team_dashboard_shows_design_features_with_real_task(): void
     {
         $user = User::factory()->create(['name' => 'Bably']);
-        $user->forceFill(['role' => StaffRole::TeamMember, 'designation' => 'Test Designation'])->save();
-        Task::create([
+        $user->forceFill(['role' => StaffRole::TeamMember, 'designation' => 'Software Engineer'])->save();
+        $task = Task::create([
             'title' => 'Update product photos',
             'assigned_to' => $user->id,
             'status' => 'in_progress',
@@ -41,12 +42,20 @@ class TeamDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('data-team-dashboard', false)
             ->assertSee('body:has([data-team-dashboard]) .dm-global-header', false)
+            ->assertSee('body:has([data-team-dashboard]) .fi-main{max-width:none!important;width:100%!important;margin:0!important;padding:0!important;transform:none!important;animation:none!important}', false)
             ->assertSee('<strong>Bably</strong>', false)
-            ->assertSee('<small>Team Member</small>', false)
-            ->assertSee('value="Team Member"', false)
+            ->assertSee('<small>Software Engineer</small>', false)
+            ->assertDontSee('<small>Team Member</small>', false)
+            ->assertSee('value="Software Engineer"', false)
             ->assertSee("What's on your mind today?", false)
             ->assertSee('Weekly goal')
             ->assertSee('Update product photos')
+            ->assertSee('Assigned: '.$task->assigned_at->copy()->setTimezone('Asia/Dhaka')->format('d M, h:i A'), false)
+            ->assertSee('class="tm-task-assigned"', false)
+            ->assertSee('Update progress')
+            ->assertSee('Submit for review')
+            ->assertSee('name="progress"', false)
+            ->assertSee('Save progress')
             ->assertSee("Today's update", false)
             ->assertSee('M6 9a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4', false)
             ->assertSee('Inbox')
@@ -54,6 +63,31 @@ class TeamDashboardTest extends TestCase
             ->assertSee('Sign out')
             ->assertSee('tm-signout-card', false)
             ->assertDontSee('tm-shortcuts', false);
+    }
+
+    public function test_assignment_timestamp_updates_when_task_is_reassigned(): void
+    {
+        $firstAssignment = Carbon::parse('2027-01-01 03:00:00', 'UTC');
+        Carbon::setTestNow($firstAssignment);
+
+        try {
+            $firstAssignee = User::factory()->create();
+            $nextAssignee = User::factory()->create();
+            $task = Task::create([
+                'title' => 'Reassigned task',
+                'assigned_to' => $firstAssignee->id,
+            ]);
+
+            $this->assertSame($firstAssignment->timestamp, $task->assigned_at->timestamp);
+
+            $reassignment = $firstAssignment->copy()->addHour();
+            Carbon::setTestNow($reassignment);
+            $task->update(['assigned_to' => $nextAssignee->id]);
+
+            $this->assertSame($reassignment->timestamp, $task->fresh()->assigned_at->timestamp);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_weekly_progress_includes_all_seven_days_through_friday(): void
@@ -132,6 +166,49 @@ class TeamDashboardTest extends TestCase
             'status' => 'submitted',
             'proof_note' => 'Updated the catalog photos as requested.',
         ]);
+    }
+
+    public function test_team_member_can_update_progress_on_an_in_progress_task(): void
+    {
+        $user = User::factory()->create();
+        $user->forceFill(['role' => StaffRole::TeamMember])->save();
+        $task = Task::create([
+            'title' => 'Update product photos',
+            'assigned_to' => $user->id,
+            'status' => 'in_progress',
+            'progress_percent' => 10,
+        ]);
+
+        $this->actingAs($user)->post(route('tasks.transition', $task), [
+            'task_id' => $task->id,
+            'status' => 'in_progress',
+            'progress' => 65,
+        ])->assertRedirect()->assertSessionHas('task_status');
+
+        $this->assertDatabaseHas('tasks', [
+            'id' => $task->id,
+            'status' => 'in_progress',
+            'progress_percent' => 65,
+        ]);
+    }
+
+    public function test_team_inbox_message_preview_and_open_message_are_readable(): void
+    {
+        $user = User::factory()->create();
+        $user->forceFill(['role' => StaffRole::TeamMember])->save();
+        $sender = User::factory()->create();
+        $sender->forceFill(['role' => StaffRole::TeamMember])->save();
+        $conversations = app(ConversationService::class);
+        $conversation = $conversations->directBetween($user, $sender);
+        $messageText = 'Please review the updated product details and confirm whether the shipment can proceed today.';
+        $conversations->send($sender, $conversation, $messageText);
+
+        $this->actingAs($user)->get('/team')
+            ->assertOk()
+            ->assertSee($messageText)
+            ->assertSee('class="tm-message-body"', false)
+            ->assertSee('-webkit-line-clamp:3', false)
+            ->assertSee('font-size:16px', false);
     }
 
     public function test_other_staff_cannot_open_team_panel(): void

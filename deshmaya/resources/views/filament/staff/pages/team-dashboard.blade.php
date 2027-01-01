@@ -32,7 +32,7 @@ body:has([data-team-dashboard]) .dm-fab-wrap,
 body:has([data-team-dashboard]) .dm-shortcut-help{display:none!important}
 body:has([data-team-dashboard]) .fi-layout{display:block!important}
 body:has([data-team-dashboard]) .fi-main-ctn{display:block!important;width:100%!important;margin:0!important;grid-column:1/-1!important}
-body:has([data-team-dashboard]) .fi-main{max-width:none!important;width:100%!important;margin:0!important;padding:0!important}
+body:has([data-team-dashboard]) .fi-main{max-width:none!important;width:100%!important;margin:0!important;padding:0!important;transform:none!important;animation:none!important}
 body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!important;padding:0!important}
 .td{min-height:100dvh;background:#F2F8FD;color:#17261D;font-family:Arial,"Segoe UI",Roboto,Helvetica,sans-serif}
 .td *{box-sizing:border-box}
@@ -101,11 +101,13 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-task-title,.tm-task-brief{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tm-task-title{font-size:14px;font-weight:600}
 .tm-task-brief{margin-top:3px;color:#64748B;font-size:12px}
+.tm-task-meta{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;color:#64748B;font-size:12px}
+.tm-task-meta>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm-task-assigned{color:#64748B;font-size:11px;line-height:1.2}
 .tm-view-button{width:32px;height:32px;min-height:32px;flex:none;padding:0;border:0;border-radius:8px;background:transparent;color:#64748B;display:flex;align-items:center;justify-content:center}
 .tm-view-button:hover{background:#F1F5F9;color:#0F172A}
 .tm-view-button svg{width:18px;height:18px}
 .tm-task-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-.tm-task-meta{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#64748B;font-size:12px}
 .tm-status-wrap{position:relative;flex:none}
 .tm-status-trigger{display:flex;align-items:center;gap:6px;min-height:36px;padding:0 4px;border:0;border-radius:8px;background:transparent;color:#17261D;font-size:12px;font-weight:600}
 .tm-status-trigger:hover{background:#F1F5F9}
@@ -132,15 +134,16 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-task-detail-progress span{display:flex;justify-content:space-between;color:#475569;font-size:12px}
 .tm-task-detail-progress div{height:6px;margin-top:6px;border-radius:6px;background:#E2E8F0;overflow:hidden}
 .tm-task-detail-progress i{display:block;height:100%;border-radius:inherit;background:#1D6FE0}
-.tm-task-proof-form{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.tm-task-proof-form,.tm-task-progress-form{display:flex;flex-direction:column;gap:10px;margin-top:16px}
 .tm-task-proof-form label{display:flex;flex-direction:column;gap:6px;color:#475569;font-size:13px}
-.tm-task-proof-form input,.tm-task-proof-form textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid #CBD5E1;border-radius:9px;background:#fff;color:#17261D}
+.tm-task-progress-form label{display:flex;flex-direction:column;gap:6px;color:#475569;font-size:13px}
+.tm-task-proof-form input,.tm-task-proof-form textarea,.tm-task-progress-form input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #CBD5E1;border-radius:9px;background:#fff;color:#17261D}
 .tm-task-proof-form textarea{min-height:90px;resize:vertical}
 .tm-task-proof-form small{color:#64748B;font-size:12px}
-.tm-task-proof-form button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#1D6FE0;color:#fff;font-weight:600}
-.td .tm-task-proof-form button[type=submit],
-.td .tm-task-proof-form button[type=submit]:hover,
-.td .tm-task-proof-form button[type=submit]:active{background:#15803D!important;color:#fff!important;border:0!important;box-shadow:0 8px 16px -10px rgba(21,128,61,.55)!important}
+.tm-task-proof-form button,.tm-task-progress-form button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#1D6FE0;color:#fff;font-weight:600}
+.td .tm-task-proof-form button[type=submit],.td .tm-task-progress-form button[type=submit],
+.td .tm-task-proof-form button[type=submit]:hover,.td .tm-task-progress-form button[type=submit]:hover,
+.td .tm-task-proof-form button[type=submit]:active,.td .tm-task-progress-form button[type=submit]:active{background:#15803D!important;color:#fff!important;border:0!important;box-shadow:0 8px 16px -10px rgba(21,128,61,.55)!important}
 .tm-muted{color:#4A5B70;font-size:13px}
 .tm-blue-card{background:linear-gradient(135deg,#0B3A82,#1D6FE0);color:#fff;border:0}
 .tm-blue-card p{margin:4px 0 0;font-size:12px}
@@ -156,13 +159,16 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-alert-success{border-left:4px solid #15803D}
 .tm-alert-error{color:#B42318}
 .tm-message-list{display:flex;flex-direction:column;gap:8px}
-.tm-message{width:100%;min-height:72px;padding:10px 14px;border:1px solid #DBE8F4;border-radius:14px;background:#fff;display:flex;align-items:center;gap:12px;text-align:left;color:#17261D}
+.tm-message{width:100%;min-height:88px;padding:14px;border:1px solid #C3D2C6;border-radius:14px;background:#fff;box-shadow:0 2px 8px rgba(15,31,51,.08);display:flex;align-items:flex-start;gap:12px;text-align:left;color:#17261D}
+.tm-message:hover,.tm-message:focus-visible{border-color:#94A3B8;background:#F8FAFC}
+.tm-message:focus-visible{outline:2px solid #15803D;outline-offset:2px}
 .tm-message-copy{flex:1;min-width:0}
-.tm-message-copy b,.tm-message-copy span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tm-message-copy span{margin-top:3px;color:#4A5B70;font-size:12px}
-.tm-message-time{color:#4A5B70;font-size:11px}
+.tm-message-copy b{display:block;overflow-wrap:anywhere;color:#0F172A;font-size:15px}
+.tm-message-copy span{display:-webkit-box;overflow:hidden;margin-top:4px;color:#334155;font-size:14px;line-height:1.5;overflow-wrap:anywhere;white-space:normal;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.tm-message-time{flex:none;color:#334155;font-size:12px;font-weight:600;white-space:nowrap}
 .tm-modal{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:16px;background:rgba(10,30,18,.4)}
-.tm-modal-card{width:100%;max-width:480px;max-height:85dvh;overflow:auto;padding:18px 20px calc(20px + env(safe-area-inset-bottom,0px));border-radius:20px 20px 0 0;background:#fff}
+.tm-modal-card{width:100%;max-width:640px;max-height:85dvh;overflow:auto;padding:22px 24px calc(20px + env(safe-area-inset-bottom,0px));border-radius:20px 20px 0 0;background:#fff}
+.tm-message-body{margin:18px 0;color:#17261D;font-size:16px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
 .tm-modal-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .tm-modal-head button{width:44px;height:44px;border:1px solid #C3D2C6;border-radius:10px;background:#fff}
 .tm-reply-form{display:flex;gap:8px;margin-top:12px}
@@ -193,6 +199,14 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
     .tm-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
     .tm-settings-grid{grid-template-columns:1fr 1fr}
     .tm-nav{left:50%;right:auto;bottom:12px;width:min(460px,calc(100% - 32px));transform:translateX(-50%);border:1px solid #DBE8F4;border-radius:14px}
+    .tm-modal{align-items:center}
+    .tm-modal-card{border-radius:20px}
+    .tm-control-form:not([data-attendance-toggle]) .tm-icon-button,
+    .tm-control-form:not([data-attendance-toggle]) .tm-icon-button:hover,
+    .tm-control-form:not([data-attendance-toggle]) .tm-icon-button:active,
+    .tm-control-form[data-attendance-toggle] .tm-switch,
+    .tm-control-form[data-attendance-toggle] .tm-switch:hover,
+    .tm-control-form[data-attendance-toggle] .tm-switch:active{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
 }
 @media(max-width:520px){
     .tm-wrap{padding-left:12px;padding-right:12px}
@@ -306,7 +320,10 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
               </button>
             </div>
             <div class="tm-task-controls">
-              <div class="tm-task-meta">{{ $task['meta'] }}</div>
+              <div class="tm-task-meta">
+                <span>{{ $task['meta'] }}</span>
+                <small class="tm-task-assigned">Assigned: {{ $task['assigned_at'] ?? 'Time unavailable' }}</small>
+              </div>
               @if(in_array($task['status'], ['new', 'accepted', 'in_progress', 'blocked', 'rework'], true))
                 <div class="tm-status-wrap" x-on:click.outside="menuOpen=false">
                   <button type="button" class="tm-status-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="Change task status, current: {{ $task['label'] }}" x-bind:aria-expanded="menuOpen.toString()" x-on:click="menuOpen=!menuOpen">
@@ -326,8 +343,11 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
                         <button type="submit" class="tm-status-option" role="menuitem"><span class="tm-status-option-dot tm-status-option-progress" aria-hidden="true"></span>In progress</button>
                       </form>
                     @endif
+                    @if($task['status'] === 'in_progress')
+                      <button type="button" class="tm-status-option" role="menuitem" x-on:click="menuOpen=false;open=true"><span class="tm-status-option-dot tm-status-option-progress" aria-hidden="true"></span>Update progress</button>
+                    @endif
                     @if(in_array($task['status'], ['accepted', 'in_progress'], true))
-                      <button type="button" class="tm-status-option" role="menuitem" x-on:click="menuOpen=false;open=true"><span class="tm-status-option-dot tm-status-option-review" aria-hidden="true"></span>Review</button>
+                      <button type="button" class="tm-status-option" role="menuitem" x-on:click="menuOpen=false;open=true"><span class="tm-status-option-dot tm-status-option-review" aria-hidden="true"></span>Submit for review</button>
                     @endif
                   </div>
                 </div>
@@ -369,6 +389,16 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
                     <span><b>Progress</b><b>{{ $task['progress_percent'] }}%</b></span>
                     <div role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $task['progress_percent'] }}"><i style="width:{{ $task['progress_percent'] }}%"></i></div>
                   </div>
+                @endif
+                @if($task['status'] === 'in_progress')
+                  <form class="tm-task-progress-form" method="POST" action="{{ route('tasks.transition', $task['id']) }}">@csrf
+                    <input type="hidden" name="task_id" value="{{ $task['id'] }}">
+                    <input type="hidden" name="status" value="in_progress">
+                    <label>Work progress (%)
+                      <input type="number" name="progress" min="0" max="100" step="1" value="{{ $reopenTaskDetails && is_scalar(old('progress')) ? old('progress') : $task['progress_percent'] }}" required>
+                    </label>
+                    <button type="submit">Save progress</button>
+                  </form>
                 @endif
                 @if(in_array($task['status'], ['accepted', 'in_progress'], true))
                   <form class="tm-task-proof-form" method="POST" action="{{ route('tasks.transition', $task['id']) }}">@csrf
@@ -439,7 +469,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
           <div class="tm-modal" x-show="openMessage === {{ (int) $message['id'] }}" x-cloak x-on:click.self="openMessage=null" x-on:keydown.escape.window="openMessage=null">
             <section class="tm-modal-card" role="dialog" aria-modal="true" aria-label="Message from {{ $message['from'] }}">
               <div class="tm-modal-head"><div><b>{{ $message['from'] }}</b><div class="tm-message-time">{{ $message['time'] }}</div></div><button type="button" aria-label="Close message" x-on:click="openMessage=null">Close</button></div>
-              <p style="font-size:14px;line-height:1.7">{{ $message['text'] }}</p>
+              <p class="tm-message-body">{{ $message['text'] }}</p>
               <form class="tm-reply-form" method="POST" action="{{ route('conversations.messages.store', $message['id']) }}">@csrf
                 <input name="body" required placeholder="Write a reply" aria-label="Write a reply">
                 <button type="submit">Send</button>

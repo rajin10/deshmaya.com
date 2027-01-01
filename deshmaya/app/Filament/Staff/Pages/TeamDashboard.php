@@ -2,7 +2,6 @@
 
 namespace App\Filament\Staff\Pages;
 
-use App\Enums\StaffRole;
 use App\Models\Conversation;
 use App\Models\DailyUpdate;
 use App\Models\Task;
@@ -74,7 +73,7 @@ class TeamDashboard extends Dashboard
             'name' => $user->name,
             'first' => str($user->name)->before(' ')->toString(),
             'initials' => str($user->name)->explode(' ')->take(2)->map(fn ($p) => strtoupper(substr($p, 0, 1)))->implode(''),
-            'designation' => StaffRole::TeamMember->label(),
+            'designation' => $user->designation,
             'email' => $user->email,
             'phone' => $user->phone,
             'photo' => $user->photo_path ? asset('storage/'.$user->photo_path) : null,
@@ -122,6 +121,7 @@ class TeamDashboard extends Dashboard
             'id' => $t->id,
             'name' => $t->title,
             'brief' => $t->brief,
+            'assigned_at' => $t->assigned_at?->copy()->setTimezone($tz)->format('d M, h:i A'),
             'meta' => ucfirst((string) $t->priority).' priority'.($t->due_at ? ', due '.$t->due_at->copy()->setTimezone($tz)->format('d M, h:i A') : ''),
             'status' => $t->status,
             'label' => match ($t->status) {

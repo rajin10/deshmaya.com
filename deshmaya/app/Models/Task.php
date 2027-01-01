@@ -19,6 +19,18 @@ class Task extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (Task $task): void {
+            if ($task->assigned_to !== null && $task->assigned_at === null) {
+                $task->assigned_at = now();
+            }
+        });
+
+        static::updating(function (Task $task): void {
+            if ($task->isDirty('assigned_to')) {
+                $task->assigned_at = now();
+            }
+        });
+
         // V131: legacy 'Submitted'/'Accepted' variant save hole
         // canonical status ei thakbe (QuoteRequest er motoi).
         static::saving(function (Task $task): void {
@@ -40,6 +52,7 @@ class Task extends Model
     {
         return [
             'planned_start_at' => 'datetime', 'due_at' => 'datetime',
+            'assigned_at' => 'datetime',
             'started_at' => 'datetime', 'submitted_at' => 'datetime',
             'completed_at' => 'datetime', 'progress_percent' => 'integer',
         ];
