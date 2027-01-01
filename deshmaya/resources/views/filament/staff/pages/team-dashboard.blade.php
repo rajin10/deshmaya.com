@@ -41,6 +41,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .td [x-cloak]{display:none!important}
 .tm-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .tm-wrap{max-width:960px;margin:0 auto;padding:16px 16px calc(100px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
+.tm-svg-defs{position:absolute;width:0;height:0;overflow:hidden}
 .tm-header{position:sticky;top:0;z-index:4;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid #DBE8F4;border-radius:18px;background:linear-gradient(135deg,#fff,#E0F2FE 60%,#DCFCE7);box-shadow:0 10px 24px -16px rgba(3,105,161,.45)}
 .tm-identity{display:flex;align-items:center;gap:10px;min-width:0}
 .tm-avatar{width:40px;height:40px;border-radius:50%;background:#E0F2FE;color:#14532D;display:grid;place-items:center;font-weight:700;overflow:hidden;flex:none}
@@ -49,8 +50,8 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-identity-copy strong{display:flex;align-items:center;gap:5px;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tm-employee-name-text{min-width:0;overflow-wrap:anywhere}
 .tm-identity-copy .tm-employee-name-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tm-name-badge{width:16px;height:16px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#15803D;color:#fff}
-.tm-name-badge svg{width:11px;height:11px}
+.tm-name-badge{width:22px;height:22px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.tm-name-badge svg{display:block;width:100%;height:100%;overflow:visible}
 .tm-identity-copy small{display:block;font-size:11px;color:#4A5B70}
 .tm-controls{display:flex;align-items:center;gap:8px;flex:none}
 .tm-control-form{position:relative;margin:0}
@@ -92,12 +93,16 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-stat span{font-size:12px;color:#4A5B70}
 .tm-task-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .tm-task-heading h2{margin:0}
-.tm-date-picker{width:160px;min-height:40px;padding:8px 10px;border:1px solid #C3D2C6;border-radius:8px;background:#fff;color:#17261D}
-.tm-days{display:flex;gap:6px;overflow-x:auto;margin:10px 0;padding-bottom:4px}
-.tm-day{min-width:56px;padding:6px 4px;border:1px solid #DBE8F4;border-radius:12px;background:#fff;color:#17261D;text-align:center;text-decoration:none}
-.tm-day small{display:block;font-size:11px;color:#4A5B70}
-.tm-day[aria-current="date"],.tm-day.active{background:#15803D;color:#fff}
-.tm-day.active small{color:#fff}
+.tm-date-picker{width:136px;min-height:34px;padding:5px 10px;border:1px solid #E2E8E3;border-radius:999px;background:#F8FBF8;color:#17261D;font-size:12px;box-shadow:0 1px 3px rgba(15,31,51,.05)}
+.tm-date-picker:focus-visible{outline:2px solid #86EFAC;outline-offset:2px;border-color:#15803D}
+.tm-date-picker::-webkit-calendar-picker-indicator{margin:0;padding:0 1px;border:0;border-radius:0;background:transparent;box-shadow:none;cursor:pointer;opacity:.72}
+.tm-days{display:flex;gap:6px;overflow-x:auto;margin:8px 0;padding:2px 0 4px}
+.tm-day{display:grid;flex:none;align-content:center;gap:2px;width:48px;min-width:48px;height:46px;padding:4px;border:1px solid #E2E8E3;border-radius:999px;background:#fff;color:#17261D;text-align:center;text-decoration:none;transition:background .15s ease,border-color .15s ease,transform .15s ease}
+.tm-day:hover{transform:translateY(-1px);border-color:#BBF7D0;background:#F0FDF4}
+.tm-day small{display:block;font-size:10px;line-height:1.1;color:#64748B}
+.tm-day b{font-size:13px;line-height:1.1}
+.tm-day[aria-current="date"],.tm-day.active{border-color:#15803D;background:#15803D;color:#fff;box-shadow:0 3px 8px rgba(21,128,61,.18)}
+.tm-day.active small{color:#DCFCE7}
 .tm-task-list{display:flex;flex-direction:column;gap:8px;padding:0;margin:0;list-style:none}
 .tm-task{position:relative;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #EDF0F4;border-radius:18px;background:#fff;box-shadow:0 1px 2px rgba(15,31,51,.05),0 10px 30px -18px rgba(15,31,51,.22)}
 .tm-task-top{display:flex;align-items:center;gap:8px;min-width:0}
@@ -133,21 +138,26 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 .tm-task-description{margin:8px 0 0;color:#334155;font-size:14px;line-height:1.65;overflow-wrap:anywhere;white-space:pre-line}
 .tm-task-detail-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .tm-task-detail-meta span{padding:5px 9px;border:1px solid #E2E8F0;border-radius:999px;color:#475569;font-size:12px}
+.tm-task-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:12px}
+.tm-task-detail-grid div{padding:9px 10px;border:1px solid #EDF0F4;border-radius:10px;background:#FAFCFB}
+.tm-task-detail-grid dt{color:#64748B;font-size:11px}
+.tm-task-detail-grid dd{margin:3px 0 0;color:#17261D;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.tm-task-detail-section{margin-top:14px}
+.tm-task-detail-section h3{margin:0 0 7px;color:#334155;font-size:12px;font-weight:700}
+.tm-task-detail-list{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.tm-task-detail-list li{padding:8px 10px;border-radius:9px;background:#F8FAFC;color:#334155;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.tm-task-detail-list a{color:#166534;text-decoration:underline;text-underline-offset:2px}
 .tm-task-detail-note{margin-top:12px;padding:10px 12px;border-radius:10px;background:#F8FAFC;color:#334155;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
-.tm-task-detail-progress{margin-top:12px}
-.tm-task-detail-progress span{display:flex;justify-content:space-between;color:#475569;font-size:12px}
-.tm-task-detail-progress div{height:6px;margin-top:6px;border-radius:6px;background:#E2E8F0;overflow:hidden}
-.tm-task-detail-progress i{display:block;height:100%;border-radius:inherit;background:#1D6FE0}
-.tm-task-proof-form,.tm-task-progress-form{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.tm-task-proof-form{display:flex;flex-direction:column;gap:10px;margin-top:16px}
 .tm-task-proof-form label{display:flex;flex-direction:column;gap:6px;color:#475569;font-size:13px}
-.tm-task-progress-form label{display:flex;flex-direction:column;gap:6px;color:#475569;font-size:13px}
-.tm-task-proof-form input,.tm-task-proof-form textarea,.tm-task-progress-form input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #CBD5E1;border-radius:9px;background:#fff;color:#17261D}
+.tm-task-proof-form input,.tm-task-proof-form textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid #CBD5E1;border-radius:9px;background:#fff;color:#17261D}
 .tm-task-proof-form textarea{min-height:90px;resize:vertical}
+.tm-task-proof-form input[type=file]{min-height:0;padding:9px;background:#FAFCFB}
 .tm-task-proof-form small{color:#64748B;font-size:12px}
-.tm-task-proof-form button,.tm-task-progress-form button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#1D6FE0;color:#fff;font-weight:600}
-.td .tm-task-proof-form button[type=submit],.td .tm-task-progress-form button[type=submit],
-.td .tm-task-proof-form button[type=submit]:hover,.td .tm-task-progress-form button[type=submit]:hover,
-.td .tm-task-proof-form button[type=submit]:active,.td .tm-task-progress-form button[type=submit]:active{background:#15803D!important;color:#fff!important;border:0!important;box-shadow:0 8px 16px -10px rgba(21,128,61,.55)!important}
+.tm-task-proof-form button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#1D6FE0;color:#fff;font-weight:600}
+.td .tm-task-proof-form button[type=submit],
+.td .tm-task-proof-form button[type=submit]:hover,
+.td .tm-task-proof-form button[type=submit]:active{background:#15803D!important;color:#fff!important;border:0!important;box-shadow:0 8px 16px -10px rgba(21,128,61,.55)!important}
 .tm-muted{color:#4A5B70;font-size:13px}
 .tm-blue-card{background:linear-gradient(135deg,#0B3A82,#1D6FE0);color:#fff;border:0}
 .tm-blue-card p{margin:4px 0 0;font-size:12px}
@@ -243,7 +253,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 }
 @media(max-width:520px){
     .tm-wrap{padding-left:12px;padding-right:12px}
-    .tm-date-picker{width:142px}
+    .tm-date-picker{width:132px}
 }
 @media(max-width:380px){
     .tm-signout-card{align-items:flex-start;flex-direction:column}
@@ -252,11 +262,36 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
 @media(prefers-reduced-motion:reduce){.tm-switch-track,.tm-switch-knob,.tm-switch-tooltip{transition:none}}
 </style>
 <div class="td tm-dashboard" data-team-dashboard x-data="{view:@js($initialView)}">
+  <svg class="tm-svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="tm-verified-fill" x1="12" y1="8" x2="58" y2="66" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#55FF91"/>
+        <stop offset=".48" stop-color="#00D956"/>
+        <stop offset="1" stop-color="#00A63E"/>
+      </linearGradient>
+      <linearGradient id="tm-verified-rim" x1="36" y1="3" x2="36" y2="69" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#00A63E"/>
+        <stop offset=".5" stop-color="#B8FFD0"/>
+        <stop offset="1" stop-color="#008B35"/>
+      </linearGradient>
+      <filter id="tm-verified-shadow" x="-15%" y="-10%" width="130%" height="135%">
+        <feDropShadow dx="0" dy="1.5" stdDeviation="1.4" flood-color="#005B2B" flood-opacity=".42"/>
+      </filter>
+      <filter id="tm-verified-check-shadow" x="-15%" y="-15%" width="130%" height="140%">
+        <feDropShadow dx="0" dy="1.5" stdDeviation="1.3" flood-color="#005B2B" flood-opacity=".35"/>
+      </filter>
+      <symbol id="tm-verified-badge" viewBox="0 0 72 72">
+        <path d="M36 2c6 0 10 6 15 6s10-4 14 0 0 10 3 15 2 9 2 13 1 9-2 13 1 11-3 15-9 0-14 0-9 6-15 6-10-6-15-6-10 4-14 0 0-11-3-15-2-9-2-13-1-9 2-13-1-11 3-15 9 0 14 0 9-6 15-6Z" fill="url(#tm-verified-fill)" stroke="url(#tm-verified-rim)" stroke-width="2" filter="url(#tm-verified-shadow)"/>
+        <path d="M12 24c2-5 6-9 12-10M42 10c5 0 8 2 12 5M61 20c2 2 3 5 4 8" fill="none" stroke="#E8FFF0" stroke-linecap="round" stroke-width="1.8" opacity=".9"/>
+        <path d="m21 36 10 10 21-21" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="8" filter="url(#tm-verified-check-shadow)"/>
+      </symbol>
+    </defs>
+  </svg>
   <main class="tm-wrap">
     <header class="tm-header">
       <div class="tm-identity">
         <span class="tm-avatar">@if($me['photo'])<img src="{{ $me['photo'] }}" alt="" loading="lazy" decoding="async">@else{{ $me['initials'] }}@endif</span>
-        <div class="tm-identity-copy"><strong class="tm-employee-name"><span class="tm-employee-name-text">{{ $me['name'] }}</span><span class="tm-name-badge" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="m4 8 2.5 2.5L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></strong><small>{{ $me['designation'] }}</small></div>
+        <div class="tm-identity-copy"><strong class="tm-employee-name"><span class="tm-employee-name-text">{{ $me['name'] }}</span><span class="tm-name-badge" aria-hidden="true"><svg viewBox="0 0 72 72"><use href="#tm-verified-badge"/></svg></span></strong><small>{{ $me['designation'] }}</small></div>
       </div>
       <div class="tm-controls">
         @if($checkedIn)
@@ -376,9 +411,6 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
                         <button type="submit" class="tm-status-option" role="menuitem"><span class="tm-status-option-dot tm-status-option-progress" aria-hidden="true"></span>In progress</button>
                       </form>
                     @endif
-                    @if($task['status'] === 'in_progress')
-                      <button type="button" class="tm-status-option" role="menuitem" x-on:click="menuOpen=false;open=true"><span class="tm-status-option-dot tm-status-option-progress" aria-hidden="true"></span>Update progress</button>
-                    @endif
                     @if(in_array($task['status'], ['accepted', 'in_progress'], true))
                       <button type="button" class="tm-status-option" role="menuitem" x-on:click="menuOpen=false;open=true"><span class="tm-status-option-dot tm-status-option-review" aria-hidden="true"></span>Submit for review</button>
                     @endif
@@ -399,50 +431,78 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
                 </div>
                 <div class="tm-task-detail-meta">
                   <span>{{ $task['label'] }}</span>
+                  <span>{{ $task['priority'] }} priority</span>
                   @if($task['status'] === 'blocked' && filled($task['blocked_reason']))
                     <span>Blocked</span>
                   @endif
                 </div>
+                <dl class="tm-task-detail-grid">
+                  @if(filled($task['assigned_at']))
+                    <div><dt>Assigned</dt><dd>{{ $task['assigned_at'] }}</dd></div>
+                  @endif
+                  @if(filled($task['assigned_by']))
+                    <div><dt>Assigned by</dt><dd>{{ $task['assigned_by'] }}</dd></div>
+                  @endif
+                  @if(filled($task['planned_start_at']))
+                    <div><dt>Planned start</dt><dd>{{ $task['planned_start_at'] }}</dd></div>
+                  @endif
+                  @if(filled($task['due_at']))
+                    <div><dt>Due date</dt><dd>{{ $task['due_at'] }}</dd></div>
+                  @endif
+                </dl>
                 @if(filled($task['brief']))
                   <p class="tm-task-description">{{ $task['brief'] }}</p>
                 @else
-                  <p class="tm-task-description">No description provided.</p>
+                  <p class="tm-task-description">No additional description provided.</p>
+                @endif
+                @if(count($task['assets']))
+                  <section class="tm-task-detail-section" aria-label="Task resources">
+                    <h3>Task resources</h3>
+                    <ul class="tm-task-detail-list">
+                      @foreach($task['assets'] as $asset)
+                        <li>
+                          <b>{{ $asset['title'] }}</b>
+                          @if(filled($asset['note']))<div>{{ $asset['note'] }}</div>@endif
+                          @if(filled($asset['url']))<a href="{{ $asset['url'] }}" target="_blank" rel="noopener noreferrer">Open resource</a>@endif
+                        </li>
+                      @endforeach
+                    </ul>
+                  </section>
+                @endif
+                @if(count($task['checklist']))
+                  <section class="tm-task-detail-section" aria-label="Task checklist">
+                    <h3>Checklist</h3>
+                    <ul class="tm-task-detail-list">
+                      @foreach($task['checklist'] as $item)
+                      <li>{{ $item['is_done'] ? '[Done]' : '[ ]' }} {{ $item['label'] }}</li>
+                      @endforeach
+                    </ul>
+                  </section>
                 @endif
                 @if($task['status'] === 'blocked' && filled($task['blocked_reason']))
                   <div class="tm-task-detail-note"><b>Blocked:</b> {{ $task['blocked_reason'] }}</div>
                 @endif
-                @if(filled($task['proof_url']))
+                @if(filled($task['proof_path']) && filled($task['proof_url']))
+                  <div class="tm-task-detail-note"><b>Proof attachment:</b> <a href="{{ $task['proof_url'] }}" target="_blank" rel="noopener noreferrer" aria-label="Open task attachment (opens in new tab)">View attachment</a></div>
+                @elseif(filled($task['proof_url']))
                   <div class="tm-task-detail-note"><b>Proof link:</b> <a href="{{ $task['proof_url'] }}" target="_blank" rel="noopener noreferrer" aria-label="Open task proof (opens in new tab)">{{ $task['proof_url'] }}</a></div>
                 @endif
                 @if(filled($task['proof_note']))
                   <div class="tm-task-detail-note"><b>Proof note:</b> {{ $task['proof_note'] }}</div>
                 @endif
-                @if($task['progress_percent'] > 0)
-                  <div class="tm-task-detail-progress">
-                    <span><b>Progress</b><b>{{ $task['progress_percent'] }}%</b></span>
-                    <div role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $task['progress_percent'] }}"><i style="width:{{ $task['progress_percent'] }}%"></i></div>
-                  </div>
-                @endif
-                @if($task['status'] === 'in_progress')
-                  <form class="tm-task-progress-form" method="POST" action="{{ route('tasks.transition', $task['id']) }}">@csrf
-                    <input type="hidden" name="task_id" value="{{ $task['id'] }}">
-                    <input type="hidden" name="status" value="in_progress">
-                    <label>Work progress (%)
-                      <input type="number" name="progress" inputmode="numeric" min="0" max="100" step="1" value="{{ $reopenTaskDetails && is_scalar(old('progress')) ? old('progress') : $task['progress_percent'] }}" required>
-                    </label>
-                    <button type="submit">Save progress</button>
-                  </form>
-                @endif
                 @if(in_array($task['status'], ['accepted', 'in_progress'], true))
-                  <form class="tm-task-proof-form" method="POST" action="{{ route('tasks.transition', $task['id']) }}">@csrf
+                  <form class="tm-task-proof-form" method="POST" enctype="multipart/form-data" action="{{ route('tasks.transition', $task['id']) }}">@csrf
                     <input type="hidden" name="task_id" value="{{ $task['id'] }}">
                     <input type="hidden" name="status" value="submitted">
-                    <small>Add a proof link or note before submitting this task for review.</small>
+                    <small>Add an explanation, attachment, or proof link before submitting for review.</small>
                     <label>Proof link
                       <input type="url" name="proof_url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="https://…" value="{{ $taskProofUrl }}">
                     </label>
                     <label>Proof note
                       <textarea name="proof_note" maxlength="2000" placeholder="Describe the completed work">{{ $taskProofNote }}</textarea>
+                    </label>
+                    <label>Attachment <small>Any file, up to 10 MB</small>
+                      <input type="file" name="proof_attachment">
                     </label>
                     <button type="submit">Submit for review</button>
                   </form>
@@ -501,7 +561,7 @@ body:has([data-team-dashboard]) .fi-page{max-width:none!important;margin:0!impor
         @forelse($messages as $message)
           <a class="tm-message" href="{{ url('/team/inbox?conversation='.$message['id']) }}" aria-label="Open conversation with {{ $message['from'] }}">
             <span class="tm-avatar">{{ $message['initial'] }}</span>
-            <span class="tm-message-copy"><b @class(['tm-employee-name' => $message['from_is_employee']])><span class="tm-employee-name-text">{{ $message['from'] }}</span>@if($message['from_is_employee'])<span class="tm-name-badge" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="m4 8 2.5 2.5L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>@endif</b><span>{{ $message['text'] }}</span></span>
+            <span class="tm-message-copy"><b @class(['tm-employee-name' => $message['from_is_employee']])><span class="tm-employee-name-text">{{ $message['from'] }}</span>@if($message['from_is_employee'])<span class="tm-name-badge" aria-hidden="true"><svg viewBox="0 0 72 72"><use href="#tm-verified-badge"/></svg></span>@endif</b><span>{{ $message['text'] }}</span></span>
             <span class="tm-message-time">{{ $message['time'] }}</span>
           </a>
         @empty

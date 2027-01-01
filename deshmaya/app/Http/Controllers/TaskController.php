@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Task endpoints (dashboard Step 5). Authorization and status rules
@@ -248,6 +249,7 @@ class TaskController extends Controller
             'proof_note' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
             'proof_type' => ['nullable', 'string', 'max:30'],
             'progress' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'proof_attachment' => ['nullable', 'file', 'max:10240'],
         ]);
 
         // V109: proof note / blocked-rework reason review ar
@@ -263,9 +265,37 @@ class TaskController extends Controller
                 'Do not put a phone number or email in the reason.', 422);
         }
 
+        if ($request->hasFile('proof_attachment') && $validated['status'] !== 'submitted') {
+            return $this->fail($request,
+                'Attachments can only be added when submitting a task for review.', 422);
+        }
+
+        $proofPath = null;
+        if ($request->hasFile('proof_attachment')) {
+            $existingProofUrl = $validated['proof_url'] ?? null;
+            $proofPath = $request->file('proof_attachment')
+                ->store('task-proofs/'.$task->id, 'local');
+            if (! is_string($proofPath) || $proofPath === '') {
+                return $this->fail($request, 'Attachment could not be saved. Try again.', 500);
+            }
+
+            $validated['proof_url'] = route('tasks.proof-photo', $task);
+            $validated['proof_path'] = $proofPath;
+            $validated['proof_type'] = 'attachment';
+            if (filled($existingProofUrl)) {
+                $validated['proof_note'] = trim(
+                    (($validated['proof_note'] ?? '') ? $validated['proof_note']."\n" : '')
+                    .'Link: '.$existingProofUrl);
+            }
+        }
+
         try {
             $task = $tasks->transition($request->user(), $task, $validated['status'], $validated);
         } catch (\DomainException $e) {
+            if ($proofPath) {
+                Storage::disk('local')->delete($proofPath);
+            }
+
             return $this->fail($request, $e->getMessage(), 422);
         }
 

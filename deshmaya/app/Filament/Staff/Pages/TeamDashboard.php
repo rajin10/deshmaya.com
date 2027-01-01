@@ -110,11 +110,13 @@ class TeamDashboard extends Dashboard
         }
 
         $dayTasks = Task::where('assigned_to', $user->id)
+            ->with(['assigner:id,name', 'assets', 'checklist'])
             ->whereBetween('due_at', [$selected->copy()->setTimezone('UTC'), $selected->copy()->endOfDay()->setTimezone('UTC')])
             ->orderBy('due_at')->get();
         // Tasks without a due date still belong on today's list.
         if ($selected->isSameDay($today)) {
             $dayTasks = $dayTasks->concat(Task::where('assigned_to', $user->id)
+                ->with(['assigner:id,name', 'assets', 'checklist'])
                 ->whereNull('due_at')->whereNotIn('status', ['approved', 'cancelled'])->get());
         }
         $this->tasks = $dayTasks->map(fn (Task $t) => [
@@ -122,7 +124,11 @@ class TeamDashboard extends Dashboard
             'name' => $t->title,
             'brief' => $t->brief,
             'assigned_at' => $t->assigned_at?->copy()->setTimezone($tz)->format('d M, h:i A'),
+            'assigned_by' => $t->assigner?->name,
+            'planned_start_at' => $t->planned_start_at?->copy()->setTimezone($tz)->format('d M, h:i A'),
+            'due_at' => $t->due_at?->copy()->setTimezone($tz)->format('d M, h:i A'),
             'meta' => ucfirst((string) $t->priority).' priority'.($t->due_at ? ', due '.$t->due_at->copy()->setTimezone($tz)->format('d M, h:i A') : ''),
+            'priority' => ucfirst((string) $t->priority),
             'status' => $t->status,
             'label' => match ($t->status) {
                 'new', 'accepted', 'rework' => 'To do',
@@ -132,9 +138,18 @@ class TeamDashboard extends Dashboard
                 default => $t->statusLabel(),
             },
             'blocked_reason' => $t->blocked_reason,
-            'proof_url' => $t->proof_url,
+            'proof_url' => safe_web_url($t->proof_url),
+            'proof_path' => $t->proof_path,
             'proof_note' => $t->proof_note,
-            'progress_percent' => (int) $t->progress_percent,
+            'assets' => $t->assets->map(fn ($asset) => [
+                'title' => $asset->title,
+                'note' => $asset->note,
+                'url' => safe_web_url($asset->url),
+            ])->all(),
+            'checklist' => $t->checklist->map(fn ($item) => [
+                'label' => $item->label,
+                'is_done' => $item->is_done,
+            ])->all(),
         ])->all();
         $this->stats = [
             ['Total', count($this->tasks)],

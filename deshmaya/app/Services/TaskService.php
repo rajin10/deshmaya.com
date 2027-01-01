@@ -255,7 +255,7 @@ class TaskService
 
     /**
      * Move a task through the locked status flow with rule checks.
-     * $data may carry reason, proof_url, proof_note, proof_type, progress.
+     * $data may carry reason, proof_url, proof_note, proof_type, proof_path, progress.
      */
     public function transition(User $actor, Task $task, string $to, array $data = []): Task
     {
@@ -380,7 +380,7 @@ class TaskService
             $proofUrl = safe_web_url($data['proof_url'] ?? $task->proof_url);
             $proofNote = $data['proof_note'] ?? $task->proof_note;
             if (! filled($proofUrl) && ! filled($proofNote)) {
-                throw new \DomainException('Submitted needs proof (link or note).');
+                throw new \DomainException('Submitted needs proof (link, note or attachment).');
             }
             $changes['proof_url'] = $proofUrl;
             $changes['proof_note'] = $proofNote;
@@ -398,7 +398,7 @@ class TaskService
             // thakle 'link', sudhu note hole 'note'. Purono
             // (rejected) type fire asbe na.
             $changes['proof_type'] = in_array($data['proof_type'] ?? null,
-                ['photo', 'link', 'note'], true)
+                ['photo', 'attachment', 'link', 'note'], true)
                 ? $data['proof_type']
                 : (filled($proofUrl) ? 'link' : 'note');
             $changes['submitted_at'] = now();

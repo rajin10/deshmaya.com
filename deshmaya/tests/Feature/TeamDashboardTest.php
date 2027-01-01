@@ -5,12 +5,16 @@ namespace Tests\Feature;
 use App\Enums\StaffRole;
 use App\Filament\Staff\Pages\TeamDashboard;
 use App\Models\Task;
+use App\Models\TaskAsset;
+use App\Models\TaskChecklist;
 use App\Models\User;
 use App\Services\ConversationService;
 use Carbon\Carbon;
 use Database\Seeders\StaffUsersSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class TeamDashboardTest extends TestCase
@@ -44,6 +48,8 @@ class TeamDashboardTest extends TestCase
             ->assertSee('body:has([data-team-dashboard]) .dm-global-header', false)
             ->assertSee('body:has([data-team-dashboard]) .fi-main{max-width:none!important;width:100%!important;margin:0!important;padding:0!important;transform:none!important;animation:none!important}', false)
             ->assertSee('<strong class="tm-employee-name"><span class="tm-employee-name-text">Bably</span><span class="tm-name-badge" aria-hidden="true">', false)
+            ->assertSee('id="tm-verified-badge"', false)
+            ->assertSee('href="#tm-verified-badge"', false)
             ->assertSee('<small>Software Engineer</small>', false)
             ->assertDontSee('<small>Team Member</small>', false)
             ->assertSee('value="Software Engineer"', false)
@@ -52,10 +58,11 @@ class TeamDashboardTest extends TestCase
             ->assertSee('Update product photos')
             ->assertSee('Assigned: '.$task->assigned_at->copy()->setTimezone('Asia/Dhaka')->format('d M, h:i A'), false)
             ->assertSee('class="tm-task-assigned"', false)
-            ->assertSee('Update progress')
+            ->assertDontSee('Update progress')
             ->assertSee('Submit for review')
-            ->assertSee('name="progress"', false)
-            ->assertSee('Save progress')
+            ->assertDontSee('name="progress"', false)
+            ->assertDontSee('Save progress')
+            ->assertSee('name="proof_attachment"', false)
             ->assertSee("Today's update", false)
             ->assertSee('M6 9a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4', false)
             ->assertSee('Inbox')
@@ -125,15 +132,30 @@ class TeamDashboardTest extends TestCase
     {
         $user = User::factory()->create(['name' => 'Bably']);
         $user->forceFill(['role' => StaffRole::TeamMember])->save();
+        $manager = User::factory()->create(['name' => 'Operations Manager']);
         $task = Task::create([
             'title' => 'Update product photos',
             'brief' => 'Replace the old catalog photos with the approved product images.',
             'assigned_to' => $user->id,
+            'assigned_by' => $manager->id,
             'status' => 'in_progress',
             'priority' => 'high',
+            'planned_start_at' => Carbon::parse('2027-01-10 03:00:00', 'UTC'),
+            'due_at' => Carbon::parse('2027-01-10 12:00:00', 'UTC'),
+        ]);
+        TaskAsset::create([
+            'task_id' => $task->id,
+            'type' => 'source_link',
+            'title' => 'Approved image references',
+            'url' => 'https://example.com/image-references',
+            'note' => 'Use the approved product shots.',
+        ]);
+        TaskChecklist::create([
+            'task_id' => $task->id,
+            'label' => 'Replace outdated images',
         ]);
 
-        $response = $this->actingAs($user)->get('/team')->assertOk()
+        $response = $this->actingAs($user)->get('/team?date=2027-01-10')->assertOk()
             ->assertSee('class="tm-task-title"', false)
             ->assertSee('class="tm-task-brief"', false)
             ->assertSee('aria-label="View task: Update product photos"', false)
@@ -143,6 +165,15 @@ class TeamDashboardTest extends TestCase
             ->assertSee('name="proof_url"', false)
             ->assertSee('name="proof_note"', false)
             ->assertSee('name="status" value="submitted"', false);
+        $response->assertSee('Assigned by')
+            ->assertSee('Operations Manager')
+            ->assertSee('Planned start')
+            ->assertSee('Due date')
+            ->assertSee('10 Jan, 09:00 AM')
+            ->assertSee('10 Jan, 06:00 PM')
+            ->assertSee('Approved image references')
+            ->assertSee('Use the approved product shots.')
+            ->assertSee('Replace outdated images');
         $body = $response->getContent();
         $taskPosition = strpos($body, 'aria-labelledby="tm-tasks-title"');
         $statsPosition = strpos($body, 'aria-label="Task summary"');
@@ -153,7 +184,7 @@ class TeamDashboardTest extends TestCase
         $this->post(route('tasks.transition', $task), [
             'task_id' => $task->id,
             'status' => 'submitted',
-        ])->assertRedirect()->assertSessionHas('task_error', 'Submitted needs proof (link or note).');
+        ])->assertRedirect()->assertSessionHas('task_error', 'Submitted needs proof (link, note or attachment).');
         $this->assertSame('in_progress', $task->fresh()->status);
 
         $this->post(route('tasks.transition', $task), [
@@ -166,6 +197,35 @@ class TeamDashboardTest extends TestCase
             'status' => 'submitted',
             'proof_note' => 'Updated the catalog photos as requested.',
         ]);
+    }
+
+    public function test_team_member_can_submit_task_attachment_with_explanation(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+        $user->forceFill(['role' => StaffRole::TeamMember])->save();
+        $task = Task::create([
+            'title' => 'Deliver design files',
+            'assigned_to' => $user->id,
+            'status' => 'in_progress',
+        ]);
+
+        $this->actingAs($user)->post(route('tasks.transition', $task), [
+            'status' => 'submitted',
+            'proof_note' => 'The final design files are ready.',
+            'proof_attachment' => UploadedFile::fake()->create('design-delivery.pdf', 128, 'application/pdf'),
+        ])->assertRedirect()->assertSessionHas('task_status');
+
+        $submittedTask = $task->fresh();
+        $this->assertSame('attachment', $submittedTask->proof_type);
+        $this->assertSame('The final design files are ready.', $submittedTask->proof_note);
+        $this->assertStringStartsWith('task-proofs/'.$task->id.'/', $submittedTask->proof_path);
+        Storage::disk('local')->assertExists($submittedTask->proof_path);
+
+        $attachmentResponse = $this->get($submittedTask->proof_url)->assertOk();
+        $this->assertStringContainsString(
+            'attachment',
+            (string) $attachmentResponse->headers->get('Content-Disposition'));
     }
 
     public function test_team_member_can_update_progress_on_an_in_progress_task(): void

@@ -666,7 +666,7 @@ class SalesToolsController extends Controller
     }
 
     /**
-     * V136: private proof photo — OM/admin, assignee ba
+     * V136: private task proof — OM/admin, assignee ba
      * assigner chara keu pabe na. Legacy public file o ei
      * route diyei asbe.
      */
@@ -697,10 +697,15 @@ class SalesToolsController extends Controller
             foreach (['local', 'public'] as $name) {
                 $disk = Storage::disk($name);
                 if ($disk->exists($path)) {
+                    $inlineMimes = ['image/jpeg', 'image/png', 'image/gif',
+                        'image/webp', 'image/bmp'];
+                    $disposition = in_array($disk->mimeType($path), $inlineMimes, true)
+                        ? 'inline' : 'attachment';
+
                     return $disk->response($path, basename($path),
                         ['X-Content-Type-Options' => 'nosniff',
                             'Content-Security-Policy' => 'sandbox'],
-                        'inline');
+                        $disposition);
                 }
             }
         } catch (\Throwable $e) {
