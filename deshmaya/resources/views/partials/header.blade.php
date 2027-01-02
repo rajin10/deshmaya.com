@@ -1,3 +1,10 @@
+@php
+    $navChildActive = fn ($child) => request()->routeIs($child['route'])
+        && collect($child['params'] ?? [])->every(fn ($v, $k) => (string) request()->route($k) === (string) $v)
+        || ($child['route'] === 'journal' && request()->routeIs('blog.*'))
+        || ($child['route'] === 'products.index' && request()->routeIs('products.show'));
+    $navGroupActive = fn ($item) => collect($item['children'] ?? [])->contains(fn ($c) => $navChildActive($c));
+@endphp
 <header class="site-header" x-data="{ open: false }">
     <div class="container-shell site-header__inner">
         <a href="{{ route('home') }}" class="brand-lockup" aria-label="{{ setting('general.site_name', 'Desh Maya') }} home">
@@ -11,27 +18,30 @@
 
         <nav class="site-nav" aria-label="Main navigation">
             @foreach(config('site.menu') as $item)
-                @if($item['enabled'] && $item['route'])
+                @if($item['enabled'])
                     @if(!empty($item['children']))
-                        <div class="site-nav__dropdown">
-                            <a href="{{ route($item['route']) }}" @class(['site-nav__link', 'is-active' => request()->routeIs('products.*')]) @if(request()->routeIs($item['route'])) aria-current="page" @endif aria-haspopup="true">
+                        <div class="site-nav__dropdown" x-data="{ dropdownOpen: false }"
+                             :class="{ 'is-open': dropdownOpen }"
+                             @mouseenter="dropdownOpen = true" @mouseleave="dropdownOpen = false"
+                             @keydown.escape="dropdownOpen = false; $refs.toggle.focus()"
+                             @click.outside="dropdownOpen = false">
+                            <button type="button" x-ref="toggle" class="site-nav__link site-nav__toggle @if($navGroupActive($item)) is-active @endif"
+                                @click="dropdownOpen = !dropdownOpen"
+                                :aria-expanded="dropdownOpen.toString()" aria-haspopup="true"
+                                aria-controls="submenu-{{ \Illuminate\Support\Str::slug($item['label']) }}">
                                 {{ $item['label'] }}
-                                <svg class="site-nav__chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none">
-                                    <path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-                                </svg>
-                            </a>
-                            <div class="site-nav__submenu" aria-label="Product categories">
+                                <svg class="site-nav__chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none"><path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                            </button>
+                            <div class="site-nav__submenu" id="submenu-{{ \Illuminate\Support\Str::slug($item['label']) }}" aria-label="{{ $item['label'] }} submenu">
                                 @foreach($item['children'] as $child)
-                                    <a href="{{ route($child['route'], ['slug' => $child['slug']]) }}"
-                                        @class(['site-nav__submenu-link', 'is-active' => request()->routeIs($child['route']) && request()->route('slug') === $child['slug']])
-                                        @if(request()->routeIs($child['route']) && request()->route('slug') === $child['slug']) aria-current="page" @endif>
-                                        {{ $child['label'] }}
-                                    </a>
+                                    <a href="{{ route($child['route'], $child['params'] ?? []) }}"
+                                        @class(['site-nav__submenu-link', 'is-active' => $navChildActive($child)])
+                                        @if($navChildActive($child)) aria-current="page" @endif>{{ $child['label'] }}</a>
                                 @endforeach
                             </div>
                         </div>
-                    @else
-                        <a href="{{ route($item['route']) }}" @class(['site-nav__link', 'is-active' => request()->routeIs($item['route']) || ($item['route'] === 'journal' && request()->routeIs('blog.*'))]) @if(request()->routeIs($item['route']) || ($item['route'] === 'journal' && request()->routeIs('blog.*'))) aria-current="page" @endif>{{ $item['label'] }}</a>
+                    @elseif($item['route'])
+                        <a href="{{ route($item['route']) }}" @class(['site-nav__link', 'is-active' => request()->routeIs($item['route'])]) @if(request()->routeIs($item['route'])) aria-current="page" @endif>{{ $item['label'] }}</a>
                     @endif
                 @endif
             @endforeach
@@ -56,24 +66,20 @@
             <strong>Discover Desh Maya</strong>
         </div>
         @foreach(config('site.menu') as $item)
-            @if($item['enabled'] && $item['route'])
+            @if($item['enabled'])
                 @if(!empty($item['children']))
                     <div class="mobile-nav__group">
-                        <a href="{{ route($item['route']) }}" @click="open = false" @class(['mobile-nav__link', 'is-active' => request()->routeIs('products.*')]) @if(request()->routeIs($item['route'])) aria-current="page" @endif>
-                            <span>{{ $item['label'] }}</span><span class="mobile-nav__arrow" aria-hidden="true">→</span>
-                        </a>
-                        <div class="mobile-nav__submenu" aria-label="Product categories">
+                        <p class="mobile-nav__group-heading">{{ $item['label'] }}</p>
+                        <div class="mobile-nav__submenu" aria-label="{{ $item['label'] }} submenu">
                             @foreach($item['children'] as $child)
-                                <a href="{{ route($child['route'], ['slug' => $child['slug']]) }}" @click="open = false"
-                                    @class(['mobile-nav__sublink', 'is-active' => request()->routeIs($child['route']) && request()->route('slug') === $child['slug']])
-                                    @if(request()->routeIs($child['route']) && request()->route('slug') === $child['slug']) aria-current="page" @endif>
-                                    {{ $child['label'] }}
-                                </a>
+                                <a href="{{ route($child['route'], $child['params'] ?? []) }}" @click="open = false"
+                                    @class(['mobile-nav__sublink', 'is-active' => $navChildActive($child)])
+                                    @if($navChildActive($child)) aria-current="page" @endif>{{ $child['label'] }}</a>
                             @endforeach
                         </div>
                     </div>
-                @else
-                    <a href="{{ route($item['route']) }}" @click="open = false" @class(['mobile-nav__link', 'is-active' => request()->routeIs($item['route']) || ($item['route'] === 'journal' && request()->routeIs('blog.*'))]) @if(request()->routeIs($item['route']) || ($item['route'] === 'journal' && request()->routeIs('blog.*'))) aria-current="page" @endif>
+                @elseif($item['route'])
+                    <a href="{{ route($item['route']) }}" @click="open = false" @class(['mobile-nav__link', 'is-active' => request()->routeIs($item['route'])]) @if(request()->routeIs($item['route'])) aria-current="page" @endif>
                         <span>{{ $item['label'] }}</span><span class="mobile-nav__arrow" aria-hidden="true">→</span>
                     </a>
                 @endif

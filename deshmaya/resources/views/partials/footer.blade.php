@@ -14,8 +14,14 @@
             <h2>Explore</h2>
             <nav aria-label="Footer navigation">
                 @foreach(config('site.menu') as $item)
-                    @if($item['enabled'] && $item['route'])
-                        <a href="{{ route($item['route']) }}">{{ $item['label'] }}</a>
+                    @if($item['enabled'])
+                        @if(!empty($item['children']))
+                            @foreach($item['children'] as $child)
+                                <a href="{{ route($child['route'], $child['params'] ?? []) }}">{{ $child['label'] }}</a>
+                            @endforeach
+                        @elseif($item['route'])
+                            <a href="{{ route($item['route']) }}">{{ $item['label'] }}</a>
+                        @endif
                     @endif
                 @endforeach
             </nav>

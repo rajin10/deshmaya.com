@@ -247,10 +247,24 @@ class PublicPagesTest extends TestCase
 
         foreach (['fruits', 'vegetables', 'jute-handicrafts'] as $slug) {
             $href = 'href="'.route('products.category', ['slug' => $slug]).'"';
-            $this->assertSame(2, preg_match_all('/'.preg_quote($href, '/').'/', $html));
+            // Desktop dropdown + mobile submenu + footer explore links.
+            $this->assertSame(3, preg_match_all('/'.preg_quote($href, '/').'/', $html));
         }
 
         $this->assertStringContainsString('Jute &amp; Handicrafts', $html);
+    }
+
+public function test_main_navigation_uses_option_a_dropdown_groups(): void
+    {
+        $html = $this->get(route('home'))->assertOk()->getContent();
+
+        foreach (['Products', 'Quality &amp; Export', 'Company', 'Contact', 'All Products', 'Quality &amp; Packaging', 'How We Export', 'Export Markets', 'Certifications', 'About Us', 'Sustainability', 'Journal'] as $label) {
+            $this->assertStringContainsString($label, $html);
+        }
+        $this->assertStringContainsString('aria-haspopup="true"', $html);
+        $this->assertStringContainsString('mobile-nav__group-heading', $html);
+        // Home is the logo link only, not a nav item.
+        $this->assertStringNotContainsString('>Home<', $html);
     }
 
     public function test_jute_and_handicrafts_category_route_is_available(): void

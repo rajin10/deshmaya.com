@@ -24,25 +24,35 @@ return [
         // Optional future sGTM first-party subdomain, e.g. metrics.deshmaya.com
         'sgtm_server_url' => env('SGTM_SERVER_URL'),
     ],
+    // Option A (Fahad approved 2 Jan 2027): 3 dropdown groups + Contact.
+    // Group items have no route; children carry their own route/params.
     'menu' => [
-        ['label' => 'Home', 'route' => 'home', 'enabled' => true],
-        ['label' => 'About Us', 'route' => 'about', 'enabled' => true],
         [
-            'label' => 'Products',
-            'route' => 'products.index',
-            'enabled' => true,
+            'label' => 'Products', 'route' => null, 'enabled' => true,
             'children' => [
-                ['label' => 'Fresh Fruits', 'route' => 'products.category', 'slug' => 'fruits'],
-                ['label' => 'Fresh Vegetables', 'route' => 'products.category', 'slug' => 'vegetables'],
-                ['label' => 'Jute & Handicrafts', 'route' => 'products.category', 'slug' => 'jute-handicrafts'],
+                ['label' => 'Fresh Fruits', 'route' => 'products.category', 'params' => ['slug' => 'fruits']],
+                ['label' => 'Fresh Vegetables', 'route' => 'products.category', 'params' => ['slug' => 'vegetables']],
+                ['label' => 'Jute & Handicrafts', 'route' => 'products.category', 'params' => ['slug' => 'jute-handicrafts']],
+                ['label' => 'All Products', 'route' => 'products.index'],
             ],
         ],
-        ['label' => 'Export Markets', 'route' => 'export-markets', 'enabled' => true],
-        ['label' => 'Certifications', 'route' => 'certifications', 'enabled' => true],
-        ['label' => 'Journal', 'route' => 'journal', 'enabled' => true],
-        ['label' => 'Quality & Packaging', 'route' => 'quality-packaging', 'enabled' => true],
-        ['label' => 'Sustainability', 'route' => 'sustainability', 'enabled' => true],
-        ['label' => 'How We Export', 'route' => 'how-we-export', 'enabled' => true],
+        [
+            'label' => 'Quality & Export', 'route' => null, 'enabled' => true,
+            'children' => [
+                ['label' => 'Quality & Packaging', 'route' => 'quality-packaging'],
+                ['label' => 'How We Export', 'route' => 'how-we-export'],
+                ['label' => 'Export Markets', 'route' => 'export-markets'],
+                ['label' => 'Certifications', 'route' => 'certifications'],
+            ],
+        ],
+        [
+            'label' => 'Company', 'route' => null, 'enabled' => true,
+            'children' => [
+                ['label' => 'About Us', 'route' => 'about'],
+                ['label' => 'Sustainability', 'route' => 'sustainability'],
+                ['label' => 'Journal', 'route' => 'journal'],
+            ],
+        ],
         ['label' => 'Contact', 'route' => 'contact', 'enabled' => true],
     ],
 ];
