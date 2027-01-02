@@ -17,9 +17,10 @@ class SyncLoginTest extends TestCase
             ->assertOk()
             ->assertSee('Desh Maya')
             ->assertSee('Welcome back')
-            ->assertSee('Enter your email address')
+            ->assertSee('name@example.com')
             ->assertSee('Enter your password')
-            ->assertSee('desh-maya-system-logo.png')
+            ->assertSee('Sign in to open your dashboard.')
+            ->assertSee('For the Desh Maya team only')
             ->assertDontSee('Continue with Google')
             ->assertDontSee('Inspireca');
     }
