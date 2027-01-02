@@ -7,10 +7,13 @@ return [
     // Analytics (2 Jan 2027, rajin.mine account, pore Desh Maya Gmail e transfer hobe).
     // GA4 direct gtag diye load hoy; GTM container e alada GA4 tag bosale duplicate hobe, bosaba na.
     'analytics' => [
-        'gtm_container_id' => env('GTM_CONTAINER_ID', 'GTM-KG5JDGSB'),
-        'ga4_measurement_id' => env('GA4_MEASUREMENT_ID', 'G-24J7MS7M1K'),
-        'ga4_property_id' => env('GA4_PROPERTY_ID', '572190324'),
-        'google_site_verification' => env('GOOGLE_SITE_VERIFICATION', 'W7o55bH4dlZMBj-3Bnq6OtzPT-9dp8WsPFwypaBr9cY'),
+        // Public IDs only (visible in page source). `?:` so an empty value in
+        // .env (CI copies .env.example, which lists these keys blank) falls
+        // back to the real public ID instead of dropping the tags/meta.
+        'gtm_container_id' => env('GTM_CONTAINER_ID') ?: 'GTM-KG5JDGSB',
+        'ga4_measurement_id' => env('GA4_MEASUREMENT_ID') ?: 'G-24J7MS7M1K',
+        'ga4_property_id' => env('GA4_PROPERTY_ID') ?: '572190324',
+        'google_site_verification' => env('GOOGLE_SITE_VERIFICATION') ?: 'W7o55bH4dlZMBj-3Bnq6OtzPT-9dp8WsPFwypaBr9cY',
         // Server-side tracking (V201): default OFF. Enable only after
         // secrets are set in the real .env (never commit secret values)
         // and the privacy policy covers GA4/Meta server events.
