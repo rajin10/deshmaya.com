@@ -24,9 +24,10 @@ return [
         // Optional future sGTM first-party subdomain, e.g. metrics.deshmaya.com
         'sgtm_server_url' => env('SGTM_SERVER_URL'),
     ],
-    // Option A (Fahad approved 2 Jan 2027): 3 dropdown groups + Contact.
+    // Option A (Fahad approved 2 Jan 2027): Home + 3 dropdown groups + Contact.
     // Group items have no route; children carry their own route/params.
     'menu' => [
+        ['label' => 'Home', 'route' => 'home', 'enabled' => true],
         [
             'label' => 'Products', 'route' => null, 'enabled' => true,
             'children' => [

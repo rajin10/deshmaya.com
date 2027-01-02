@@ -53,6 +53,11 @@
     <FilesMatch "\.(?:jpe?g|png|webp|avif|svg|ico|woff2?)$">
         Header set Cache-Control "public, max-age=2592000"
     </FilesMatch>
+    # Favicon: short cache + revalidate, so a new icon shows up fast
+    # (head links also carry ?v= cache-bust). Overrides the rule above.
+    <FilesMatch "^(?:favicon\.(?:ico|svg)|favicon-\d+\.png|apple-touch-icon\.png|site\.webmanifest)$">
+        Header set Cache-Control "public, max-age=86400, must-revalidate"
+    </FilesMatch>
     # Only static .html files; Laravel responses are PHP and untouched.
     <FilesMatch "\.html$">
         Header set Cache-Control "no-cache, must-revalidate"

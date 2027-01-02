@@ -178,8 +178,8 @@ class PublicPagesTest extends TestCase
 
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('<link rel="icon" href="'.asset('favicon.ico').'" sizes="any">', false)
-            ->assertSee('apple-touch-icon.png', false)
+            ->assertSee('<link rel="icon" href="'.asset('favicon.ico').'?v=20270102" sizes="any">', false)
+            ->assertSee('apple-touch-icon.png?v=20270102', false)
             ->assertSee('<meta property="og:image" content="'.$logoUrl.'">', false)
             ->assertSee('<meta name="twitter:image" content="'.$logoUrl.'">', false);
     }
@@ -263,8 +263,10 @@ public function test_main_navigation_uses_option_a_dropdown_groups(): void
         }
         $this->assertStringContainsString('aria-haspopup="true"', $html);
         $this->assertStringContainsString('mobile-nav__group-heading', $html);
-        // Home is the logo link only, not a nav item.
-        $this->assertStringNotContainsString('>Home<', $html);
+        // Fahad 2 Jan 2027: Home back as first nav item (desktop + mobile).
+        // Desktop nav + mobile nav + footer Explore.
+        $this->assertSame(3, preg_match_all('/>Home</', $html));
+        $this->assertLessThan(strpos($html, '>Products<'), strpos($html, '>Home<'));
     }
 
     public function test_jute_and_handicrafts_category_route_is_available(): void
