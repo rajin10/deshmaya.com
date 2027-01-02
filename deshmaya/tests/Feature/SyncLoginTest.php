@@ -19,7 +19,8 @@ class SyncLoginTest extends TestCase
             ->assertSee('Welcome back')
             ->assertSee('Enter your email address')
             ->assertSee('Enter your password')
-            ->assertSee('Continue with Google')
+            ->assertSee('desh-maya-system-logo.png')
+            ->assertDontSee('Continue with Google')
             ->assertDontSee('Inspireca');
     }
 

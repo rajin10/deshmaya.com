@@ -10,29 +10,25 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#fff;color:#111;-webkit-font-smoothing:antialiased;min-height:100dvh}
-.hero{position:relative;height:190px;overflow:hidden;background:linear-gradient(100deg,#dff3ff 0%,#a8d8ff 22%,#7b7ff2 45%,#c86dd7 62%,#ff7eb6 78%,#ffd9a0 100%)}
+.hero{position:relative;height:190px;overflow:hidden;background:linear-gradient(100deg,#063d1e 0%,#0a5c2e 55%,#159947 100%)}
 .hero::after{content:"";position:absolute;inset:0;background:radial-gradient(420px 200px at 78% 20%,rgba(255,255,255,.55),transparent 65%),radial-gradient(360px 220px at 18% 90%,rgba(255,255,255,.5),transparent 65%)}
-.brand{position:absolute;z-index:2;top:34px;left:22px;display:flex;align-items:center;gap:8px;font-size:27px;font-weight:800;letter-spacing:-.03em;color:#0b0b0f}
+.brand{position:absolute;z-index:2;top:34px;left:22px;display:flex;align-items:center;gap:8px;font-size:27px;font-weight:800;letter-spacing:-.03em;color:#fff}
 .brand svg{width:30px;height:30px}
 .wrap{max-width:460px;margin:-58px auto 0;padding:0 18px 28px;position:relative;z-index:3}
 .card{background:#fff;border:1px solid #ececec;border-radius:18px;box-shadow:0 12px 34px rgba(16,24,40,.10);padding:38px 26px 30px}
 h1{font-size:27px;font-weight:700;letter-spacing:-.02em;text-align:center}
 .sub{margin-top:10px;text-align:center;color:#555;font-size:15.5px;line-height:1.45}
-.google{margin-top:30px;width:100%;height:52px;border:1px solid #dedede;border-radius:10px;background:#fff;font:inherit;font-size:15.5px;font-weight:500;color:#222;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer}
-.google:active{background:#f7f7f7}
-.note{display:none;margin-top:10px;text-align:center;font-size:13px;color:#8a5a00}
-.divider{display:flex;align-items:center;gap:14px;margin:26px 0 4px;color:#444;font-size:14px}
-.divider::before,.divider::after{content:"";flex:1;height:1px;background:#e3e3e3}
+.system-logo{display:block;width:min(330px,100%);height:auto;margin:2px auto 26px}
 label{display:block;margin:22px 0 9px;font-size:15px;font-weight:500}
 input[type=email],input[type=password],input[type=text]{width:100%;height:52px;border:1px solid #d8d8d8;border-radius:10px;padding:0 14px;font:inherit;font-size:16px;color:#111;background:#fff;outline:none}
 input::placeholder{color:#7a7a7a}
-input:focus{border-color:#111;box-shadow:0 0 0 3px rgba(17,17,17,.08)}
+input:focus{border-color:#0a5c2e;box-shadow:0 0 0 3px rgba(21,153,71,.16)}
 .pw{position:relative}
 .pw button{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:none;width:38px;height:38px;cursor:pointer;color:#666;display:flex;align-items:center;justify-content:center}
 .row{display:flex;align-items:center;justify-content:space-between;margin-top:16px;font-size:14px}
 .row label{margin:0;display:flex;align-items:center;gap:7px;font-weight:400;color:#333}
 .row a{color:#111;text-decoration:none;font-weight:500}
-.continue{margin-top:26px;width:100%;height:54px;border:0;border-radius:10px;background:#0a0a0a;color:#fff;font:inherit;font-size:16px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px}
+.continue{margin-top:26px;width:100%;height:54px;border:0;border-radius:10px;background:#0a5c2e;color:#fff;font:inherit;font-size:16px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px}
 .continue:active{opacity:.88}
 .error{margin-top:18px;background:#fff1f1;border:1px solid #f3c2c2;color:#8f1d1d;border-radius:10px;padding:11px 13px;font-size:14px;line-height:1.4}
 .foot{margin-top:22px;text-align:center;color:#555;font-size:14.5px}
@@ -44,23 +40,17 @@ input:focus{border-color:#111;box-shadow:0 0 0 3px rgba(17,17,17,.08)}
 <body>
 <header class="hero">
   <div class="brand" aria-label="Desh Maya">
-    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M6 27V15a10 10 0 0 1 20 0v12h-6V15a4 4 0 0 0-8 0v12H6z" fill="#0b0b0f"/><path d="M16 3c2.8 2.2 4 4.6 3.6 7.4C17 10 15.2 8.4 14.4 5.8 14.8 4.7 15.4 3.8 16 3z" fill="#159947"/></svg>
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M6 27V15a10 10 0 0 1 20 0v12h-6V15a4 4 0 0 0-8 0v12H6z" fill="#ffffff"/><path d="M16 3c2.8 2.2 4 4.6 3.6 7.4C17 10 15.2 8.4 14.4 5.8 14.8 4.7 15.4 3.8 16 3z" fill="#159947"/></svg>
     Desh&nbsp;Maya
   </div>
 </header>
 
 <main class="wrap">
   <section class="card">
+    <img class="system-logo" src="{{ asset('images/desh-maya-system-logo.png') }}?v=20270102" alt="Desh Maya System" width="900" height="241">
     <h1>Welcome back</h1>
     <p class="sub">Welcome! Please fill in the details to get started.</p>
 
-    <button class="google" type="button" id="googleBtn">
-      <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
-      Continue with Google
-    </button>
-    <p class="note" id="googleNote">Google login is not connected yet. Please sign in with your email.</p>
-
-    <div class="divider">or</div>
 
     @if ($errors->any())
       <div class="error" role="alert">{{ $errors->first() }}</div>
@@ -102,9 +92,6 @@ input:focus{border-color:#111;box-shadow:0 0 0 3px rgba(17,17,17,.08)}
 </footer>
 
 <script>
-document.getElementById('googleBtn').addEventListener('click',function(){
-  document.getElementById('googleNote').style.display='block';
-});
 document.getElementById('togglePw').addEventListener('click',function(){
   var p=document.getElementById('password');
   p.type=p.type==='password'?'text':'password';
