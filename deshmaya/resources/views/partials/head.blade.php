@@ -13,7 +13,8 @@
     $shareImageAlt = isset($blogPost)
         ? $blogPost->title
         : (isset($product) ? $product->name.' from Bangladesh' : $siteName.' logo');
-    $favicon = setting_url('general.favicon', $siteLogo);
+    $customFavicon = setting_url('general.favicon');
+    $faviconUrl = site_favicon_url();
     // V203 technical SEO: title/description ek jaygay compute, jeno
     // <title>, OG ar Twitter kokhono alada na hoy.
     $sectionTitle = trim($__env->yieldContent('title'));
@@ -59,12 +60,18 @@
 <meta name="description" content="{{ $pageDescription }}">
 <meta name="robots" content="@yield('robots', 'index, follow, max-image-preview:large, max-snippet:-1')">
 <link rel="canonical" href="{{ $canonicalUrl }}">
-{{-- ?v= cache-bust: favicon bodlale version baraw, na hole browser purano icon dhore rakhe (Fahad 2 Jan 2027). --}}
+{{-- Admin dashboard favicon instant: custom upload thakle setai primary, version auto hash. --}}
+@if($customFavicon)
+<link rel="icon" href="{{ $faviconUrl }}" sizes="any">
+<link rel="shortcut icon" href="{{ $faviconUrl }}">
+<link rel="apple-touch-icon" href="{{ $faviconUrl }}">
+@else
 <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=20270102b">
 <link rel="icon" href="{{ asset('favicon.ico') }}?v=20270102b" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('images/favicon-32.png') }}?v=20270102b">
 <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('images/favicon-16.png') }}?v=20270102b">
 <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('images/apple-touch-icon.png') }}?v=20270102b">
+@endif
 <link rel="manifest" href="{{ asset('site.webmanifest') }}?v=20270102b">
 <meta name="theme-color" content="#000000">
 <meta property="og:type" content="@yield('og_type', 'website')">

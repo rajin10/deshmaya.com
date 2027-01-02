@@ -64,7 +64,7 @@ abstract class StaffPanelProvider extends PanelProvider
             ->id($this->panelId())
             ->path($this->panelPath())
             ->brandName($this->panelName())
-            ->favicon(asset('favicon.ico').'?v=20270102b')
+            ->favicon(fn (): string => site_favicon_url())
             ->colors([
                 'primary' => Color::Green,
             ])

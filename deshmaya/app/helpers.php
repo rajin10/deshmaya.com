@@ -68,3 +68,35 @@ if (! function_exists('setting_url')) {
         return Storage::disk('public')->url($value);
     }
 }
+
+if (! function_exists('site_favicon_url')) {
+    /**
+     * Admin dashboard theke set kora favicon instant shob jaygay:
+     * website head, Filament panels, sync login. Upload na thakle
+     * default green-leaf favicon. Version query file/value hash theke
+     * auto — notun upload manei notun URL, browser cache atke na.
+     */
+    function site_favicon_url(): string
+    {
+        $custom = setting_url('general.favicon');
+
+        if (! $custom) {
+            return asset('favicon.ico').'?v=20270102b';
+        }
+
+        $version = substr(md5((string) setting('general.favicon')), 0, 10);
+        $path = parse_url($custom, PHP_URL_PATH);
+        if (is_string($path)) {
+            $local = public_path(ltrim(urldecode($path), '/'));
+            $storageLocal = storage_path('app/public/'.ltrim(str_replace('/storage/', '', urldecode($path)), '/'));
+            foreach ([$local, $storageLocal] as $file) {
+                if (is_file($file)) {
+                    $version = substr(md5_file($file) ?: $version, 0, 10);
+                    break;
+                }
+            }
+        }
+
+        return $custom.(str_contains($custom, '?') ? '&' : '?').'v='.$version;
+    }
+}

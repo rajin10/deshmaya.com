@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\Setting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -182,6 +183,29 @@ class PublicPagesTest extends TestCase
             ->assertSee('apple-touch-icon.png?v=20270102b', false)
             ->assertSee('<meta property="og:image" content="'.$logoUrl.'">', false)
             ->assertSee('<meta name="twitter:image" content="'.$logoUrl.'">', false);
+    }
+
+    public function test_admin_set_favicon_reflects_instantly_on_website_and_dashboard(): void
+    {
+        Setting::create(['group' => 'general', 'key' => 'favicon', 'value' => 'site/custom-favicon.png', 'type' => 'text']);
+
+        $expected = site_favicon_url();
+        $this->assertStringContainsString('/storage/site/custom-favicon.png?v=', $expected);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('<link rel="icon" href="'.$expected.'" sizes="any">', false)
+            ->assertDontSee('favicon.ico?v=20270102b', false);
+
+        // Dashboard panel favicon same helper theke ashe.
+        $panel = \Filament\Facades\Filament::getPanel('admin');
+        $this->assertSame($expected, $panel->getFavicon());
+
+        // Notun upload = notun version URL, cache atke na.
+        Setting::where('group', 'general')->where('key', 'favicon')
+            ->update(['value' => 'site/custom-favicon-v2.png']);
+        app(\App\Services\SettingService::class)->flush();
+        $this->assertNotSame($expected, site_favicon_url());
     }
 
     public function test_public_pages_show_a_prominent_whatsapp_button_for_the_configured_number(): void

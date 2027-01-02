@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sign in - Desh Maya</title>
-<link rel="icon" href="{{ asset('favicon.ico') }}?v=20270102b" sizes="any">
+<link rel="icon" href="{{ site_favicon_url() }}" sizes="any">
 <link rel="apple-touch-icon" href="{{ asset('images/apple-touch-icon.png') }}?v=20270102b">
 <meta name="robots" content="noindex, nofollow">
 <style>
