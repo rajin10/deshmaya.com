@@ -178,8 +178,8 @@ class PublicPagesTest extends TestCase
 
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('<link rel="icon" href="'.asset('favicon.ico').'?v=20270102" sizes="any">', false)
-            ->assertSee('apple-touch-icon.png?v=20270102', false)
+            ->assertSee('<link rel="icon" href="'.asset('favicon.ico').'?v=20270102b" sizes="any">', false)
+            ->assertSee('apple-touch-icon.png?v=20270102b', false)
             ->assertSee('<meta property="og:image" content="'.$logoUrl.'">', false)
             ->assertSee('<meta name="twitter:image" content="'.$logoUrl.'">', false);
     }
