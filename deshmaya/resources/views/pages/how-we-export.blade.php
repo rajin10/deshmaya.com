@@ -61,6 +61,55 @@
     </div>
 </section>
 
+{{-- V203 SEO: FAQ visible text ar FAQPage schema ek-i array theke,
+     jeno duita kokhono mismatch na hoy. Sob answer site e already
+     bola fact, notun claim nai. --}}
+@php
+    $faqs = [
+        ['q' => 'How do I get a price for fresh produce from Bangladesh?',
+         'a' => 'Send us your product, quantity and destination through the Request a Quote form. Prices are confirmed per order and season, together with current availability, grading and packing.'],
+        ['q' => 'Which markets does Desh Maya export to?',
+         'a' => 'We focus on the UK and Europe, Malaysia and Saudi Arabia, and welcome inquiries from other diaspora destinations. Route and documentation are confirmed for your destination before an order is agreed.'],
+        ['q' => 'What documents are needed for a shipment?',
+         'a' => 'Document requirements differ by product and destination country. Shipments typically involve commercial and packing documents, product and origin records, and a phytosanitary certificate for agricultural products where the destination requires one. We confirm exactly what your shipment needs before dispatch.'],
+        ['q' => 'Do you ship by air or by sea?',
+         'a' => 'We book air or sea freight depending on the product shelf life and your timeline, coordinate dispatch to the port or airport, and keep you updated through the journey.'],
+        ['q' => 'How is the produce packed for export?',
+         'a' => 'We pack in export-grade cartons, crates or bags suited to the product and the journey, with labelling as your market requires. Packing, labels and net weight are checked against the order before dispatch.'],
+    ];
+    $faqSchema = [
+        '@context' => 'https://schema.org',
+        '@type' => 'FAQPage',
+        'mainEntity' => collect($faqs)->map(fn (array $faq): array => [
+            '@type' => 'Question',
+            'name' => $faq['q'],
+            'acceptedAnswer' => ['@type' => 'Answer', 'text' => $faq['a']],
+        ])->all(),
+    ];
+@endphp
+@push('head')
+    <script type="application/ld+json">@json($faqSchema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)</script>
+@endpush
+<section class="section-shell">
+    <div class="container-shell">
+        <x-section-heading
+            eyebrow="Buyer questions"
+            title="Frequently asked questions"
+            description="The questions importers ask us most before a first order."
+            center
+        />
+        <div class="faq-list">
+            @foreach($faqs as $faq)
+                <details class="faq-item">
+                    <summary>{{ $faq['q'] }}</summary>
+                    <p>{{ $faq['a'] }}</p>
+                </details>
+            @endforeach
+        </div>
+        <p class="faq-more">Still deciding? <a class="text-link" href="{{ route('request-quote') }}">Request a Quote</a> or <a class="text-link" href="{{ route('products.index') }}">browse our products</a>.</p>
+    </div>
+</section>
+
 <section class="export-promise">
     <x-picture class="export-promise__image" src="/images/how-we-export/export-journey.jpg" alt="Fresh produce stored in a temperature-controlled cold room" />
     <div class="export-promise__shade"></div>

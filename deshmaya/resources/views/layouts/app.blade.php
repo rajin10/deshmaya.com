@@ -5,6 +5,7 @@
     @include('partials.schema')
 </head>
 <body>
+    @include('partials.analytics-body')
     <a class="skip-link" href="#content">Skip to content</a>
     @include('partials.loader')
     @include('partials.header')
@@ -12,5 +13,6 @@
         @yield('content')
     </main>
     @include('partials.footer')
+    @include('partials.analytics-events')
 </body>
 </html>

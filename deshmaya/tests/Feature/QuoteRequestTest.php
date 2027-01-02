@@ -102,40 +102,39 @@ class QuoteRequestTest extends TestCase
         Mail::assertNothingQueued();
     }
 
-    public function test_quote_request_validation_rejects_invalid_quantity_and_inactive_product(): void
+    public function test_quote_request_validation_rejects_invalid_quantity_and_preserves_inactive_product_lead(): void
     {
+        // V134/V138: product page kholar pore product deactivate
+        // hole lead hariye jabe na — product_id baad, naam
+        // snapshot rekhe lead save hobe (SalesImprovementsTest
+        // v138 dedupe test eo tai). Invalid quantity kintu
+        // ekhono reject hobe.
         $product = $this->createProduct('Inactive Export Product', ['is_active' => false]);
         Mail::fake();
 
-        $this->post(route('request-quote.submit'), [
+        $payload = [
             'name' => 'Import Buyer',
             'email' => 'buyer@example.com',
             'country' => 'Canada',
             'product_id' => $product->id,
-            'quantity' => '0',
             'unit' => 'kg',
-        ])->assertSessionHasErrors(['quantity']);
+        ];
+        $this->post(route('request-quote.submit'), $payload + ['quantity' => '0'])
+            ->assertSessionHasErrors(['quantity'])
+            ->assertSessionDoesntHaveErrors(['product_id']);
 
         $this->assertDatabaseCount('quote_requests', 0);
         Mail::assertNothingQueued();
 
-        $this->post(route('request-quote.submit'), [
-            'name' => 'Import Buyer',
-            'email' => 'buyer@example.com',
-            'country' => 'Canada',
-            'product_id' => $product->id,
-            'product_name' => 'Forged Product Name',
-            'quantity' => '1',
-            'unit' => 'kg',
-        ])->assertSessionHasNoErrors()
-            ->assertSessionHas('status', 'Thank you. Your quote request has been received.');
-
+        $this->post(route('request-quote.submit'), $payload + ['quantity' => '10'])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
         $this->assertDatabaseHas('quote_requests', [
-            'name' => 'Import Buyer',
+            'email' => 'buyer@example.com',
             'product_id' => null,
             'product_name' => 'Inactive Export Product',
-            'quantity' => '1.000',
         ]);
+        Mail::assertQueuedCount(1);
     }
 
     public function test_deleting_a_product_preserves_its_quote_product_snapshot(): void

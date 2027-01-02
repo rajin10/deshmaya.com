@@ -8,7 +8,8 @@
     @if($loaderImg)
         <img class="loader-logo" src="{{ $loaderImg }}" alt="" width="220" height="80">
     @else
-        <span class="loader-logo font-heading text-3xl text-primary">{{ setting('general.site_name', 'Deshmaya') }}</span>
+        <span class="loader-logo font-heading text-3xl text-primary">{{ setting('general.site_name', 'Desh Maya') }}</span>
     @endif
 </div>
 @endif
+<noscript><style>#site-loader{display:none!important}</style></noscript>

@@ -1,7 +1,8 @@
 @extends('layouts.app')
 @section('title', 'Contact Us')
-@section('description', 'Contact Deshmaya to discuss agricultural sourcing, export requirements and business inquiries.')
+@section('description', 'Contact Desh Maya to discuss agricultural sourcing, export requirements and business inquiries.')
 @section('content')
+    {{-- V153: old input middleware filter kore; blade re-flash old value dhore rakhto. --}}
 @php($officeAddress = setting('contact.address', config('site-settings.groups.contact.values.address')))
 @php($whatsapp = setting('contact.whatsapp', config('site-settings.groups.contact.values.whatsapp')))
 @php($phone = setting('contact.phone_primary', config('site-settings.groups.contact.values.phone_primary')))
@@ -9,9 +10,9 @@
 <section class="contact-map-section">
     <div class="container-shell">
         <div class="contact-map-frame">
-            <img class="contact-map-hero" src="{{ asset('images/export-world-map-bangladesh.svg') }}" alt="World map showing Deshmaya export routes from Bangladesh" fetchpriority="high">
+            <img class="contact-map-hero" src="{{ asset('images/export-world-map-bangladesh.svg') }}" alt="World map showing Desh Maya export routes from Bangladesh" fetchpriority="high">
             <div class="contact-channel-panel">
-                <h1>Get in touch</h1>
+                <h1>Talk to our export team</h1>
                 @if($phone || $whatsapp || $email)
                     <div class="contact-channel-list">
                         @if($phone)
@@ -37,6 +38,7 @@
                             </a>
                         @endif
                     </div>
+                    <x-social-links />
                 @else
                     <p class="contact-channel-empty">Send us your questions and requests using the form below.</p>
                 @endif
@@ -50,7 +52,7 @@
         <div class="form-panel contact-form-panel">
             <div class="form-panel__heading">
                 <p class="eyebrow">Contact form</p>
-                <h2>Write to us</h2>
+                <h2>Write to us</h2><p>Tell us your country, the products you need and your estimated quantity. We will reply with current availability and the next steps for a quotation.</p><p>Opening hours: Always open.</p>
                 <p>Fill in the form with your questions and requests; we will get back to you shortly.</p>
             </div>
             @if (session('status'))
@@ -68,40 +70,41 @@
                 </div>
                 <div class="form-field form-field--full">
                     <label for="contact-name">Your name <span aria-hidden="true">*</span></label>
-                    <input id="contact-name" name="name" value="{{ old('name') }}" required maxlength="120" autocomplete="name" placeholder="John Smith" @error('name') aria-invalid="true" @enderror>
-                    @error('name')<p class="field-error">{{ $message }}</p>@enderror
+                    <input id="contact-name" name="name" value="{{ old('name') }}" required maxlength="120" autocomplete="name" placeholder="John Smith" @error('name') aria-invalid="true" aria-describedby="contact-name-error" @enderror>
+                    @error('name')<p class="field-error" id="contact-name-error">{{ $message }}</p>@enderror
                 </div>
                 <div class="form-field">
                     <label for="contact-company">Company <span aria-hidden="true">*</span></label>
-                    <input id="contact-company" name="company" value="{{ old('company') }}" required maxlength="180" autocomplete="organization" placeholder="Company Ltd." @error('company') aria-invalid="true" @enderror>
-                    @error('company')<p class="field-error">{{ $message }}</p>@enderror
+                    <input id="contact-company" name="company" value="{{ old('company') }}" required maxlength="180" autocomplete="organization" placeholder="Company Ltd." @error('company') aria-invalid="true" aria-describedby="contact-company-error" @enderror>
+                    @error('company')<p class="field-error" id="contact-company-error">{{ $message }}</p>@enderror
                 </div>
                 <div class="form-field">
                     <label for="contact-country">Country <span aria-hidden="true">*</span></label>
-                    <input id="contact-country" name="country" value="{{ old('country') }}" required maxlength="100" autocomplete="country-name" placeholder="Bangladesh" @error('country') aria-invalid="true" @enderror>
-                    @error('country')<p class="field-error">{{ $message }}</p>@enderror
+                    <input id="contact-country" name="country" value="{{ old('country') }}" required maxlength="100" autocomplete="country-name" placeholder="Bangladesh" @error('country') aria-invalid="true" aria-describedby="contact-country-error" @enderror>
+                    @error('country')<p class="field-error" id="contact-country-error">{{ $message }}</p>@enderror
                 </div>
                 <div class="form-field">
                     <label for="contact-email">E-mail <span aria-hidden="true">*</span></label>
-                    <input id="contact-email" type="email" name="email" value="{{ old('email') }}" required maxlength="254" autocomplete="email" placeholder="you@company.com" @error('email') aria-invalid="true" @enderror>
-                    @error('email')<p class="field-error">{{ $message }}</p>@enderror
+                    <input id="contact-email" type="email" inputmode="email" name="email" value="{{ old('email') }}" required maxlength="254" autocomplete="email" placeholder="you@company.com" @error('email') aria-invalid="true" aria-describedby="contact-email-error" @enderror>
+                    @error('email')<p class="field-error" id="contact-email-error">{{ $message }}</p>@enderror
                 </div>
                 <div class="form-field">
                     <label for="contact-phone">Phone / WhatsApp</label>
-                    <input id="contact-phone" type="tel" name="phone" value="{{ old('phone') }}" maxlength="50" autocomplete="tel" placeholder="+880 1XXX XXXXXX" @error('phone') aria-invalid="true" @enderror>
-                    @error('phone')<p class="field-error">{{ $message }}</p>@enderror
+                    <input id="contact-phone" type="tel" inputmode="tel" name="phone" value="{{ old('phone') }}" maxlength="50" autocomplete="tel" placeholder="+880 1XXX XXXXXX" @error('phone') aria-invalid="true" aria-describedby="contact-phone-error" @enderror>
+                    @error('phone')<p class="field-error" id="contact-phone-error">{{ $message }}</p>@enderror
                 </div>
                 <div class="form-field form-field--full">
                     <label for="contact-products">Products you are interested in</label>
-                    <input id="contact-products" name="products" value="{{ old('products') }}" maxlength="500" placeholder="Mango, ginger, turmeric ..." @error('products') aria-invalid="true" @enderror>
-                    @error('products')<p class="field-error">{{ $message }}</p>@enderror
+                    <input id="contact-products" name="products" value="{{ old('products') }}" maxlength="500" placeholder="e.g. Green chilli, okra, mango — with estimated quantity" @error('products') aria-invalid="true" aria-describedby="contact-products-error" @enderror>
+                    @error('products')<p class="field-error" id="contact-products-error">{{ $message }}</p>@enderror
                 </div>
                 <div class="form-field form-field--full">
                     <label for="contact-message">Message</label>
-                    <textarea id="contact-message" name="message" rows="5" maxlength="5000" placeholder="Quantity, packaging, delivery terms, requested shipping date ..." @error('message') aria-invalid="true" @enderror>{{ old('message') }}</textarea>
-                    @error('message')<p class="field-error">{{ $message }}</p>@enderror
+                    <textarea id="contact-message" name="message" rows="5" maxlength="5000" placeholder="Quantity, packaging, delivery terms, requested shipping date ..." @error('message') aria-invalid="true" aria-describedby="contact-message-error" @enderror>{{ old('message') }}</textarea>
+                    @error('message')<p class="field-error" id="contact-message-error">{{ $message }}</p>@enderror
                 </div>
                 <div class="form-field--full">
+                    <p>We use your details only to respond to your inquiry. See our <a href="{{ route('privacy') }}">Privacy Policy</a>.</p>
                     <button type="submit" class="button button--primary">Send inquiry <span aria-hidden="true">→</span></button>
                 </div>
             </form>

@@ -4,27 +4,45 @@
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
                 <section class="dm-section" aria-label="Salary and payroll">
             <div class="dm-live-head"><h2>Salary &amp; Payroll · Money</h2>
-                <span class="dm-pill dm-pill-gold">{{ $isManager ? 'OM 100% control' : 'My payslips only' }}</span></div>
+                <span class="dm-pill dm-pill-gold">{{ $isManager ? 'OM control' : 'My payslips only' }}</span></div>
             @if (session('money_status'))<p class="dm-note" role="status">{{ session('money_status') }}</p>@endif
             @if (session('money_error'))<p class="dm-note dm-note-error" role="alert">{{ session('money_error') }}</p>@endif
             @if (! $available)
                 <div class="dm-empty">Coming soon.</div>
             @elseif ($isManager)
                 <h3>Salary structure (OM sets)</h3>
-                <form method="POST" action="{{ url('/salary/structures') }}" class="dm-form-grid">
+                <form method="POST" action="{{ url('/salary/structures') }}" class="dm-form-grid" id="dm-salary-structure-form">
                     @csrf
                     <input type="hidden" name="_form" value="structure">
-                    <select name="user_id" required aria-label="Person"><option value="">Select person…</option>@foreach ($staff as $person)<option value="{{ $person['id'] }}" @selected(old('_form') === 'structure' && (string) old('user_id') === (string) $person['id'])>{{ $person['name'] }}</option>@endforeach</select>
-                    <input name="basic" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" required placeholder="Basic BDT" aria-label="Basic BDT" value="{{ old('_form') === 'structure' ? old('basic') : '' }}">
-                    <input name="allowances_total" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="Allowances total (blank = keep)" aria-label="Allowances total" value="{{ old('_form') === 'structure' ? old('allowances_total') : '' }}">
-                    <input name="overtime_rate_per_hour" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="Overtime / hour (blank = keep)" aria-label="Overtime / hour" value="{{ old('_form') === 'structure' ? old('overtime_rate_per_hour') : '' }}">
-                    <input name="deductions_total" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="Fixed deductions (blank = keep)" aria-label="Fixed deductions" value="{{ old('_form') === 'structure' ? old('deductions_total') : '' }}">
-                    <select name="mode" aria-label="Mode"><option value="" @selected(old('_form') === 'structure' && ! old('mode'))>Mode: keep current</option><option value="fixed" @selected(old('_form') === 'structure' && old('mode') === 'fixed')>Fixed</option><option value="attendance" @selected(old('_form') === 'structure' && old('mode') === 'attendance')>Attendance deduction</option></select>
+                    {{-- V178: purono tab er stale stamp. --}}
+                    <input type="hidden" name="expected_updated_at" id="dm-salary-stamp" value="{{ old('_form') === 'structure' ? old('expected_updated_at') : '' }}">
+                    <select name="user_id" id="dm-salary-person" required aria-label="Person"><option value="">Select person…</option>@foreach ($staff as $person)<option value="{{ $person['id'] }}" data-basic="{{ $person['basic'] ?? '' }}" data-allowances="{{ $person['allowances_total'] ?? '' }}" data-overtime="{{ $person['overtime_rate_per_hour'] ?? '' }}" data-deductions="{{ $person['deductions_total'] ?? '' }}" data-mode="{{ $person['mode'] ?? '' }}" data-active="{{ isset($person['is_active']) ? ($person['is_active'] ? '1' : '0') : '' }}" data-effective="{{ $person['effective_from'] ?? '' }}" data-stamp="{{ $person['stamp'] ?? '' }}" @selected(old('_form') === 'structure' && (string) old('user_id') === (string) $person['id'])>{{ $person['name'] }}</option>@endforeach</select>
+                    <input name="basic" data-salary-field="basic" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" required placeholder="Basic BDT" aria-label="Basic BDT" value="{{ old('_form') === 'structure' ? old('basic') : '' }}">
+                    <input name="allowances_total" data-salary-field="allowances_total" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="Allowances total (blank = keep)" aria-label="Allowances total" value="{{ old('_form') === 'structure' ? old('allowances_total') : '' }}">
+                    <input name="overtime_rate_per_hour" data-salary-field="overtime_rate_per_hour" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="Overtime / hour (blank = keep)" aria-label="Overtime / hour" value="{{ old('_form') === 'structure' ? old('overtime_rate_per_hour') : '' }}">
+                    <input name="deductions_total" data-salary-field="deductions_total" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="Fixed deductions (blank = keep)" aria-label="Fixed deductions" value="{{ old('_form') === 'structure' ? old('deductions_total') : '' }}">
+                    <select name="mode" data-salary-field="mode" aria-label="Mode"><option value="" @selected(old('_form') === 'structure' && ! old('mode'))>Mode: keep current</option><option value="fixed" @selected(old('_form') === 'structure' && old('mode') === 'fixed')>Fixed</option><option value="attendance" @selected(old('_form') === 'structure' && old('mode') === 'attendance')>Attendance deduction</option></select>
                     {{-- V118: active/effective form thekei set hobe; blank = keep current. --}}
-                    <select name="is_active" aria-label="Active"><option value="" @selected(old('_form') === 'structure' && old('is_active') === null)>Active: keep current</option><option value="1" @selected(old('_form') === 'structure' && (string) old('is_active') === '1')>Active</option><option value="0" @selected(old('_form') === 'structure' && (string) old('is_active') === '0')>Inactive</option></select>
-                    <input name="effective_from" type="date" aria-label="Effective from (blank = keep)" value="{{ old('_form') === 'structure' ? old('effective_from') : '' }}">
+                    <select name="is_active" data-salary-field="is_active" aria-label="Active"><option value="" @selected(old('_form') === 'structure' && old('is_active') === null)>Active: keep current</option><option value="1" @selected(old('_form') === 'structure' && (string) old('is_active') === '1')>Active</option><option value="0" @selected(old('_form') === 'structure' && (string) old('is_active') === '0')>Inactive</option></select>
+                    <input name="effective_from" data-salary-field="effective_from" type="date" aria-label="Effective from (blank = keep)" value="{{ old('_form') === 'structure' ? old('effective_from') : '' }}">
                     <button type="submit" class="dm-btn dm-btn-primary">Save structure</button>
                 </form>
+                <script>
+                (function(){var form=document.getElementById('dm-salary-structure-form');if(!form)return;
+                var person=document.getElementById('dm-salary-person');
+                var fields={basic:'basic',allowances_total:'allowances',overtime_rate_per_hour:'overtime',deductions_total:'deductions',mode:'mode',is_active:'active',effective_from:'effective'};
+                function fill(){var option=person.options[person.selectedIndex];if(!option)return;
+                    Object.keys(fields).forEach(function(name){var input=form.querySelector('[data-salary-field="'+name+'"]');
+                        if(input)input.value=option.dataset[fields[name]]||'';});
+                    var stamp=document.getElementById('dm-salary-stamp');
+                    if(stamp)stamp.value=option.dataset.stamp||'';}
+                person.addEventListener('change',fill);
+                if(person.value&&!form.querySelector('[data-salary-field="basic"]').value)fill();
+                form.addEventListener('submit',function(event){
+                    var name=person.options[person.selectedIndex].textContent.trim();
+                    var basic=form.querySelector('[data-salary-field="basic"]').value;
+                    if(!window.confirm('Save salary for '+name+'? Basic BDT '+basic))event.preventDefault();});})();
+                </script>
                 @if (empty($structures))<div class="dm-empty">No salary structure yet.</div>@endif
                 @if (! empty($structures))
                     <div class="dm-table-wrap"><table class="dm-table"><caption class="dm-sr-only">Salary structures</caption>

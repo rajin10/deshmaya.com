@@ -25,6 +25,8 @@
                         <select name="method" aria-label="Method">@foreach (['bank' => 'Bank', 'bkash' => 'bKash', 'nagad' => 'Nagad', 'cash' => 'Cash', 'other' => 'Other'] as $dmValue => $dmLabel)<option value="{{ $dmValue }}" @selected($dmOldCreate && old('method') === $dmValue)>{{ $dmLabel }}</option>@endforeach</select>
                         <input name="due_at" type="date" aria-label="Due date" value="{{ $dmOldCreate ? old('due_at') : '' }}">
                         <input name="reference" placeholder="Reference (optional)" maxlength="255" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Reference" value="{{ $dmOldCreate ? old('reference') : '' }}">
+                        {{-- V181: backend note support kore (max 2000), form e field-i chilo na. --}}
+                        <input name="note" placeholder="Note (optional)" maxlength="2000" aria-label="Note" value="{{ $dmOldCreate ? old('note') : '' }}">
                         <button type="submit" class="dm-btn dm-btn-primary">Prepare payment</button>
                     </form>
                     <p class="dm-note">Accounts prepares. Only Operation Manager approves / releases / refunds (password confirm).</p>
@@ -40,8 +42,8 @@
                                 <td data-label="Party"><strong>{{ $row['party'] }}</strong><small>by {{ $row['creator'] }}</small>@if (! empty($row['reference']))<small>Ref: {{ $row['reference'] }}</small>@endif@if (! empty($row['note']))<small>{{ $row['note'] }}</small>@endif</td>
                                 <td data-label="Type">{{ ucfirst($row['type']) }} · {{ $row['direction'] === 'in' ? 'In' : 'Out' }}</td>
                                 <td class="dm-num" data-label="Amount">{{ $row['amount'] }}</td>
-                                <td data-label="Method">{{ ucfirst($row['method']) }}</td><td data-label="Due">{{ $row['due'] }}</td>
-                                <td data-label="Status"><span class="dm-pill">{{ $row['status'] }}</span></td>
+                                <td data-label="Method">{{ ['bank' => 'Bank', 'bkash' => 'bKash', 'nagad' => 'Nagad', 'cash' => 'Cash', 'other' => 'Other'][$row['method']] ?? ucfirst($row['method']) }}</td><td data-label="Due">{{ $row['due'] }}</td>
+                                <td data-label="Status"><span class="dm-pill">{{ ucfirst($row['status']) }}</span></td>
                                 @if ($isManager)
                                 <td data-label="Action">
                                     @php $actions = match ($row['status']) { 'pending' => ['approve','release','hold','cancel'], 'approved' => ['release','hold','cancel'], 'held' => ['approve','release','cancel'], 'released' => ['refund'], default => [] }; @endphp

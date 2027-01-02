@@ -35,7 +35,7 @@ class BlogTest extends TestCase
         $this->createPost($trade, 'Draft article', ['status' => 'draft']);
         $this->createPost($trade, 'Scheduled article', ['published_at' => now()->addDay()]);
 
-        $this->get(route('certification'))
+        $this->get(route('journal'))
             ->assertOk()
             ->assertSee('Quality feature')
             ->assertSee('Quality article')
@@ -54,13 +54,13 @@ class BlogTest extends TestCase
             ->assertDontSee('Draft article')
             ->assertDontSee('Scheduled article');
 
-        $this->get(route('certification', ['category' => $quality->slug]))
+        $this->get(route('journal', ['category' => $quality->slug]))
             ->assertOk()
             ->assertSee('Quality feature')
             ->assertSee('Quality article')
             ->assertDontSee('Trade article');
 
-        $this->get(route('certification', ['category' => $inactive->slug]))
+        $this->get(route('journal', ['category' => $inactive->slug]))
             ->assertNotFound();
     }
 
@@ -124,7 +124,7 @@ class BlogTest extends TestCase
             ->assertOk()
             ->assertJson(['liked' => true, 'likes_count' => 1]);
 
-        $this->get(route('certification'))
+        $this->get(route('journal'))
             ->assertOk()
             ->assertSee(route('blog.like', $post->slug), false)
             ->assertSee('class="blog-engagement__controls"', false)
@@ -185,7 +185,7 @@ class BlogTest extends TestCase
                 'title' => 'Planning a produce order',
                 'slug' => '',
                 'blog_category_id' => $category->id,
-                'author_name' => 'Deshmaya Team',
+                'author_name' => 'Desh Maya Team',
                 'excerpt' => 'A practical order planning guide.',
                 'body' => '<p>Confirm the order requirements before sourcing.</p>',
                 'status' => 'published',
@@ -299,7 +299,7 @@ class BlogTest extends TestCase
             'title' => $title,
             'excerpt' => "{$title} summary.",
             'body' => '<p>Helpful article content for readers.</p>',
-            'author_name' => 'Deshmaya Team',
+            'author_name' => 'Desh Maya Team',
             'status' => 'published',
             'published_at' => now()->subDay(),
         ], $overrides));

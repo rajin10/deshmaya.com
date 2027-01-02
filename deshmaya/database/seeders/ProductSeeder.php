@@ -51,8 +51,8 @@ class ProductSeeder extends Seeder
             ['Corn', 'corn'],
             ['Cucumber', 'cucumber'],
             ['Drumstick', 'drumstick'],
-            ['Eggplant', 'eggplant'],
-            ['Green Chili', 'green-chili'],
+            ['Brinjal', 'eggplant'],
+            ['Green Chilli', 'green-chili'],
             ['Green Peas', 'green-peas'],
             ['Hyacinth Beans', 'Hyacinth beans'],
             ['Okra', 'ladies finger'],
@@ -71,7 +71,7 @@ class ProductSeeder extends Seeder
             ['Tomato', 'tomato'],
             ['Turnip', 'turnip'],
             ['Water Spinach', 'water-spinach'],
-            ['Yardlong Beans', 'yardlong-beans'],
+            ['Long Bean', 'yardlong-beans'],
         ];
 
         foreach ($vegetables as $index => $vegetable) {

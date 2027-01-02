@@ -145,8 +145,10 @@ class SalesImprovementsTest extends TestCase
             'body' => 'Changed by manager',
         ])->assertSessionHas('conversation_error');
         $this->assertSame('Hello buyer update', $mine->fresh()->body);
+        // V148: onner message delete e oracle-safe ek-i
+        // "Already deleted." (id ache kina guess na).
         $this->post(route('messages.delete', $mine->id))
-            ->assertSessionHas('conversation_error');
+            ->assertSessionHas('conversation_status', 'Already deleted.');
         $this->assertNotNull(Message::find($mine->id));
 
         // Owner can edit, then soft-delete.
@@ -157,7 +159,7 @@ class SalesImprovementsTest extends TestCase
         $this->assertNotNull($mine->fresh()->edited_at);
 
         $this->post(route('messages.delete', $theirs->id))
-            ->assertSessionHas('conversation_error');
+            ->assertSessionHas('conversation_status', 'Already deleted.');
         $this->post(route('messages.delete', $mine->id))
             ->assertSessionHas('conversation_status');
         $this->assertNull(Message::find($mine->id));
@@ -390,15 +392,17 @@ class SalesImprovementsTest extends TestCase
         ])->assertSessionHas('quote_error', 'Closed quote is locked; ask OM.');
         $this->assertSame('closed', $quote->fresh()->status);
 
-        // OM closed quote bodlate pare (legit path).
+        // OM closed quote bodlate pare (legit path) — V146:
+        // owner bodlanor age reopen, na hole close credit
+        // onno joner kache chole jeto.
+        $this->actingAs($om)->post(route('quotes.status', $quote->id), [
+            'status' => 'reviewing',
+        ])->assertSessionHas('quote_status');
         $this->actingAs($om)->post(route('quotes.assign', $quote->id), [
             'assigned_to' => $om->id,
         ])->assertSessionHas('quote_status');
         $this->actingAs($om)->post(route('quotes.details', $quote->id), [
             'note' => 'OM correction', 'currency' => 'USD',
-        ])->assertSessionHas('quote_status');
-        $this->actingAs($om)->post(route('quotes.status', $quote->id), [
-            'status' => 'reviewing',
         ])->assertSessionHas('quote_status');
         $this->assertSame('reviewing', $quote->fresh()->status);
 
@@ -541,9 +545,11 @@ class SalesImprovementsTest extends TestCase
         $bd = $this->staffUser(StaffRole::BusinessDevelopment, 'Bd Owner Candidate');
         $quote = $this->quote(['amount' => 12500, 'currency' => 'BDT']);
 
+        // V163: oracle bondho — na-thaka id er motoi error.
         $this->actingAs($sales)->post(route('quotes.assign', $quote->id), [
             'assigned_to' => $bd->id,
-        ])->assertSessionHas('quote_error', 'Choose Sales or OM as owner.');
+        ])->assertSessionHasErrors(['assigned_to'
+            => 'The selected assigned to is invalid.']);
         $this->assertNull($quote->fresh()->assigned_to);
         $this->get('/sales/quotes')->assertOk()
             ->assertDontSee('Bd Owner Candidate');
@@ -572,10 +578,12 @@ class SalesImprovementsTest extends TestCase
         ])->assertSessionHas('task_status');
         $this->assertSame(2, Task::where('assigned_to', $salesTwo->id)->count());
 
+        // V172: annual (birthday/new_year) past date cholbe
+        // (next occurrence), non-annual past greeting na.
         $this->actingAs($sales)->post(route('greeting-reminders.store'), [
             'name' => 'Old buyer',
             'remind_on' => now('Asia/Dhaka')->subDay()->toDateString(),
-            'type' => 'new_year',
+            'type' => 'greeting',
         ])->assertSessionHasErrors('remind_on');
         $this->assertDatabaseCount('greeting_reminders', 0);
 
@@ -1109,7 +1117,9 @@ class SalesImprovementsTest extends TestCase
         $this->actingAs($om)->post(route('quotes.status', $omQuote->id), [
             'status' => 'closed',
         ])->assertSessionHas('quote_status');
-        $this->assertNull($omQuote->fresh()->assigned_to);
+        // V146: OM unowned close korleo owner OM-i hobe
+        // (credit/dayitto).
+        $this->assertSame($om->id, $omQuote->fresh()->assigned_to);
 
         $this->quote(['phone' => '+44 7700 900123 ext 89',
             'company' => 'Ext Co']);
@@ -1141,9 +1151,10 @@ class SalesImprovementsTest extends TestCase
             'product_id' => $product->id, 'note' => 'Wrong price',
             'created_by' => $sales->id,
         ]);
+        // V147: onner note delete oracle-safe Already deleted.
         $this->actingAs($salesTwo)->post(
             route('price-notes.delete', $note->id))
-            ->assertSessionHas('sales_error');
+            ->assertSessionHas('sales_status', 'Already deleted.');
         $this->assertDatabaseHas('price_notes', ['id' => $note->id]);
         $this->actingAs($sales)->post(
             route('price-notes.delete', $note->id))
@@ -1258,8 +1269,8 @@ class SalesImprovementsTest extends TestCase
         // Notun kore onno inactive owner deya ekhono badha.
         $this->actingAs($om)->post(route('quotes.assign', $quote->id), [
             'assigned_to' => $ghostTwo->id,
-        ])->assertSessionHas('quote_error',
-            'Choose Sales or OM as owner.');
+        ])->assertSessionHasErrors(['assigned_to'
+            => 'The selected assigned to is invalid.']); // V163
         $this->assertSame($ghost->id, $quote->fresh()->assigned_to);
     }
 
@@ -2134,8 +2145,9 @@ class SalesImprovementsTest extends TestCase
     {
         $sales = $this->staffUser(StaffRole::SalesManager, 'Sales V116 Tools');
         $today = now('Asia/Dhaka');
-        // Freeze before creating rows so the future-created guard
-        // doesn't treat these fixtures as unavailable.
+        // V215: travel age — noon er pore run hole shipment
+        // created_at travelled now er future hoye list theke
+        // hariye jeto (flake).
         $this->travelTo($today->copy()->setTime(12, 0));
         $etaLate = Shipment::create(['product' => 'Eta Late', 'status' => 'planned',
             'eta' => $today->copy()->addDays(5)->toDateString()]);
@@ -2248,9 +2260,11 @@ class SalesImprovementsTest extends TestCase
             'password' => 'new-secret-118',
             'password_confirmation' => 'new-secret-118',
         ])->assertSessionHas('profile_status')
+            // Session holds the framework HMAC of the new hash,
+            // matching AuthenticateSession (not raw bcrypt).
             ->assertSessionHas('password_hash_web',
-                \Illuminate\Support\Facades\Auth::guard('web')
-                    ->hashPasswordForCookie($sales->fresh()->getAuthPassword()));
+                \Illuminate\Support\Facades\Auth::guard()
+                    ->hashPasswordForCookie($sales->fresh()->password));
     }
 
     public function test_v118_shipment_transition_guard_sales_tools(): void
@@ -2293,11 +2307,13 @@ class SalesImprovementsTest extends TestCase
         // Same status ETA edit + planned->held cholbe.
         $newEta = now('Asia/Dhaka')->addDays(6)->toDateString();
         $this->post(route('shipments.update', $held->id),
-            ['status' => 'held', 'eta' => $newEta])
+            ['status' => 'held', 'eta' => $newEta,
+                'note' => 'Wet carton hold']) // V167 hold reason
             ->assertSessionHas('sales_status');
         $this->assertSame($newEta, $held->fresh()->eta->format('Y-m-d'));
         $this->post(route('shipments.update', $planned->id),
-            ['status' => 'held', 'eta' => $eta])
+            ['status' => 'held', 'eta' => $eta,
+                'note' => 'Wet carton hold'])
             ->assertSessionHas('sales_status');
         $this->assertSame('held', $planned->fresh()->status);
     }
@@ -2344,7 +2360,10 @@ class SalesImprovementsTest extends TestCase
             'status' => 'closed', 'expected_updated_at' => $stale,
         ])->assertSessionHas('quote_status', 'Quote updated: Closed.');
 
-        // Contact replied double submit success.
+        // Contact replied double submit success. Already
+        // claimed by this Sales (V137: an unclaimed replied
+        // message would be claimed + audited on this touch,
+        // which is a real change, not a double submit).
         $contact = ContactMessage::create(['name' => 'Buyer',
             'email' => 'buyer@example.com', 'country' => 'Malaysia',
             'status' => 'replied', 'message' => 'Hi', 'read_at' => now(),
@@ -2534,7 +2553,7 @@ class SalesImprovementsTest extends TestCase
             'created_by' => $om->id]);
 
         $this->actingAs($om)->post(route('shipments.update', $shipment->id), [
-            'status' => 'held',
+            'status' => 'held', 'note' => 'Wet carton hold', // V167
             'expected_updated_at' => $shipment->updated_at->toDateTimeString(),
         ])->assertSessionHas('sales_status');
         $this->assertSame('held', $shipment->fresh()->status);
@@ -3136,9 +3155,11 @@ class SalesImprovementsTest extends TestCase
             'remind_on' => now('Asia/Dhaka')->addDay()->toDateString(),
             'type' => 'greeting',
         ]);
+        // V147: onner reminder delete na-thaka row er motoi
+        // "Already deleted" — existence oracle bondho.
         $this->actingAs($other)
             ->post(route('greeting-reminders.delete', $reminder->id))
-            ->assertSessionHas('sales_error');
+            ->assertSessionHas('sales_status', 'Already deleted.');
         $this->assertDatabaseHas('greeting_reminders', ['id' => $reminder->id]);
         $this->actingAs($sales)
             ->post(route('greeting-reminders.delete', $reminder->id))
@@ -3158,7 +3179,8 @@ class SalesImprovementsTest extends TestCase
             'created_by' => $sales->id,
         ]);
         $this->actingAs($other)->post(route('price-notes.delete', $note->id))
-            ->assertSessionHas('sales_error');
+            ->assertSessionHas('sales_status', 'Already deleted.');
+        $this->assertDatabaseHas('price_notes', ['id' => $note->id]);
         $this->actingAs($sales)->post(route('price-notes.delete', $note->id))
             ->assertSessionHas('sales_status', 'Price note deleted.');
         $this->post(route('price-notes.delete', $note->id))
@@ -4023,7 +4045,9 @@ class SalesImprovementsTest extends TestCase
         $page->mount();
         $byId = collect($page->quotes)->keyBy('id');
         $this->assertSame('+447700900123', $byId[$uk->id]['tel']);
-        $this->assertNull($byId[$localUk->id]['tel']);
+        // V166: country (UK) jana thakle bare local eo
+        // Call button thakbe — age null chilo.
+        $this->assertSame('+447700900123', $byId[$localUk->id]['tel']);
         $this->assertNull($byId[$indiaBad->id]['whatsapp']);
         $this->assertSame('919876543210', $byId[$indiaOk->id]['whatsapp']);
     }
@@ -4262,7 +4286,7 @@ class SalesImprovementsTest extends TestCase
             'eta' => now('Asia/Dhaka')->addDay()->toDateString(),
             'created_by' => $om->id]);
         $this->actingAs($om)->post(route('shipments.update', $held->id), [
-            'status' => 'held',
+            'status' => 'held', 'note' => 'Wet carton hold', // V167
             'eta' => now('Asia/Dhaka')->addDays(2)->toDateString(),
         ])->assertSessionHas('sales_status');
         $this->assertSame(0, \App\Models\AuditLog::query()
@@ -4295,7 +4319,11 @@ class SalesImprovementsTest extends TestCase
         $this->assertNull($method->invoke(null, '+81 90 1234 567'));
         $this->assertSame('393331234567',
             $method->invoke(null, '+39 333 1234567'));
-        $this->assertNull($method->invoke(null, '+39 333 123456'));
+        // V194: Italy mot 11 digit o legit (landline/short
+        // mobile) — 10 digit holei onno subscriber, null.
+        $this->assertSame('39333123456',
+            $method->invoke(null, '+39 333 123456'));
+        $this->assertNull($method->invoke(null, '+39 333 12345'));
 
         // Case/double-space variant double submit duplicate na.
         $payload = [
@@ -4640,10 +4668,12 @@ class SalesImprovementsTest extends TestCase
     public function test_v138_quote_dedupe_inactive_product_name(): void
     {
         \Illuminate\Support\Facades\Mail::fake();
-        $category = Category::create(['name' => 'V138 Category']);
-        $mango = Product::create(['category_id' => $category->id, 'name' => 'Mango V138',
+        $category = Category::create(['name' => 'Fruit V138']);
+        $mango = Product::create(['category_id' => $category->id,
+            'name' => 'Mango V138',
             'slug' => 'mango-v138', 'is_active' => false]);
-        $chilli = Product::create(['category_id' => $category->id, 'name' => 'Chilli V138',
+        $chilli = Product::create(['category_id' => $category->id,
+            'name' => 'Chilli V138',
             'slug' => 'chilli-v138', 'is_active' => false]);
         $payload = [
             'name' => 'Buyer V138', 'company' => 'Imports V138',

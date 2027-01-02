@@ -46,6 +46,8 @@ ln -sfn "$(pwd)/storage/app/public" public/storage
 "$PHP_BINARY" artisan migrate --force
 "$PHP_BINARY" artisan db:seed --class=BlogContentSeeder --force
 "$PHP_BINARY" artisan db:seed --class=BlogPostMetricsSeeder --force
-"$PHP_BINARY" artisan db:seed --class=StaffUsersSeeder --force
+# StaffUsersSeeder is intentionally NOT run on deploy: existing staff
+# passwords/active state must never be reset by a release. Run it
+# manually only for first install / adding a brand-new staff account.
 "$PHP_BINARY" artisan optimize:clear
 "$PHP_BINARY" artisan optimize

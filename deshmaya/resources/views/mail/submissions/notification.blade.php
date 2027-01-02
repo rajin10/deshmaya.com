@@ -1,5 +1,5 @@
 <h1>New {{ ucfirst($type) }}</h1>
-<p>A visitor submitted a {{ $type }} through the Deshmaya website.</p>
+<p>A visitor submitted a {{ $type }} through the Desh Maya website.</p>
 <dl>
     @foreach ($submission as $label => $value)
         @if (filled($value))

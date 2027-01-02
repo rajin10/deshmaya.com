@@ -138,6 +138,7 @@
                             </tbody>
                         </table>
                     </div>
+                    @if (($ownTotal ?? 0) > count($own) || ($ownLeaveTotal ?? 0) > count($ownLeave) || ($ownOvertimeTotal ?? 0) > count($ownOvertime))<p class="dm-note">Showing latest {{ count($own) }} of {{ $ownTotal }} requests, {{ count($ownLeave) }} of {{ $ownLeaveTotal }} leave, {{ count($ownOvertime) }} of {{ $ownOvertimeTotal }} overtime — older rows are not shown.</p>@endif
                 @endif
             </section>
         @endif

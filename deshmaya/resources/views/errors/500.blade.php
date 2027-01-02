@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Something went wrong')
+@section('robots', 'noindex, follow')
 @section('content')
     <section class="section-shell">
         <div class="container-shell">

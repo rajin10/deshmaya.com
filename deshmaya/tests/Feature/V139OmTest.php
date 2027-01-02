@@ -61,13 +61,18 @@ class V139OmTest extends TestCase
         ])->assertSessionHas('control_error');
         $this->assertEmpty($admin->fresh()->dashboard_options);
 
-        // Admin nije parbe.
+        // V146/V147: OM/admin sob menu dekhe — admin nijeo
+        // dormant sidebar override save korte parbe na
+        // (demote hole hothat lagto). Reset cholbe.
         $adminTwo = $this->staff(StaffRole::OperationManager);
         $adminTwo->forceFill(['is_admin' => true])->save();
         $this->actingAs($adminTwo)->post(route('dashboard-options.update', $admin), [
             'sidebar' => ['money' => []],
+        ])->assertSessionHas('control_error');
+        $this->assertEmpty($admin->fresh()->dashboard_options);
+        $this->post(route('dashboard-options.update', $admin), [
+            'reset' => 1,
         ])->assertSessionHas('control_status');
-        $this->assertSame([], $admin->fresh()->dashboard_options['sidebar']['money']);
     }
 
     public function test_v139_attendance_deleted_user_correction_and_role_removed_check_in_blocked(): void

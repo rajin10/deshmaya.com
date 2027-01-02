@@ -11,6 +11,7 @@
 @foreach ($actors as $actor)<option value="{{ $actor['id'] }}" @selected((string) $actor['id'] === $actorFilter)>{{ $actor['name'] }}</option>@endforeach</select>
 <input type="date" name="date" value="{{ $dateFilter }}" class="dm-input" aria-label="Date">
 <button type="submit" class="dm-btn dm-btn-primary">Filter</button></form>
+@if (($actorsTotal ?? 0) > 100)<p class="dm-note">Showing first 100 of {{ $actorsTotal }} actors (A–Z).</p>@endif
 @if (empty($rows))<div class="dm-empty">No audit entries match.</div>
 @else<div class="dm-table-wrap"><table class="dm-table"><caption class="dm-sr-only">Audit log entries</caption>
 <thead><tr><th scope="col">When</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Subject</th><th scope="col">Reason</th><th scope="col">IP</th></tr></thead><tbody>

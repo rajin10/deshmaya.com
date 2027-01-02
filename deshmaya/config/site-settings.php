@@ -21,12 +21,12 @@ return [
         'general' => [
             'type' => 'text',
             'values' => [
-                'site_name' => 'Deshmaya',
-                'tagline' => 'Global Agri Exporter',
+                'site_name' => 'Desh Maya',
+                'tagline' => 'Fresh Produce Exporter from Bangladesh',
                 'logo' => '/images/logo.png',
                 'logo_dark' => '',
                 'favicon' => '',
-                'footer_text' => 'Fresh Produce. Global Opportunities.',
+                'footer_text' => 'Fresh vegetables and fruits, sourced in Bangladesh and prepared for buyers in the UK and Europe, Malaysia, Saudi Arabia and other diaspora markets. দেশের মাটি, বিশ্বের টেবিলে।',
                 'copyright_text' => '',
             ],
         ],
@@ -40,13 +40,13 @@ return [
                 'email_secondary' => 'info@deshmaya.com',
                 'address' => 'Titash Road, Rampura, Dhaka - 1219',
                 'map_embed' => '',
-                'working_hours' => '',
+                'working_hours' => 'Always open',
             ],
         ],
         'social' => [
             'type' => 'text',
             'values' => [
-                'facebook' => '',
+                'facebook' => 'https://www.facebook.com/profile.php?id=61596596679695',
                 'instagram' => '',
                 'linkedin' => '',
                 'youtube' => '',
@@ -68,8 +68,8 @@ return [
         'seo' => [
             'type' => 'text',
             'values' => [
-                'default_title' => 'Deshmaya | Global Agri Exporter',
-                'default_description' => '',
+                'default_title' => 'Fresh Vegetable & Fruit Exporter from Bangladesh | Desh Maya',
+                'default_description' => 'Fresh Bangladeshi vegetables and fruits for buyers focused on the UK and Europe, Malaysia and Saudi Arabia. Inquiries welcome from other markets.',
                 'og_image' => '',
                 'google_analytics_id' => '',
                 'meta_pixel_id' => '',
@@ -94,7 +94,7 @@ return [
             'type' => 'text',
             'values' => [
                 'notification_email' => 'info@deshmaya.com',
-                'from_name' => 'Deshmaya',
+                'from_name' => 'Desh Maya',
             ],
         ],
     ],

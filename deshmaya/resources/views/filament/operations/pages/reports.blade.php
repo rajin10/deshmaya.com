@@ -35,5 +35,6 @@
 <td data-label="Tasks done">{{ $row['tasks_done'] }}</td><td data-label="Overdue">{{ $row['tasks_overdue'] }}</td>
 <td data-label="On-time">{{ isset($row['on_time_percent']) ? $row['on_time_percent'].'%' : '—' }}</td><td data-label="Quality FTR">{{ isset($row['quality_ftr_percent']) ? $row['quality_ftr_percent'].'%' : '—' }}</td>
 <td data-label="Score">{{ $row['quality_score'] ?? '—' }}</td><td data-label="Updates">{{ $row['updates_submitted'] }}</td></tr>@endforeach
-</tbody></table></div>@endif
+</tbody></table></div>@if (($summary['scorecard_total'] ?? 0) > count($summary['scorecard']))<p class="dm-note">Showing first 100 of {{ $summary['scorecard_total'] }} people in the scorecard.</p>@endif
+@endif
 </section></div></x-filament-panels::page>

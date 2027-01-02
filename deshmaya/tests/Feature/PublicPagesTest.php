@@ -15,19 +15,19 @@ class PublicPagesTest extends TestCase
     {
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('Source the Best of Bangladesh')
-            ->assertSee('Reliably With Confidence')
-            ->assertSee('Quality fruits, vegetables and agricultural products, carefully sourced from trusted growers and prepared for reliable international supply.')
+            ->assertSee('Fresh Produce Exporter — Bangladesh')
+            ->assertSee('Fresh Bangladeshi vegetables and fruits, prepared for your market.')
+            ->assertSee('Desh Maya prepares fresh produce for importers, wholesalers, ethnic groceries and South Asian restaurants, with a focus on the UK and Europe, Malaysia and Saudi Arabia')
             ->assertSeeInOrder(['Harvest', 'Quality check', 'Packaging', 'Cold chain', 'Shipping']);
         $this->get(route('about'))->assertOk()->assertSee('Connecting Bangladesh');
         $certificationsPage = $this->get(route('certifications'));
         $certificationsPage
             ->assertOk()
-            ->assertSee('Registrations, Licenses & Memberships')
+            ->assertSee('Registrations, Licences & Memberships')
             ->assertSee('Certifying bodies')
             ->assertSeeInOrder([
                 'Export Registration, EPB',
-                'Jute Trade License',
+                'Jute Trade Licence',
                 'Food Grain Trade Licence',
                 'BFVAPEA Membership',
                 'Horticulture Export Registration',
@@ -38,7 +38,7 @@ class PublicPagesTest extends TestCase
             ->assertDontSee('Document slot')
             ->assertDontSee('View document')
             ->assertDontSee('credential-card__open', false)
-            ->assertSee('issued in the registered name Deshmaya')
+            ->assertSee('issued in the registered name Desh Maya')
             ->assertDontSee('Zayin Trade International')
             ->assertDontSee('Zyan Group');
         foreach ([
@@ -57,10 +57,10 @@ class PublicPagesTest extends TestCase
             ->assertDontSee('https://wa.me/8801577775921', false)
             ->assertDontSee('class="whatsapp-float"', false)
             ->assertDontSee('class="blog-section"', false);
-        $this->get(route('certification'))
+        $this->get(route('journal'))
             ->assertOk()
             ->assertSee('page-banner--journal', false)
-            ->assertSee('The Deshmaya Journal')
+            ->assertSee('The Desh Maya Journal')
             ->assertSee('Fresh insights. Stronger trade.')
             ->assertSee('Explore the journal')
             ->assertSee('href="#journal-articles"', false)
@@ -79,16 +79,16 @@ class PublicPagesTest extends TestCase
             ->assertSee('export-markets.png', false)
             ->assertSee('market-reach.png', false)
             ->assertSee('Produce export routes from Bangladesh to global markets', false)
+            ->assertSee('Markets we focus on')
+            ->assertSee('Inquiries from other destinations')
             ->assertSeeInOrder([
+                'United Kingdom',
+                'Europe',
                 'Malaysia',
-                'United Arab Emirates',
                 'Saudi Arabia',
-                'Qatar',
-                'Oman',
-                'Kuwait',
             ])
             ->assertDontSee('Map artwork pending');
-        foreach (['my.png', 'ae.png', 'sa.png', 'qa.png', 'om.png', 'kw.png'] as $flag) {
+        foreach (['my.png', 'sa.png'] as $flag) {
             $response->assertSee(asset('images/market-flags/'.$flag), false);
         }
     }
@@ -137,12 +137,12 @@ class PublicPagesTest extends TestCase
     {
         $this->get(route('about'))
             ->assertOk()
-            ->assertSee('<section class="about-hero" aria-label="About Deshmaya">', false)
+            ->assertSee('<section class="about-hero" aria-label="About Desh Maya">', false)
             ->assertSee('<img src="/images/banners/about-us-hero.png"', false)
-            ->assertSee('alt="Deshmaya banner featuring local farmers, Bangladeshi produce and international export shipping."', false)
+            ->assertSee('alt="Desh Maya banner featuring local farmers, Bangladeshi produce and international export shipping."', false)
             ->assertDontSee('class="page-banner"', false)
             ->assertDontSee('Our story, our commitment, our vision.')
-            ->assertDontSee('Deshmaya Global Agri Exporter');
+            ->assertDontSee('Desh Maya Global Agri Exporter');
     }
 
     public function test_about_page_explains_why_buyers_choose_deshmaya_and_its_quality_commitment(): void
@@ -160,7 +160,7 @@ class PublicPagesTest extends TestCase
 
     public function test_static_pages_have_single_main_heading_and_seo_metadata(): void
     {
-        foreach (['home', 'about', 'products.index', 'certifications', 'certification', 'quality-packaging', 'how-we-export', 'export-markets', 'contact', 'request-quote'] as $routeName) {
+        foreach (['home', 'about', 'products.index', 'certifications', 'journal', 'quality-packaging', 'how-we-export', 'export-markets', 'contact', 'request-quote'] as $routeName) {
             $response = $this->get(route($routeName))->assertOk();
             $html = $response->getContent();
 
@@ -178,7 +178,8 @@ class PublicPagesTest extends TestCase
 
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('<link rel="icon" href="'.$logoUrl.'">', false)
+            ->assertSee('<link rel="icon" href="'.asset('favicon.ico').'" sizes="any">', false)
+            ->assertSee('apple-touch-icon.png', false)
             ->assertSee('<meta property="og:image" content="'.$logoUrl.'">', false)
             ->assertSee('<meta name="twitter:image" content="'.$logoUrl.'">', false);
     }
@@ -189,7 +190,7 @@ class PublicPagesTest extends TestCase
             ->assertOk()
             ->assertSee('class="whatsapp-float"', false)
             ->assertSee('href="https://wa.me/8801577775921"', false)
-            ->assertSee('aria-label="Chat with Deshmaya on WhatsApp"', false)
+            ->assertSee('aria-label="Chat with Desh Maya on WhatsApp"', false)
             ->assertSee('Chat on WhatsApp')
             ->assertSee('whatsapp-float__icon', false);
     }
@@ -198,8 +199,7 @@ class PublicPagesTest extends TestCase
     {
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('class="home-film__actions"', false)
-            ->assertSee('href="'.route('request-quote').'"', false)
+            ->assertDontSee('class="home-film__actions"', false)
             ->assertSee('Chat on WhatsApp')
             ->assertSee('href="https://wa.me/8801577775921"', false);
     }
@@ -383,7 +383,26 @@ class PublicPagesTest extends TestCase
         $this->get(route('robots'))
             ->assertOk()
             ->assertSee('Disallow: /admin')
+            ->assertSee('Disallow: /operations')
+            ->assertSee('Disallow: /sync')
             ->assertSee(route('sitemap'));
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('name="facebook-domain-verification" content="86cykd5c7lshwp64vm9bcdmcqyxhvs"', false)
+            ->assertSee('name="google-site-verification" content="W7o55bH4dlZMBj-3Bnq6OtzPT-9dp8WsPFwypaBr9cY"', false)
+            ->assertSee('googletagmanager.com/gtm.js?id=', false)
+            ->assertSee('GTM-KG5JDGSB', false)
+            ->assertSee('googletagmanager.com/ns.html?id=GTM-KG5JDGSB', false)
+            ->assertDontSee('googletagmanager.com/gtag/js', false)
+            ->assertSee('whatsapp_click', false)
+            ->assertSee('phone_click', false)
+            ->assertSee('email_click', false)
+            ->assertSee('quote_click', false)
+            ->assertSee('quote_submit', false)
+            ->assertSee('contact_submit', false)
+            ->assertSee('product_view', false)
+            ->assertSee('application/ld+json', false);
 
         $this->get(route('sitemap'))
             ->assertOk()
@@ -435,7 +454,8 @@ class PublicPagesTest extends TestCase
         $this->get(route('home'))
             ->assertOk()
             ->assertSee('src="/images/logo.png"', false)
-            ->assertSee('"logo":"/images/logo.png"', false);
+            // V203: logo ekhon ImageObject, url absolute.
+            ->assertSee('"logo":{"@type":"ImageObject","url":"'.url('/images/logo.png').'"}', false);
     }
 
     public function test_custom_not_found_and_server_error_views_render(): void
@@ -551,13 +571,12 @@ class PublicPagesTest extends TestCase
 
         $this->get(route('products.show', $product->slug))
             ->assertOk()
-            ->assertSee('Fresh product details — confirm these details in Product admin before publishing.')
-            ->assertSee('Fresh SKU:')
-            ->assertSee('FRESH-BOTTLEGOURD')
-            ->assertSee('Carton Box (Sample)')
-            ->assertSee('60 x 40 x 15 cm (sample)')
-            ->assertSee('Supplier Guide (Sample)')
-            ->assertSee('Sample / confirm availability')
+            ->assertDontSee('Product admin')
+            ->assertDontSee('Carton Box (Sample)')
+            ->assertDontSee('Supplier Guide (Sample)')
+            ->assertDontSee('layout preview')
+            ->assertSee('Packing is arranged to suit the product, journey and your requirements')
+            ->assertSee('Availability is seasonal. Contact us for current availability of Bottle Gourd.')
             ->assertSee($otherProduct->name);
     }
 

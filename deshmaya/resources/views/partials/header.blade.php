@@ -1,11 +1,11 @@
 <header class="site-header" x-data="{ open: false }">
     <div class="container-shell site-header__inner">
-        <a href="{{ route('home') }}" class="brand-lockup" aria-label="{{ setting('general.site_name', 'Deshmaya') }} home">
+        <a href="{{ route('home') }}" class="brand-lockup" aria-label="{{ setting('general.site_name', 'Desh Maya') }} home">
             @if($logo = setting_url('general.logo', asset('images/logo.png')))
-                <img src="{{ $logo }}" alt="{{ setting('general.site_name', 'Deshmaya') }}" class="brand-lockup__image" width="172" height="57">
+                <img src="{{ $logo }}" alt="{{ setting('general.site_name', 'Desh Maya') }}" class="brand-lockup__image" width="172" height="57">
             @else
                 <span class="brand-lockup__mark" aria-hidden="true">D</span>
-                <span class="brand-lockup__text"><strong>{{ setting('general.site_name', 'Deshmaya') }}</strong><small>Global Agri Exporter</small></span>
+                <span class="brand-lockup__text"><strong>{{ setting('general.site_name', 'Desh Maya') }}</strong><small>Global Agri Exporter</small></span>
             @endif
         </a>
 
@@ -31,7 +31,7 @@
                             </div>
                         </div>
                     @else
-                        <a href="{{ route($item['route']) }}" @class(['site-nav__link', 'is-active' => request()->routeIs($item['route']) || ($item['route'] === 'certification' && request()->routeIs('blog.*'))]) @if(request()->routeIs($item['route']) || ($item['route'] === 'certification' && request()->routeIs('blog.*'))) aria-current="page" @endif>{{ $item['label'] }}</a>
+                        <a href="{{ route($item['route']) }}" @class(['site-nav__link', 'is-active' => request()->routeIs($item['route']) || ($item['route'] === 'journal' && request()->routeIs('blog.*'))]) @if(request()->routeIs($item['route']) || ($item['route'] === 'journal' && request()->routeIs('blog.*'))) aria-current="page" @endif>{{ $item['label'] }}</a>
                     @endif
                 @endif
             @endforeach
@@ -53,7 +53,7 @@
         @click.outside="open = false" @keydown.escape.window="open = false" aria-label="Mobile navigation">
         <div class="mobile-nav__heading">
             <span class="eyebrow">Explore</span>
-            <strong>Discover Deshmaya</strong>
+            <strong>Discover Desh Maya</strong>
         </div>
         @foreach(config('site.menu') as $item)
             @if($item['enabled'] && $item['route'])
@@ -73,7 +73,7 @@
                         </div>
                     </div>
                 @else
-                    <a href="{{ route($item['route']) }}" @click="open = false" @class(['mobile-nav__link', 'is-active' => request()->routeIs($item['route']) || ($item['route'] === 'certification' && request()->routeIs('blog.*'))]) @if(request()->routeIs($item['route']) || ($item['route'] === 'certification' && request()->routeIs('blog.*'))) aria-current="page" @endif>
+                    <a href="{{ route($item['route']) }}" @click="open = false" @class(['mobile-nav__link', 'is-active' => request()->routeIs($item['route']) || ($item['route'] === 'journal' && request()->routeIs('blog.*'))]) @if(request()->routeIs($item['route']) || ($item['route'] === 'journal' && request()->routeIs('blog.*'))) aria-current="page" @endif>
                         <span>{{ $item['label'] }}</span><span class="mobile-nav__arrow" aria-hidden="true">→</span>
                     </a>
                 @endif

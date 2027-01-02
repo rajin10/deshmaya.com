@@ -35,13 +35,28 @@ class DateInput
     /** Validation rule for a date-only input (type="date"). */
     public static function day(): Closure
     {
-        return function (string $attribute, mixed $value, Closure $fail): void {
+        return self::dayFromYear(2000);
+    }
+
+    /**
+     * V172: annual greeting (birthday/new_year) er asol
+     * tarikh past hote pare (jonmo 1990) — DATE column e
+     * safe, tai 1900 theke. Baki bound day() er motoi.
+     */
+    public static function annualDay(): Closure
+    {
+        return self::dayFromYear(1900);
+    }
+
+    protected static function dayFromYear(int $minYear): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($minYear): void {
             // V109/V110: year typo (0999 ba 2099/9999) checkdate
             // pass kore save hoto; kichu column TIMESTAMP
-            // (2038 porjonto) — 9999 dile DB 500. 2000-2037.
+            // (2038 porjonto) — 9999 dile DB 500.
             if (! is_string($value)
                 || ! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m)
-                || (int) $m[1] < 2000 || (int) $m[1] > 2037
+                || (int) $m[1] < $minYear || (int) $m[1] > 2037
                 || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
                 $fail('The :attribute must be a real date.');
             }
@@ -52,10 +67,11 @@ class DateInput
      * V134: legacy stored date (1999/2040) unchanged pathale
      * cholbe — note/status-only save date validation e atke
      * jeto. Bodlale strict day() rule-i cholbe.
+     * V172: annual hole bodlano date o past (1900+) cholbe.
      */
-    public static function dayOrSame(?string $stored): Closure
+    public static function dayOrSame(?string $stored, bool $annual = false): Closure
     {
-        $day = self::day();
+        $day = $annual ? self::annualDay() : self::day();
 
         return function (string $attribute, mixed $value, Closure $fail) use ($day, $stored): void {
             if ($stored !== null && $value === $stored) {

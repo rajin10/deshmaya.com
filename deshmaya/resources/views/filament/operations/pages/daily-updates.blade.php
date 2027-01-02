@@ -33,21 +33,25 @@
                 @if (($today['status'] ?? null) === 'needs_correction')
                     <p class="dm-note dm-note-error">Needs correction: {{ $today['review_note'] }}</p>
                 @endif
+                {{-- V180: purono correction resubmit fail hole lekha
+                     ajker form e boshto — _form gate diye alada. --}}
+                @php $dmOldToday = old('_form') === null || old('_form') === 'today'; @endphp
                 <form method="POST" action="{{ route('daily-updates.store') }}" class="dm-form" id="dm-daily-form" data-work-date="{{ $workDate }}" data-user-id="{{ auth()->id() }}" data-saved="{{ session('daily_update_status') ? '1' : '' }}">
                     @csrf
+                    <input type="hidden" name="_form" value="today">
                     {{-- V120: moddho-rater age khola form pore submit hole porer din er update hoye jeto na — date form ei lock, past hole server reject. --}}
                     <input type="hidden" name="work_date" value="{{ $workDate }}">
                     <label>Today's plan
-                        <textarea name="plan" rows="3" class="dm-input dm-textarea" maxlength="5000" aria-label="Today's plan">{{ old('plan', $form['plan']) }}</textarea>
+                        <textarea name="plan" rows="3" class="dm-input dm-textarea" maxlength="5000" aria-label="Today's plan">{{ $dmOldToday ? old('plan', $form['plan']) : $form['plan'] }}</textarea>
                     </label>
                     <label>Done today
-                        <textarea name="done" rows="4" class="dm-input dm-textarea" maxlength="5000" aria-label="Done today">{{ old('done', $form['done']) }}</textarea>
+                        <textarea name="done" rows="4" class="dm-input dm-textarea" maxlength="5000" aria-label="Done today">{{ $dmOldToday ? old('done', $form['done']) : $form['done'] }}</textarea>
                     </label>
                     <label>Blockers
-                        <textarea name="blockers" rows="2" class="dm-input dm-textarea" placeholder="Anything stopping work?" maxlength="5000" aria-label="Blockers">{{ old('blockers', $form['blockers']) }}</textarea>
+                        <textarea name="blockers" rows="2" class="dm-input dm-textarea" placeholder="Anything stopping work?" maxlength="5000" aria-label="Blockers">{{ $dmOldToday ? old('blockers', $form['blockers']) : $form['blockers'] }}</textarea>
                     </label>
                     <label>Tomorrow
-                        <textarea name="tomorrow" rows="3" class="dm-input dm-textarea" maxlength="5000" aria-label="Tomorrow">{{ old('tomorrow', $form['tomorrow']) }}</textarea>
+                        <textarea name="tomorrow" rows="3" class="dm-input dm-textarea" maxlength="5000" aria-label="Tomorrow">{{ $dmOldToday ? old('tomorrow', $form['tomorrow']) : $form['tomorrow'] }}</textarea>
                     </label>
                     <p class="dm-note" id="dm-draft-note" role="status" hidden>Draft restored from this device.</p>
                     <span class="dm-live-actions">
@@ -79,7 +83,10 @@
                         @if (($row['update']['status'] ?? null) === 'draft')
                             <p class="dm-note">Draft saved — not submitted yet</p>
                         @elseif ($row['update'])
+                            {{-- V179: OM Plan + submit time o dekhbe — age blind review hoto. --}}
+                            @if ($row['update']['submitted_at'])<p class="dm-note">Submitted {{ $row['update']['submitted_at'] }}</p>@endif
                             <div class="dm-update-grid">
+                                <div><h3>Plan</h3><p class="dm-pre">{{ $row['update']['plan'] ?: '—' }}</p></div>
                                 <div><h3>Done</h3><p class="dm-pre">{{ $row['update']['done'] ?: '—' }}</p></div>
                                 <div><h3>Blockers</h3><p class="dm-pre">{{ $row['update']['blockers'] ?: '—' }}</p></div>
                                 <div><h3>Tomorrow</h3><p class="dm-pre">{{ $row['update']['tomorrow'] ?: '—' }}</p></div>
@@ -89,6 +96,8 @@
                                     @csrf
                                     {{-- V124: review fail hole note hariye jeto — _form gate e old restore. --}}
                                     <input type="hidden" name="_form" value="review-{{ $row['update']['id'] }}">
+                                    {{-- V173: content stamp — resubmit hole purono page approve korte parbe na. --}}
+                                    <input type="hidden" name="expected_stamp" value="{{ $row['update']['stamp'] ?? '' }}">
                                     <input name="review_note" class="dm-input" placeholder="Review note (required for correction)" maxlength="1000" aria-label="Review note for {{ $row['name'] }} (required for correction)" value="{{ old('_form') === 'review-'.$row['update']['id'] ? old('review_note') : '' }}">
                                     <button type="submit" name="decision" value="approved" class="dm-btn dm-btn-primary" aria-label="Approve daily update of {{ $row['name'] }}">Approve</button>
                                     <button type="submit" name="decision" value="needs_correction" class="dm-btn" aria-label="Needs correction, daily update of {{ $row['name'] }}" onclick="if(!this.form.review_note.value.trim()){alert('Write correction note first.');this.form.review_note.focus();return false}">Needs correction</button>
@@ -108,6 +117,41 @@
             </section>
         @endif
 
+        @if ($isManager && ! empty($pendingOlder))
+            {{-- V179: ager diner pending review — midnight pore hariye jeto. --}}
+            <section class="dm-section" aria-label="Pending review from earlier days">
+                <div class="dm-live-head">
+                    <h2>Pending review (earlier days)</h2>
+                    <span class="dm-note">{{ $pendingOlderTotal }} waiting</span>
+                </div>
+                @foreach ($pendingOlder as $row)
+                    <article class="dm-intake-item">
+                        <div class="dm-live-head">
+                            <span><strong>{{ $row['name'] }}</strong>
+                                <small class="dm-note">{{ $row['designation'] }} · {{ $row['update']['date'] }}</small></span>
+                            <span class="dm-pill dm-pill-submitted">Submitted</span>
+                        </div>
+                        @if ($row['update']['submitted_at'])<p class="dm-note">Submitted {{ $row['update']['submitted_at'] }}</p>@endif
+                        <div class="dm-update-grid">
+                            <div><h3>Plan</h3><p class="dm-pre">{{ $row['update']['plan'] ?: '—' }}</p></div>
+                            <div><h3>Done</h3><p class="dm-pre">{{ $row['update']['done'] ?: '—' }}</p></div>
+                            <div><h3>Blockers</h3><p class="dm-pre">{{ $row['update']['blockers'] ?: '—' }}</p></div>
+                            <div><h3>Tomorrow</h3><p class="dm-pre">{{ $row['update']['tomorrow'] ?: '—' }}</p></div>
+                        </div>
+                        <form method="POST" action="{{ route('daily-updates.review', $row['update']['id']) }}" class="dm-form dm-form-inline">
+                            @csrf
+                            <input type="hidden" name="_form" value="review-{{ $row['update']['id'] }}">
+                            <input type="hidden" name="expected_stamp" value="{{ $row['update']['stamp'] ?? '' }}">
+                            <input name="review_note" class="dm-input" placeholder="Review note (required for correction)" maxlength="1000" aria-label="Review note for {{ $row['name'] }} (required for correction)" value="{{ old('_form') === 'review-'.$row['update']['id'] ? old('review_note') : '' }}">
+                            <button type="submit" name="decision" value="approved" class="dm-btn dm-btn-primary" aria-label="Approve daily update of {{ $row['name'] }}">Approve</button>
+                            <button type="submit" name="decision" value="needs_correction" class="dm-btn" aria-label="Needs correction, daily update of {{ $row['name'] }}" onclick="if(!this.form.review_note.value.trim()){alert('Write correction note first.');this.form.review_note.focus();return false}">Needs correction</button>
+                        </form>
+                    </article>
+                @endforeach
+                @if (($pendingOlderTotal ?? 0) > count($pendingOlder))<p class="dm-note">Showing {{ count($pendingOlder) }} of {{ $pendingOlderTotal }} pending.</p>@endif
+            </section>
+        @endif
+
         @if (empty($history))
             <section class="dm-section" aria-label="My update history"><h2>My history</h2><div class="dm-empty">No past update yet.</div></section>
         @endif
@@ -123,7 +167,26 @@
                                     <td data-label="Date">{{ $row['date'] }}</td>
                                     <td data-label="Status"><span class="dm-pill dm-pill-{{ $row['status'] }}">{{ $row['status_label'] }}</span></td>
                                     <td class="dm-pre" data-label="Done">{{ $row['done'] ?: '—' }}</td>
-                                    <td data-label="Review">{{ $row['review_note'] ?: '—' }}</td>
+                                    <td data-label="Review">{{ $row['review_note'] ?: '—' }}
+                                        {{-- V179: purono correction resubmit — age dead-end chilo. --}}
+                                        @if (($row['status'] === 'needs_correction' || ($row['correction_draft'] ?? false)) && ($row['work_date'] ?? '') !== $workDate)
+                                            @php $dmOldResubmit = old('_form') === 'resubmit-'.$row['work_date']; @endphp
+                                            <details @if ($dmOldResubmit) open @endif>
+                                                <summary>Fix and resubmit</summary>
+                                                <form method="POST" action="{{ route('daily-updates.store') }}" class="dm-form">
+                                                    @csrf
+                                                    <input type="hidden" name="_form" value="resubmit-{{ $row['work_date'] }}">
+                                                    <input type="hidden" name="work_date" value="{{ $row['work_date'] }}">
+                                                    <input type="hidden" name="status" value="submitted">
+                                                    <label>Plan<textarea name="plan" rows="2" class="dm-input dm-textarea" maxlength="5000" aria-label="Plan for {{ $row['date'] }}">{{ $dmOldResubmit ? old('plan', $row['plan']) : $row['plan'] }}</textarea></label>
+                                                    <label>Done<textarea name="done" rows="3" class="dm-input dm-textarea" maxlength="5000" aria-label="Done for {{ $row['date'] }}">{{ $dmOldResubmit ? old('done', $row['done']) : $row['done'] }}</textarea></label>
+                                                    <label>Blockers<textarea name="blockers" rows="2" class="dm-input dm-textarea" maxlength="5000" aria-label="Blockers for {{ $row['date'] }}">{{ $dmOldResubmit ? old('blockers', $row['blockers']) : $row['blockers'] }}</textarea></label>
+                                                    <label>Tomorrow<textarea name="tomorrow" rows="2" class="dm-input dm-textarea" maxlength="5000" aria-label="Tomorrow for {{ $row['date'] }}">{{ $dmOldResubmit ? old('tomorrow', $row['tomorrow']) : $row['tomorrow'] }}</textarea></label>
+                                                    <button type="submit" class="dm-btn dm-btn-primary">Resubmit</button>
+                                                </form>
+                                            </details>
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>

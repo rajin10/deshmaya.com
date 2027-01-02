@@ -21,7 +21,8 @@
                                     <a href="{{ $submission['url'] }}" class="text-primary-600 hover:underline dark:text-primary-400">{{ $submission['name'] }}</a>
                                 </td>
                                 <td class="px-3 py-2">{{ $submission['detail'] }}</td>
-                                <td class="px-3 py-2">{{ $submission['created_at']->format('M j, Y H:i') }}</td>
+                                {{-- V158: legacy null date te crash hoto. --}}
+                                <td class="px-3 py-2">{{ $submission['created_at']?->format('M j, Y H:i') ?? '—' }}</td>
                             </tr>
                         @endforeach
                     </tbody>

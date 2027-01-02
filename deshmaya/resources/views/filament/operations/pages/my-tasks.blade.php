@@ -42,6 +42,7 @@
                                 <li>
                                     <span class="dm-pill">{{ ucwords(str_replace('_', ' ', $asset['type'])) }}</span>
                                     @if ($asset['url'])<a href="{{ $asset['url'] }}" target="_blank" rel="noopener" aria-label="{{ $asset['title'] }} (opens in new tab)">{{ $asset['title'] }}</a>
+                                    @elseif (! empty($asset['download_url']))<a href="{{ $asset['download_url'] }}" aria-label="Download {{ $asset['title'] }}">{{ $asset['title'] }} (download)</a>
                                     @else {{ $asset['title'] }} @endif
                                     @if ($asset['is_required'])<small>required</small>@endif
                                     @if ($asset['note'])<small>{{ $asset['note'] }}</small>@endif

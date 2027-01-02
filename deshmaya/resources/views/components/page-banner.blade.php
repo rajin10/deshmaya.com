@@ -3,7 +3,7 @@
     'subtitle' => null,
     'tone' => 'produce',
     'image',
-    'eyebrow' => 'Deshmaya Global Agri Exporter',
+    'eyebrow' => 'Desh Maya Global Agri Exporter',
     'breadcrumbTitle' => null,
     'ctaText' => null,
     'ctaUrl' => null,

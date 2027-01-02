@@ -1068,7 +1068,8 @@ class BdImprovementsTest extends TestCase
             'views/filament/staff/pages/bd-market.blade.php'));
         $this->assertStringContainsString(
             "fullUrlWithQuery(['country' => null])", $blade);
-        $this->assertStringContainsString('latest15-', $blade);
+        $this->assertStringContainsString(
+            "'desh-maya-market-latest'.count(\$csvRows ?? [])", $blade); // V182
 
         // Dhaka 31 Dec 02:00 = UTC 30 Dec 20:00: viewed_on 31.
         $this->travelTo(\Illuminate\Support\Carbon::parse(
@@ -1512,7 +1513,10 @@ class BdImprovementsTest extends TestCase
         $page = new \App\Filament\Staff\Pages\QualityExportOps;
         $page->toggleHold($held->id, 'packing');
         $this->assertSame('held', $held->fresh()->status);
-        $this->assertNotNull(session('quality_error'));
+        // V150: double-click/stale hold already-on-hold
+        // status-i bole, error na — status ultabe na.
+        $this->assertSame('Shipment already on quality hold.',
+            session('quality_status'));
 
         // Shipped shipment e QC hold boshe na, flash o tai bole.
         $shipped = \App\Models\Shipment::create([
@@ -1521,7 +1525,7 @@ class BdImprovementsTest extends TestCase
         ]);
         $this->actingAs($quality)->post(route('export.quality-checks.store'), [
             'shipment_id' => $shipped->id, 'product' => 'Shipped Mango',
-            'decision' => 'hold', 'score' => 2,
+            'decision' => 'hold', 'score' => 2, 'note' => 'Wet carton',
         ])->assertSessionHas('quality_status',
             'Quality check saved — shipment already left, hold not applied.');
         $this->assertSame('shipped', $shipped->fresh()->status);
@@ -1778,6 +1782,7 @@ class BdImprovementsTest extends TestCase
         $this->actingAs($quality)->post(route('export.quality-checks.store'), [
             '_form' => 'quality_check', 'shipment_id' => $held->id,
             'product' => 'HeldQc109', 'decision' => 'hold', 'score' => 2,
+            'note' => 'Still wet',
         ])->assertSessionHas('quality_status',
             'Quality check saved — shipment already on hold.');
         $this->assertSame('held', $held->fresh()->status);
@@ -1785,7 +1790,7 @@ class BdImprovementsTest extends TestCase
         // Shipment link nai: hold claim na.
         $this->actingAs($quality)->post(route('export.quality-checks.store'), [
             '_form' => 'quality_check', 'product' => 'NoShipQc109',
-            'decision' => 'hold', 'score' => 2,
+            'decision' => 'hold', 'score' => 2, 'note' => 'Soft fruit',
         ])->assertSessionHas('quality_status',
             'Quality check saved — hold decision, no shipment linked.');
     }
@@ -1849,6 +1854,8 @@ class BdImprovementsTest extends TestCase
             ->post(route('export.quality-checks.store'), [
                 '_form' => 'quality_check', 'shipment_id' => $shipment->id,
                 'product' => 'Mango110', 'decision' => 'hold', 'score' => 2,
+                // V146: hold decision e karon note lagbe.
+                'note' => 'Wet carton',
             ])->assertSessionHasErrors('product');
         $this->assertSame('packing', $shipment->fresh()->status);
         $this->assertSame(0, \App\Models\QualityCheck::count());
@@ -2382,8 +2389,11 @@ class BdImprovementsTest extends TestCase
         $page->toggleHold($shipment->id, 'held');
         $this->assertSame('packing', $shipment->fresh()->status);
         $this->assertSame($note, $shipment->fresh()->note);
-        $this->assertSame(2, \App\Models\AuditLog::where(
+        // V146: release alada action.
+        $this->assertSame(1, \App\Models\AuditLog::where(
             'action', 'shipment.quality_hold')->count());
+        $this->assertSame(1, \App\Models\AuditLog::where(
+            'action', 'shipment.quality_hold_released')->count());
     }
 
     public function test_v116_pipeline_legacy_task_chart_and_closed_quote_form(): void
@@ -2417,7 +2427,7 @@ class BdImprovementsTest extends TestCase
         $bd = $this->userWithRole(StaffRole::BusinessDevelopment);
         $this->quote(['status' => 'closed', 'product_name' => 'Closed Herb']);
         $this->actingAs($bd)->get('/business-development/market')
-            ->assertOk()->assertSee('Closed — ask OM')
+            ->assertOk()->assertSee('Closed — reopen in Sales to reassign.')
             ->assertSee('All countries · all buyer types · last 8 weeks');
     }
 
@@ -2680,6 +2690,8 @@ class BdImprovementsTest extends TestCase
         // Shamner status cholbe.
         $this->post(route('export.shipments.update', $legacy->id), [
             'product' => 'V118 legacy', 'status' => 'shipped',
+            // V168: shipped hole departure date lagbe.
+            'departure_date' => now('Asia/Dhaka')->toDateString(),
         ])->assertSessionHas('quality_status');
         $this->assertSame('shipped', $legacy->fresh()->status);
 
@@ -2690,6 +2702,7 @@ class BdImprovementsTest extends TestCase
             'status' => 'planned', 'created_by' => $quality->id]);
         $this->post(route('export.shipments.update', $planned->id), [
             'product' => 'V118 edit hold', 'status' => 'held',
+            'note' => 'Wet carton hold', // V167 hold reason
         ])->assertSessionHas('quality_status');
         $audit = \App\Models\AuditLog::where('action', 'shipment.quality_hold')
             ->where('subject_id', $planned->id)->latest('id')->firstOrFail();
@@ -2701,7 +2714,7 @@ class BdImprovementsTest extends TestCase
         // Create-as-held: audit shoho, release planned e.
         $this->post(route('export.shipments.store'), [
             'product' => 'V118 create held', 'destination' => 'Malaysia',
-            'status' => 'held',
+            'status' => 'held', 'note' => 'Wet carton hold',
         ])->assertSessionHas('quality_status');
         $created = \App\Models\Shipment::where('product_name', 'V118 create held')
             ->firstOrFail();
@@ -3090,8 +3103,11 @@ class BdImprovementsTest extends TestCase
     public function test_v120_foreign_checklist_id_rejected(): void
     {
         $om = $this->userWithRole(StaffRole::OperationManager);
+        // V146: nijer kaj nije QA review kora jabe na —
+        // task worker er, review OM er.
+        $worker = $this->userWithRole(StaffRole::QualityExport);
         $task = Task::create(['title' => 'V120 checklist task',
-            'assigned_to' => $om->id, 'assigned_by' => $om->id,
+            'assigned_to' => $worker->id, 'assigned_by' => $om->id,
             'status' => 'submitted', 'priority' => 'normal']);
         $item = $task->checklist()->create(['label' => 'Step V120',
             'is_done' => true]);
@@ -3244,8 +3260,10 @@ class BdImprovementsTest extends TestCase
     public function test_v121_quality_review_checklist_and_contact_guard(): void
     {
         $om = $this->userWithRole(StaffRole::OperationManager);
+        // V146: self-review bondho — worker er task OM review.
+        $worker = $this->userWithRole(StaffRole::QualityExport);
         $task = Task::create(['title' => 'V121 review task',
-            'assigned_to' => $om->id, 'assigned_by' => $om->id,
+            'assigned_to' => $worker->id, 'assigned_by' => $om->id,
             'status' => 'submitted', 'priority' => 'normal']);
         $item = $task->checklist()->create(['label' => 'Step V121',
             'is_done' => true]);
@@ -3398,12 +3416,12 @@ class BdImprovementsTest extends TestCase
         $this->actingAs($bd)->get('/business-development/market?from='.$from
             .'&to='.$to.'&source=quote&buyer_type=importer'
             .'&country=United%20Kingdom')
-            ->assertOk()->assertSee('desh-maya-market-latest15-'.$from
+            ->assertOk()->assertSee('desh-maya-market-latest0-'.$from
                 .'-to-'.$to.'-united-kingdom-quote-importer.csv');
 
         // Invalid (reversed) range: data days window er, name o tai.
         $this->get('/business-development/market?from='.$to.'&to='.$from)
-            ->assertOk()->assertSee('desh-maya-market-latest15-90d.csv');
+            ->assertOk()->assertSee('desh-maya-market-latest0-90d.csv'); // V182 asol count
     }
 
     public function test_v121_top_destinations_other_and_hidden_bucket(): void
@@ -3486,6 +3504,7 @@ class BdImprovementsTest extends TestCase
         $this->post(route('export.shipments.store'), [
             'product' => 'Shipped Mango', 'destination' => 'Malaysia',
             'status' => 'shipped', 'eta' => $yesterday,
+            'departure_date' => $yesterday, // V168
         ])->assertSessionHas('quality_status');
         $this->assertDatabaseHas('shipments',
             ['product_name' => 'Shipped Mango']);
@@ -3587,7 +3606,7 @@ class BdImprovementsTest extends TestCase
             'created_by' => $bd->id]);
 
         $this->actingAs($bd)->get('/business-development/market')->assertOk()
-            ->assertSee('owner inactive, ask OM')
+            ->assertSee('owner changed — reassign here')
             ->assertSee('In Transit')
             ->assertDontSee('In_transit')
             ->assertDontSee('Country filter:');
@@ -3722,6 +3741,7 @@ class BdImprovementsTest extends TestCase
             route('export.shipments.update', $first->id), [
                 'product' => 'Pair Mango', 'destination' => 'Malaysia',
                 'status' => 'shipped', 'note' => 'Lot A',
+                'departure_date' => now('Asia/Dhaka')->toDateString(),
             ])->assertSessionHas('quality_status', 'Shipment updated.');
         $this->assertSame('shipped', $first->fresh()->status);
 

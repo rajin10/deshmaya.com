@@ -74,11 +74,15 @@ class V139SalesTest extends TestCase
         $this->get(route('products.category', $parent->slug))
             ->assertOk()
             ->assertSee('Parent Mango V139')
-            ->assertDontSee('Child Papaya V139');
+            // V160: parent category page e child category
+            // product o dekhabe (faka page na).
+            ->assertSee('Child Papaya V139');
         $this->get(route('products.index', ['category' => $parent->slug]))
             ->assertOk()
             ->assertSee('Parent Mango V139')
-            ->assertDontSee('Child Papaya V139');
+            // V160: parent category page e child category
+            // product o dekhabe (faka page na).
+            ->assertSee('Child Papaya V139');
     }
 
     public function test_v139_invalid_legacy_role_denied_not_crash(): void

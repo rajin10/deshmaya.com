@@ -1,11 +1,11 @@
 @extends('layouts.app')
-@section('title', 'Deshmaya Journal')
+@section('title', 'Fresh Produce Export Journal')
 @section('description', 'Fresh guidance for global buyers on sourcing, quality, packaging and shipping agricultural products from Bangladesh.')
 @section('content')
 <x-page-banner
     class="page-banner--journal"
-    eyebrow="The Deshmaya Journal"
-    breadcrumbTitle="Deshmaya Journal"
+    eyebrow="The Desh Maya Journal"
+    breadcrumbTitle="Desh Maya Journal"
     title="Fresh insights. Stronger trade."
     subtitle="Buyer-focused guidance on sourcing, quality and export logistics—grounded in Bangladesh and built for global trade."
     ctaText="Explore the journal"
@@ -18,7 +18,7 @@
     <div class="container-shell">
         <div class="blog-toolbar" data-reveal>
             <div class="blog-toolbar__intro">
-                <p class="eyebrow">The latest from Deshmaya</p>
+                <p class="eyebrow">The latest from Desh Maya</p>
                 <h2>Ideas for your next order</h2>
                 <p>Practical perspectives on sourcing, quality and export, curated for global buyers.</p>
             </div>
@@ -53,13 +53,13 @@
                 </div>
             </div>
             <nav class="blog-filters" aria-label="Filter articles by category">
-                <a href="{{ route('certification') }}" @class(['is-active' => ! $activeCategory]) @if(! $activeCategory) aria-current="page" @endif aria-label="Show all {{ $categories->sum('posts_count') }} articles">
+                <a href="{{ route('journal') }}" @class(['is-active' => ! $activeCategory]) @if(! $activeCategory) aria-current="page" @endif aria-label="Show all {{ $categories->sum('posts_count') }} articles">
                     <span class="blog-filter__index" aria-hidden="true">ALL</span>
                     <span class="blog-filter__name">All articles</span>
                     <span class="blog-filter__count">{{ $categories->sum('posts_count') }}</span>
                 </a>
                 @foreach($categories as $category)
-                    <a href="{{ route('certification', ['category' => $category->slug]) }}"
+                    <a href="{{ route('journal', ['category' => $category->slug]) }}"
                         @class(['is-active' => $activeCategory?->is($category)])
                         @if($activeCategory?->is($category)) aria-current="page" @endif
                         aria-label="Filter by {{ $category->name }}, {{ $category->posts_count }} {{ $category->posts_count === 1 ? 'article' : 'articles' }}">
@@ -77,7 +77,7 @@
                     <x-picture :src="$featuredPost->getJournalImageUrl()" :alt="$featuredPost->title" />
                 </a>
                 <div class="featured-post__body">
-                    <a class="post-category" href="{{ route('certification', ['category' => $featuredPost->category->slug]) }}">{{ $featuredPost->category->name }}</a>
+                    <a class="post-category" href="{{ route('journal', ['category' => $featuredPost->category->slug]) }}">{{ $featuredPost->category->name }}</a>
                     <h3><a href="{{ route('blog.show', $featuredPost->slug) }}">{{ $featuredPost->title }}</a></h3>
                     <p>{{ $featuredPost->excerpt }}</p>
                     <div class="post-meta">
@@ -101,7 +101,7 @@
                             <x-picture :src="$post->getJournalImageUrl()" :alt="$post->title" />
                         </a>
                         <div class="post-card__body">
-                            <a class="post-category" href="{{ route('certification', ['category' => $post->category->slug]) }}">{{ $post->category->name }}</a>
+                            <a class="post-category" href="{{ route('journal', ['category' => $post->category->slug]) }}">{{ $post->category->name }}</a>
                             <h3><a href="{{ route('blog.show', $post->slug) }}">{{ $post->title }}</a></h3>
                             <p>{{ $post->excerpt }}</p>
                             <div class="post-meta">
@@ -121,9 +121,9 @@
             <div class="blog-empty" data-reveal>
                 <span aria-hidden="true">✦</span>
                 <h3>{{ $activeCategory ? 'No articles in this category yet' : 'New insights are on the way' }}</h3>
-                <p>Check back soon for practical updates from the Deshmaya team.</p>
+                <p>Check back soon for practical updates from the Desh Maya team.</p>
                 @if($activeCategory)
-                    <a class="text-link" href="{{ route('certification') }}">Browse all articles <span aria-hidden="true">→</span></a>
+                    <a class="text-link" href="{{ route('journal') }}">Browse all articles <span aria-hidden="true">→</span></a>
                 @endif
             </div>
         @endif

@@ -6,8 +6,14 @@
          loading="{{ $eager ? 'eager' : 'lazy' }}" decoding="async" @if($eager) fetchpriority="high" @endif
          {{ $attributes }}>
 </picture>
+@elseif($available && $webpSrc)
+<picture>
+    <source type="image/webp" srcset="{{ $webpSrc }}">
+    <img src="{{ $plainSrc() }}" alt="{{ $alt }}" @if($width) width="{{ $width }}" height="{{ $height }}" @endif
+         loading="{{ $eager ? 'eager' : 'lazy' }}" decoding="async" @if($eager) fetchpriority="high" @endif {{ $attributes }}>
+</picture>
 @elseif($available)
-<img src="{{ $plainSrc() }}" alt="{{ $alt }}" loading="{{ $eager ? 'eager' : 'lazy' }}" decoding="async" {{ $attributes }}>
+<img src="{{ $plainSrc() }}" alt="{{ $alt }}" @if($width) width="{{ $width }}" height="{{ $height }}" @endif loading="{{ $eager ? 'eager' : 'lazy' }}" decoding="async" @if($eager) fetchpriority="high" @endif {{ $attributes }}>
 @else
 <div
     {{ $attributes->class(['picture-placeholder']) }}

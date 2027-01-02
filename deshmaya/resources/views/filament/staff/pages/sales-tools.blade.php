@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    {{-- V153: old input middleware filter kore; blade re-flash old value dhore rakhto. --}}
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
@@ -59,7 +60,7 @@
 
         <section class="dm-card" aria-label="Deadline calendar" style="border-left: 4px solid #db2777">
             <h2>Deadlines</h2>
-            @if (($calendarTotal ?? 0) > ($calendarShown ?? 0))<p class="dm-note">Showing {{ $calendarShown ?? 0 }} of {{ $calendarTotal }} open tasks. Actionable first, then nearest deadline. @if (! ($showAllCalendar ?? false))<a href="{{ request()->fullUrlWithQuery(['calendar' => 'all']) }}" aria-label="Show more calendar tasks">Show more</a>@endif</p>@endif
+            @if (($calendarTotal ?? 0) > ($calendarShown ?? 0))<p class="dm-note">Showing {{ $calendarShown ?? 0 }} of {{ $calendarTotal }} open tasks. Actionable first, then nearest deadline. @if (! ($showAllCalendar ?? false))<a href="{{ request()->fullUrlWithQuery(['calendar' => 'all']) }}" aria-label="Show more calendar tasks">Show more</a>@else Finish some tasks to see the rest.@endif</p>@endif
             @forelse ($calendar as $label => $tasks)
                 <p class="dm-note"><strong>{{ $label }}</strong></p>
                 @foreach ($tasks as $task)
@@ -113,7 +114,7 @@
             @empty
                 <p class="dm-note">No product yet.</p>
             @endforelse
-            @if ($productsTotal > count($products))<p class="dm-note">Showing {{ count($products) }} of {{ $productsTotal }} products. @if (! $showAllProducts)<a href="{{ request()->fullUrlWithQuery(['products' => 'all']) }}" aria-label="Show more products">Show more</a>@endif</p>@endif
+            @if ($productsTotal > count($products))<p class="dm-note">Showing {{ count($products) }} of {{ $productsTotal }} products. @if (! $showAllProducts)<a href="{{ request()->fullUrlWithQuery(['products' => 'all']) }}" aria-label="Show more products">Show more</a>@else Ask admin to hide old products to see the rest.@endif</p>@endif
 
             <h2 style="margin-top: 14px">Price notes</h2>
             <form method="POST" action="{{ route('price-notes.store') }}" class="dm-form dm-form-inline">
@@ -142,7 +143,7 @@
             @empty
                 <p class="dm-note">No price note yet.</p>
             @endforelse
-            @if ($priceNotesTotal > count($priceNotes))<p class="dm-note">Showing {{ count($priceNotes) }} of {{ $priceNotesTotal }} price notes. @if (! ($showAllNotes ?? false))<a href="{{ request()->fullUrlWithQuery(['notes' => 'all']) }}" aria-label="Show more price notes">Show more</a>@endif</p>@endif
+            @if ($priceNotesTotal > count($priceNotes))<p class="dm-note">Showing {{ count($priceNotes) }} of {{ $priceNotesTotal }} price notes. @if (! ($showAllNotes ?? false))<a href="{{ request()->fullUrlWithQuery(['notes' => 'all']) }}" aria-label="Show more price notes">Show more</a>@else Newest first — delete old price notes to see the rest.@endif</p>@endif
         </section>
 
         <section class="dm-card" aria-label="Shipments" style="border-left: 4px solid #d97706">
@@ -171,7 +172,7 @@
                         <input type="date" name="eta" class="dm-input" aria-label="Shipment ETA" value="{{ old('_form') === 'shipment' ? old('eta') : '' }}">
                     </label>
                     <label class="dm-note">Note
-                        <input name="note" maxlength="500" class="dm-input" placeholder="Short note (optional)"
+                        <input name="note" maxlength="500" class="dm-input" placeholder="Short note (hold reason if held)"
                             aria-label="Shipment note" value="{{ old('_form') === 'shipment' ? old('note') : '' }}">
                     </label>
                     <button type="submit" class="dm-btn dm-btn-primary">Add shipment</button>
@@ -185,6 +186,8 @@
                         <span class="dm-pill {{ ($shipment['status_raw'] ?? '') === 'held' ? 'dm-pill-late' : (($shipment['status_raw'] ?? '') === 'delivered' ? 'dm-pill-present' : '') }}">{{ $shipment['status'] }}</span>
                         <p class="dm-note">{{ $shipment['country'] ?? 'Country?' }}@if ($shipment['eta']) · ETA {{ $shipment['eta'] }}@endif @if ($shipment['arrival'] ?? null) · Arrival {{ $shipment['arrival'] }}@endif</p>
                         @if ($shipment['note'])<p class="dm-note">{{ $shipment['note'] }}</p>@endif
+                        {{-- V167: held hole latest hold QC note-i reason. --}}
+                        @if (($shipment['status_raw'] ?? '') === 'held' && ($shipment['hold_reason'] ?? null))<p class="dm-note">Hold reason: {{ $shipment['hold_reason'] }}</p>@endif
                         @if ($isManager)
                             {{-- V110: rejected edit hariye jeto — _form gate e sudhu ei row te old status/ETA fire. --}}
                             @php $dmOldShipment = old('_form') === 'shipment-'.$shipment['id']; @endphp
@@ -195,11 +198,16 @@
                                 <select name="status" class="dm-input" aria-label="Shipment status for {{ $shipment['product'] }}">
                                     @php $dmShipStatus = $dmOldShipment ? old('status') : $shipment['status_raw']; @endphp
                                     @if ($dmShipStatus && ! in_array($dmShipStatus, ['planned', 'packing', 'shipped', 'in_transit', 'delivered', 'held'], true))<option value="{{ $dmShipStatus }}" selected>{{ $shipment['status'] }} (current)</option>@endif
+                                    {{-- V173: status faka legacy row te browser prothom option Planned pathiye dito — ETA save ei status bodle jeto. BD page er moto pick korte hobe. --}}
+                                    @if (! $dmShipStatus)<option value="" selected>No status — pick one</option>@endif
                                     @foreach (['planned' => 'Planned', 'packing' => 'Packing', 'shipped' => 'Shipped', 'in_transit' => 'In transit', 'delivered' => 'Delivered', 'held' => 'Held'] as $value => $label)
                                         <option value="{{ $value }}" @selected(($dmOldShipment ? old('status') : $shipment['status_raw']) === $value)>{{ $label }}</option>
                                     @endforeach
                                 </select>
                                 <input type="date" name="eta" value="{{ $dmOldShipment ? old('eta') : $shipment['eta_raw'] }}" class="dm-input" aria-label="Shipment ETA for {{ $shipment['product'] }}">
+                                {{-- V167: note/hold reason; faka rakhle purono note thakbe. --}}
+                                <input name="note" maxlength="500" class="dm-input" placeholder="Note / hold reason (empty = keep)"
+                                    aria-label="Shipment note for {{ $shipment['product'] }}" value="{{ $dmOldShipment ? old('note') : '' }}">
                                 <button type="submit" class="dm-btn dm-btn-ghost" aria-label="Save shipment {{ $shipment['product'] }}">Save</button>
                             </form>
                         @endif
@@ -208,7 +216,7 @@
             @empty
                 <p class="dm-note">No shipment yet.</p>
             @endforelse
-            @if ($shipmentsTotal > count($shipments))<p class="dm-note">Showing {{ count($shipments) }} of {{ $shipmentsTotal }} shipments. @if (! $showAllShipments)<a href="{{ request()->fullUrlWithQuery(['shipments' => 'all']) }}" aria-label="Show more shipments">Show more</a>@endif</p>@endif
+            @if ($shipmentsTotal > count($shipments))<p class="dm-note">Showing {{ count($shipments) }} of {{ $shipmentsTotal }} shipments. @if (! $showAllShipments)<a href="{{ request()->fullUrlWithQuery(['shipments' => 'all']) }}" aria-label="Show more shipments">Show more</a>@else Active first — old delivered shipments may not show.@endif</p>@endif
         </section>
 
         <section class="dm-card" aria-label="Buyer greeting reminders" style="border-left: 4px solid #db2777">
@@ -216,18 +224,19 @@
             @if (! empty($dueGreetings))
                 <p class="dm-note"><strong>Due soon:</strong>
                     @foreach ($dueGreetings as $greeting){{ $greeting['name'] }} ({{ $greeting['date'] }})@if (! $loop->last), @endif @endforeach
-                    @if (($dueGreetingsTotal ?? 0) > count($dueGreetings))<span class="dm-note">Showing {{ count($dueGreetings) }} of {{ $dueGreetingsTotal }} due soon.</span>@endif
+                    @if (($dueGreetingsTotal ?? 0) > count($dueGreetings))<span class="dm-note">Showing {{ count($dueGreetings) }} of {{ $dueGreetingsTotal }} due soon — @if (($dueGreetingsTotal ?? 0) <= ($dueGreetingsInMain ?? 0))the full list is below, nearest first.@else nearest first.@if (! ($showAllGreetings ?? false)) <a href="{{ request()->fullUrlWithQuery(['greetings' => 'all']) }}" aria-label="Show more reminders">Show more</a>@endif @endif</span>@endif
                 </p>
             @endif
             <form method="POST" action="{{ route('greeting-reminders.store') }}" class="dm-form dm-form-inline">
                 @csrf
                 <input type="hidden" name="_form" value="greeting">
                 <input name="name" required maxlength="180" class="dm-input" placeholder="Buyer name"
-                    aria-label="Buyer name" value="{{ old('name') }}">
-                <input name="remind_on" type="date" required min="{{ now('Asia/Dhaka')->toDateString() }}" max="{{ now('Asia/Dhaka')->addYears(2)->toDateString() }}" class="dm-input" aria-label="Reminder date" value="{{ old('remind_on') }}">
+                    aria-label="Buyer name" value="{{ old('_form') === 'greeting' ? old('name') : '' }}">
+                {{-- V172: min nai — birthday/new_year past date (asol jonmo tarikh) cholbe; onno type server past reject kore. --}}
+                <input name="remind_on" type="date" required max="{{ now('Asia/Dhaka')->addYears(2)->toDateString() }}" class="dm-input" aria-label="Reminder date" value="{{ old('_form') === 'greeting' ? old('remind_on') : '' }}">
                 <select name="type" class="dm-input" aria-label="Greeting type">
                     @foreach (['greeting' => 'Greeting', 'birthday' => 'Birthday', 'eid' => 'Eid', 'new_year' => 'New year', 'festival' => 'Festival', 'other' => 'Other'] as $value => $label)
-                        <option value="{{ $value }}" @selected(old('type', 'greeting') === $value)>{{ $label }}</option>
+                        <option value="{{ $value }}" @selected((old('_form') === 'greeting' ? old('type', 'greeting') : 'greeting') === $value)>{{ $label }}</option>
                     @endforeach
                 </select>
                 <input name="note" maxlength="500" class="dm-input" placeholder="Short note (optional)"
@@ -237,19 +246,40 @@
             @forelse ($greetings as $greeting)
                 <article class="dm-row">
                     <div>
-                        <strong>{{ $greeting['name'] }}</strong>
+                        <strong>{{ $greeting['display_name'] ?? $greeting['name'] }}</strong>
                         <span class="dm-pill {{ $greeting['due_soon'] ? 'dm-pill-late' : '' }}">{{ $greeting['type'] }} · {{ $greeting['date'] }}</span>
                         @if ($greeting['note'])<p class="dm-note">{{ $greeting['note'] }}</p>@endif
+                        {{-- V179: edit fail hole form khola thakbe (BD page er moto), typed lekha dekha jabe. --}}
+                        <details @if (old('_form') === 'greeting-edit-'.$greeting['id']) open @endif>
+                            <summary>Edit</summary>
+                            <form method="POST" action="{{ route('greeting-reminders.update', $greeting['id']) }}" class="dm-form dm-form-inline">
+                                @csrf
+                                <input type="hidden" name="_form" value="greeting-edit-{{ $greeting['id'] }}">
+                                <input type="hidden" name="expected_updated_at" value="{{ $greeting['updated_at'] ?? '' }}">
+                                <input name="name" maxlength="180" class="dm-input" value="{{ old('_form') === 'greeting-edit-'.$greeting['id'] ? old('name', $greeting['name']) : $greeting['name'] }}" aria-label="Edit reminder name">
+                                <input name="remind_on" type="date" class="dm-input" value="{{ old('_form') === 'greeting-edit-'.$greeting['id'] ? old('remind_on', $greeting['date_value'] ?? '') : ($greeting['date_value'] ?? '') }}" aria-label="Edit reminder date">
+                                @php $dmGreetingType = old('_form') === 'greeting-edit-'.$greeting['id'] ? old('type', $greeting['type_value'] ?? '') : ($greeting['type_value'] ?? ''); @endphp
+                                <select name="type" class="dm-input" aria-label="Edit reminder type">
+                                    {{-- V169: legacy type list e nai — selected na thakle browser prothom option (Greeting) pathiye type chupchap bodle dito. Faka value = purono type-i. --}}
+                                    @if ($dmGreetingType === '')<option value="" selected>Current: {{ $greeting['type'] }}</option>@endif
+                                    @foreach (['greeting' => 'Greeting', 'birthday' => 'Birthday', 'eid' => 'Eid', 'new_year' => 'New year', 'festival' => 'Festival', 'other' => 'Other'] as $value => $label)
+                                        <option value="{{ $value }}" @selected($dmGreetingType === $value)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <input name="note" maxlength="500" class="dm-input" value="{{ old('_form') === 'greeting-edit-'.$greeting['id'] ? old('note', $greeting['note']) : $greeting['note'] }}" placeholder="Note" aria-label="Edit reminder note">
+                                <button type="submit" class="dm-btn">Save</button>
+                            </form>
+                        </details>
                         <form method="POST" action="{{ route('greeting-reminders.delete', $greeting['id']) }}" style="margin-top: 6px">
                             @csrf
-                            <button type="submit" class="dm-btn" aria-label="Delete reminder for {{ $greeting['name'] }}" onclick="return confirm('Delete this reminder?')">Delete</button>
+                            <button type="submit" class="dm-btn" aria-label="Delete reminder for {{ $greeting['display_name'] ?? $greeting['name'] }}" onclick="return confirm('Delete this reminder?')">Delete</button>
                         </form>
                     </div>
                 </article>
             @empty
                 <p class="dm-note">No reminder yet. Add a buyer greeting date above.</p>
             @endforelse
-            @if (($greetingsTotal ?? 0) > count($greetings))<p class="dm-note">Showing {{ count($greetings) }} of {{ $greetingsTotal }} reminders. @if (! ($showAllGreetings ?? false))<a href="{{ request()->fullUrlWithQuery(['greetings' => 'all']) }}" aria-label="Show more reminders">Show more</a>@endif</p>@endif
+            @if (($greetingsTotal ?? 0) > count($greetings))<p class="dm-note">Showing {{ count($greetings) }} of {{ $greetingsTotal }} reminders. @if (! ($showAllGreetings ?? false))<a href="{{ request()->fullUrlWithQuery(['greetings' => 'all']) }}" aria-label="Show more reminders">Show more</a>@else Nearest dates first — delete old reminders to see the rest.@endif</p>@endif
         </section>
     </div>
 </x-filament-panels::page>

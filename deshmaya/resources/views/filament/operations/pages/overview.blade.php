@@ -23,10 +23,11 @@
         @php
             $demoGraph = request()->boolean('demo') && ($moneyStrip['is_manager'] ?? false); // real data by default; ?demo=1 checks animation
             $graphMax = $demoGraph ? 7 : max(1, $taskCounts['intake_open'] ?? 0, $taskCounts['moving'] ?? 0, $taskCounts['qa'] ?? 0, $taskCounts['blocked'] ?? 0, $taskCounts['overdue'] ?? 0);
-            $teamTotal = max(1, count($team));
+            // V189: denominator exact team total, cap-200 list na.
+            $teamDenominator = max(1, $teamTotal ?? count($team));
             // V124: exact online count team cap er beshi hole pct 100 charato.
-            $onlinePct = max(0, min(100, (int) round($onlineCount * 100 / $teamTotal)));
-            $checkedPct = max(0, min(100, (int) round($checkedInCount * 100 / $teamTotal)));
+            $onlinePct = max(0, min(100, (int) round($onlineCount * 100 / $teamDenominator)));
+            $checkedPct = max(0, min(100, (int) round($checkedInCount * 100 / $teamDenominator)));
             $actionMax = max(1, $actionCounts['approval'] ?? 0, $actionCounts['quality'] ?? 0, $actionCounts['missing_daily_update'] ?? 0, $actionCounts['urgent_message'] ?? 0);
         @endphp
         <section class="dm-graphs" aria-label="Important graphs">
@@ -43,7 +44,7 @@
             </article>
             <article class="dm-card dm-graph" data-tooltip="Team activity">
                 <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>Team activity</h2>
-                <p class="dm-note">{{ count($team) }} team member · heartbeat every 5 minutes</p>
+                <p class="dm-note">{{ $teamTotal ?? count($team) }} team member · heartbeat every 5 minutes</p>
                 <div class="dm-donut-wrap">
                     <div class="dm-donut" style="background: conic-gradient(#22b573 0 {{ $onlinePct }}%, #cdeeda {{ $onlinePct }}% 100%)"><b>{{ $onlinePct }}%</b></div>
                     <div class="dm-legend">
@@ -99,6 +100,8 @@
                 <span class="dm-live-actions">
                     @if (! $ownAttendance['available'])
                         <span class="dm-note">Attendance is starting</span>
+                    @elseif ($ownAttendance['checked_out'])
+                        <span class="dm-pill dm-pill-present">Checked out · {{ $ownAttendance['hours_today_label'] }}</span>
                     @elseif ($ownAttendance['checked_in'])
                         @if ($ownAttendance['on_break'])
                             <form method="POST" action="{{ route('attendance.break.end') }}">@csrf<button type="submit" class="dm-btn dm-btn-primary">End break</button></form>
@@ -107,9 +110,6 @@
                         @endif
                         <form method="POST" action="{{ route('attendance.check-out') }}">@csrf<button type="submit" class="dm-btn">Check out</button></form>
                     @else
-                        @if ($ownAttendance['checked_out'])
-                            <span class="dm-pill dm-pill-present">Checked out · {{ $ownAttendance['hours_today_label'] }}</span>
-                        @endif
                         <form method="POST" action="{{ route('attendance.check-in') }}">@csrf<button type="submit" class="dm-btn dm-btn-primary">Check in</button></form>
                     @endif
                     <form method="POST" action="{{ route('presence.status') }}">
@@ -142,6 +142,7 @@
                 <h2><svg class="dm-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Live team now</h2>
                 <span class="dm-note">{{ $onlineCount }} online · heartbeat every 5 minutes</span>
             </div>
+            @if (($teamTotal ?? 0) > count($team))<p class="dm-note">Showing first 200 of {{ $teamTotal }} team members.</p>@endif
             @if (empty($team))
                 <div class="dm-empty">No staff users yet. Add team members and they will appear here with role cards.</div>
             @else

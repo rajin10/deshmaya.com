@@ -30,26 +30,27 @@
 @if (($rowsTotal ?? 0) > count($rows))<p class="dm-note">Showing {{ count($rows) }} of {{ $rowsTotal }} people (name order). Search only covers this list.</p>@endif
 <div class="dm-table-wrap"><table class="dm-table" id="dm-employee-table"><caption class="dm-sr-only">People list</caption>
 <thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Presence</th><th scope="col">Active</th><th scope="col">OM edit</th><th scope="col">Delete account</th></tr></thead><tbody>
-@foreach ($rows as $row)<tr data-search="{{ \Illuminate\Support\Str::lower($row['name'].' '.$row['role_label'].' '.$row['designation'].' '.$row['email'].' '.$row['employee_code']) }}">
+@foreach ($rows as $row)<tr data-search="{{ $row['search'] ?? \Illuminate\Support\Str::lower($row['name'].' '.$row['email']) }}">
 <td data-label="Person"><span class="dm-avatar dm-avatar-sm" style="background:{{ $row['color'] }}">{{ $row['initials'] }}</span>
 <strong>{{ $row['name'] }}</strong><small>{{ $row['designation'] }} · {{ $row['email'] }} @if($row['employee_code']) · {{ $row['employee_code'] }} @endif</small></td>
 <td data-label="Role"><span class="dm-pill">{{ $row['role_label'] }}</span></td>
 <td data-label="Presence"><span class="dm-dot dm-dot-{{ $row['presence'] }}" aria-hidden="true"></span> {{ ucfirst($row['presence']) }}<small>{{ $row['last_seen'] }}</small></td>
 <td data-label="Active">{{ $row['is_active'] ? 'Active' : 'Inactive' }}</td>
-<td data-label="OM edit">@php $dmOldEmployee = old('_form') === 'employee-'.$row['id']; $dmRoleChanged = $dmOldEmployee && old('role') !== $row['role']; @endphp<form method="POST" action="{{ route('employees.update', $row['id']) }}" class="dm-form-inline" onsubmit="return confirm(@js('Save changes for '.($row['name'] ?? 'this person').'?'))">@csrf
-<input type="hidden" name="_form" value="employee-{{ $row['id'] }}">
-<select name="role" class="dm-input" data-original-role="{{ $row['role'] }}" onchange="dmEmployeeGuard(this.form)" aria-label="Role for {{ $row['name'] }}">@foreach ($roleOptions as $value => $label)
-<option value="{{ $value }}" @selected(($dmOldEmployee ? old('role', $row['role']) : $row['role']) === $value)>{{ $label }}</option>@endforeach</select>
+<td data-label="OM edit">@php $dmOldEmployee = old('_form') === 'employee-'.$row['id']; $dmRoleChanged = $dmOldEmployee && old('role') !== $row['role']; $dmSelectedRole = $dmOldEmployee ? old('role', $row['role']) : $row['role']; @endphp<form method="POST" action="{{ route('employees.update', $row['id']) }}" class="dm-form-inline" onsubmit="return confirm(@js('Save changes for '.($row['name'] ?? 'this person').'?'))">@csrf
+<input type="hidden" name="_form" value="employee-{{ $row['id'] }}"><input type="hidden" name="expected_updated_at" value="{{ $row['stamp'] ?? '' }}">
+<select name="role" class="dm-input" data-original-role="{{ $row['role'] }}" onchange="var a=this.form.querySelector('[type=checkbox][name=is_active]'); var c=this.value!==this.dataset.originalRole||(a&&a.dataset.originalActive==='1'&&!a.checked)||(a&&a.dataset.originalActive==='0'&&a.checked&&(this.value==='operation_manager'||a.dataset.isAdmin==='1')); this.form.reason.required = c; this.form.password.required = c" aria-label="Role for {{ $row['name'] }}">@if (! $dmSelectedRole)<option value="" selected>No role set</option>@endif@foreach ($roleOptions as $value => $label)
+<option value="{{ $value }}" @selected($dmSelectedRole === $value)>{{ $label }}</option>@endforeach</select>
 <input name="designation" maxlength="120" aria-label="Designation" value="{{ $dmOldEmployee ? old('designation') : $row['designation_raw'] }}" placeholder="Designation" class="dm-input">
 <input name="employee_code" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Employee code" value="{{ $dmOldEmployee ? old('employee_code') : $row['employee_code'] }}" placeholder="DM-001" class="dm-input">
 <input name="phone" type="tel" maxlength="20" inputmode="tel" autocomplete="tel" aria-label="Phone" value="{{ $dmOldEmployee ? old('phone') : $row['phone'] }}" placeholder="Phone" class="dm-input">
-<input type="hidden" name="is_active" value="0"><label><input type="checkbox" name="is_active" value="1" data-original-active="{{ $row['is_active'] ? '1' : '0' }}" onchange="dmEmployeeGuard(this.form)" @checked($dmOldEmployee ? (bool) old('is_active') : $row['is_active'])> Active</label>
-<input name="reason" maxlength="500" aria-label="Reason (role change)" placeholder="Reason (role change / deactivate)" class="dm-input" value="{{ $dmOldEmployee ? old('reason') : '' }}" @required($dmRoleChanged)>
-<input name="password" type="password" autocomplete="current-password" aria-label="Your password (role change)" placeholder="Your password (role change / deactivate)" class="dm-input" @required($dmRoleChanged)>
+<input type="hidden" name="is_active" value="0"><label><input type="checkbox" name="is_active" value="1" data-original-active="{{ $row['is_active'] ? '1' : '0' }}" data-is-admin="{{ ($row['is_admin'] ?? false) ? '1' : '0' }}" onchange="var r=this.form.querySelector('[name=role]'); var c=(r&&r.value!==r.dataset.originalRole)||(this.dataset.originalActive==='1'&&!this.checked)||(this.dataset.originalActive==='0'&&this.checked&&((r&&r.value==='operation_manager')||this.dataset.isAdmin==='1')); this.form.reason.required = c; this.form.password.required = c" @checked($dmOldEmployee ? (bool) old('is_active') : $row['is_active'])> Active</label>
+<input name="reason" maxlength="500" aria-label="Reason (role change)" placeholder="Reason (role change / deactivate / reactivate)" class="dm-input" value="{{ $dmOldEmployee ? old('reason') : '' }}" @required($dmRoleChanged)>
+<input name="password" type="password" autocomplete="current-password" aria-label="Your password (role change)" placeholder="Your password (role change / deactivate / reactivate)" class="dm-input" @required($dmRoleChanged)>
 <button type="submit" class="dm-btn dm-btn-primary" aria-label="Save changes for {{ $row['name'] }}">Save</button></form></td>
 <td data-label="Delete account"><form method="POST" action="{{ route('employees.delete', $row['id']) }}" class="dm-form-inline" onsubmit="return confirm(@js('Delete '.$row['name'].' account? Dashboard access will stop; work history will be kept.'))">@csrf
-<input type="hidden" name="confirmation" value="1">
-<input name="reason" maxlength="500" required aria-label="Reason for deleting {{ $row['name'] }}" placeholder="Reason for deletion" class="dm-input">
+<input type="hidden" name="confirmation" value="1"><input type="hidden" name="_form" value="employee-delete-{{ $row['id'] }}">
+{{-- V182: delete fail hole reason fire asbe, sudhu nijer row te. --}}
+<input name="reason" maxlength="500" required aria-label="Reason for deleting {{ $row['name'] }}" placeholder="Reason for deletion" class="dm-input" value="{{ old('_form') === 'employee-delete-'.$row['id'] ? old('reason') : '' }}">
 <input name="password" type="password" maxlength="1024" required autocomplete="current-password" aria-label="Your password to delete {{ $row['name'] }}" placeholder="Your password" class="dm-input">
 <button type="submit" class="dm-btn" aria-label="Delete account for {{ $row['name'] }}">Delete</button></form></td>
 </tr>@endforeach</tbody></table></div>@endif
@@ -57,12 +58,11 @@
 <p class="dm-note" id="dm-employee-empty" hidden>No person found.</p>
 </section></div>
 <script>
-function dmEmployeeGuard(f){var role=f.querySelector('[name=role]');var active=f.querySelector('[type=checkbox][name=is_active]');var need=(role&&role.value!==role.dataset.originalRole)||(active&&active.dataset.originalActive==='1'&&!active.checked);f.reason.required=need;f.password.required=need;}
 (function(){var q=document.getElementById('dm-employee-search');if(!q)return;
 var rows=document.querySelectorAll('#dm-employee-table tbody tr');
 var count=document.getElementById('dm-employee-count');
 var empty=document.getElementById('dm-employee-empty');
-q.addEventListener('input',function(){var v=q.value.trim().toLowerCase();var n=0;
-rows.forEach(function(r){var show=!v||r.dataset.search.indexOf(v)>-1;r.hidden=!show;if(show)n++;});
+q.addEventListener('input',function(){var v=q.value.trim().toLowerCase();var f=v.replace(/[\s\-;:.!?,]+/g,'_');var n=0;
+rows.forEach(function(r){var show=!v||r.dataset.search.indexOf(v)>-1||r.dataset.search.indexOf(f)>-1;r.hidden=!show;if(show)n++;});
 count.textContent=n+(n===1?' person':' people');empty.hidden=n!==0;});})();
 </script></x-filament-panels::page>

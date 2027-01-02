@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    {{-- V153: old input middleware filter kore; blade re-flash old value dhore rakhto. --}}
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
         @if ($errors->any())<div class="dm-note dm-note-error" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
@@ -16,7 +17,7 @@
         @if (! empty($dueFollowUps))
             <section class="dm-card" aria-label="Follow-up due" style="border-left: 4px solid #d97706">
                 <h2>Follow-up due</h2>
-                @if ($followUpTotal > count($dueFollowUps))<p class="dm-note">Showing {{ count($dueFollowUps) }} of {{ $followUpTotal }}. Due soon first. @if (! $showAllFollowUps)<a href="{{ request()->fullUrlWithQuery(['followups' => 'all']) }}" aria-label="Show more follow-ups">Show more</a>@endif</p>@endif
+                @if ($followUpTotal > count($dueFollowUps))<p class="dm-note">Showing {{ count($dueFollowUps) }} of {{ $followUpTotal }}. Due soon first. @if (! $showAllFollowUps)<a href="{{ request()->fullUrlWithQuery(['followups' => 'all']) }}" aria-label="Show more follow-ups">Show more</a>@else Close or move some follow-ups to see the rest.@endif</p>@endif
                 @foreach ($dueFollowUps as $due)
                     <article class="dm-row">
                         <div>
@@ -49,13 +50,15 @@
                     @endforeach
                 </select>
                 <button type="submit" class="dm-btn">Search</button>
-                @if ($search || $statusFilter || ($quoteId ?? 0) > 0)<a class="dm-btn" href="{{ url()->current() }}">Clear</a>@endif
+                {{-- V179: Clear e expanded contacts/followups list collapse hobe na. --}}
+                @if ($search || $statusFilter || ($quoteId ?? 0) > 0)<a class="dm-btn" href="{{ request()->fullUrlWithQuery(['q' => null, 'status' => null, 'page' => null, 'quote' => null]) }}">Clear</a>@endif
             </form>
             @forelse ($quotes as $quote)
                 <article class="dm-row" data-quote-row>
                     <div>
                         <strong>{{ $quote['company'] }}</strong>
-                        <i class="dm-status-pill">{{ ucfirst($quote['status']) }}</i>
+                        {{-- V181: blank status new dekhabe. --}}
+                        <i class="dm-status-pill">{{ ucfirst($quote['status'] ?: 'new') }}</i>
                         @if (! empty($quote['owner']))<span class="dm-pill dm-pill-present">Owner: {{ $quote['owner'] }}</span>@endif
                         <p class="dm-note">{{ $quote['product'] ?? 'Product?' }}@if ($quote['quantity']) · {{ $quote['quantity'] }}@endif
                             · {{ $quote['country'] ?? 'Country?' }} · {{ $quote['when'] }}</p>
@@ -74,7 +77,7 @@
                             {{-- V126: tel/wa link na holeo number text e dekha jabe (can_edit holei). --}}
                             @if (($quote['can_edit'] ?? true) && ! empty($quote['phone']))<span class="dm-note">{{ $quote['phone'] }}</span>@endif
                             @if (($quote['can_edit'] ?? true) && ! empty($quote['email']))<span class="dm-note">{{ $quote['email'] }}</span>@endif
-                            @if (($quote['can_edit'] ?? true) && $quote['email'])<a class="dm-btn dm-reply-email" href="mailto:{{ strtr($quote['email'], ['%' => '%25', '?' => '%3F', '#' => '%23', '&' => '%26', ' ' => '%20']) }}" aria-label="Email {{ $quote['company'] }}">Email</a>@endif
+                            @if (($quote['can_edit'] ?? true) && $quote['email'])<a class="dm-btn dm-reply-email" href="{{ \App\Support\Mailto::href($quote['email']) }}" aria-label="Email {{ $quote['company'] }}">Email</a>@endif
                             @if (($quote['can_edit'] ?? true) && ! empty($quote['tel']))<a class="dm-btn" href="tel:{{ $quote['tel'] }}" aria-label="Call {{ $quote['company'] }}">Call</a>@endif
                             @if (($quote['can_edit'] ?? true) && $quote['whatsapp'])<a class="dm-btn dm-reply-wa" href="https://wa.me/{{ $quote['whatsapp'] }}" target="_blank" rel="noopener" aria-label="WhatsApp {{ $quote['company'] }} (opens in new tab)">WhatsApp</a>@endif
                             @if ($quote['can_edit'] ?? true)
@@ -95,12 +98,14 @@
                         @if ($quote['can_edit'] ?? true)
                         <div class="dm-form dm-form-inline" style="margin-top: 8px">
                             <label class="dm-note">Reply template
+                                {{-- V183: saved amount thakle price reply te boshe jabe, abar type korte hobe na. --}}
                                 <select class="dm-input dm-reply-template" aria-label="Reply template"
                                     data-name="{{ $quote['name'] }}" data-product="{{ $quote['product'] ?? 'your product' }}"
-                                    data-email="{{ $quote['email'] }}" data-whatsapp="{{ $quote['whatsapp'] }}">
+                                    data-email="{{ $quote['email'] }}" data-whatsapp="{{ $quote['whatsapp'] }}"
+                                    @if (($quote['amount'] ?? null) !== null && $quote['amount'] !== '') data-amount="{{ $quote['amount'] }}" data-currency="{{ $quote['currency'] }}" @endif>
                                     <option value="">Choose reply…</option>
                                     <option value="thanks">Thank you, checking</option>
-                                    <option value="price">Price reply (add your price)</option>
+                                    <option value="price">Price reply ({{ ($quote['amount'] ?? null) !== null && $quote['amount'] !== '' ? 'saved amount' : 'add your price' }})</option>
                                     <option value="followup">Gentle follow-up</option>
                                 </select>
                             </label>
@@ -110,6 +115,10 @@
                         @endif
                         @if (! empty($quote['has_sales_fields']) && ($quote['can_edit'] ?? true))
                             @php $dmOldQuote = (int) session('quote_form_id', 0) === (int) $quote['id']; @endphp
+                            @if (! empty($quote['is_closed']))
+                                {{-- V157: closed quote owner bodlano jay na — dead form na, short note. --}}
+                                <p class="dm-note">Closed quote — reopen to reassign owner.</p>
+                            @else
                             <form method="POST" action="{{ route('quotes.assign', $quote['id']) }}" class="dm-form dm-form-inline" style="margin-top: 8px">
                                 @csrf
                                 <input type="hidden" name="expected_updated_at" value="{{ $quote['updated_at'] ?? '' }}">
@@ -118,7 +127,8 @@
                                         <option value="">No owner</option>
                                         @if (! empty($quote['owner_id']) && empty($quote['owner_in_list']))
                                             {{-- V107: current owner list e nai (inactive/onno role) — selected option na thakle Set owner e muche jeto. --}}
-                                            <option value="{{ $quote['owner_id'] }}" @selected((string) ($dmOldQuote ? old('assigned_to', $quote['owner_id']) : $quote['owner_id']) === (string) $quote['owner_id'])>{{ $quote['owner'].(! empty($quote['owner_inactive']) ? ' (inactive)' : '') }}</option>
+                                            {{-- V157: current owner naam active owner er sathe mille #id dao, vul assign na. --}}
+                                            <option value="{{ $quote['owner_id'] }}" @selected((string) ($dmOldQuote ? old('assigned_to', $quote['owner_id']) : $quote['owner_id']) === (string) $quote['owner_id'])>{{ $quote['owner'].(collect($owners)->contains(fn ($o) => \App\Support\TextGuard::normKey($o['name']) === \App\Support\TextGuard::normKey($quote['owner'])) ? ' #'.$quote['owner_id'] : '').(! empty($quote['owner_inactive']) ? ' (inactive)' : '') }}</option>
                                         @endif
                                         @foreach ($owners as $owner)
                                             <option value="{{ $owner['id'] }}" @selected((string) ($dmOldQuote ? old('assigned_to', $quote['owner_id']) : $quote['owner_id']) === (string) $owner['id'])>{{ $owner['name'] }}</option>
@@ -127,6 +137,7 @@
                                 </label>
                                 <button type="submit" class="dm-btn" aria-label="Set owner for {{ $quote['company'] }} quote">Set owner</button>
                             </form>
+                            @endif
                             <form method="POST" action="{{ route('quotes.details', $quote['id']) }}" class="dm-form dm-form-inline" style="margin-top: 8px">
                                 @csrf
                                 <input type="hidden" name="expected_updated_at" value="{{ $quote['updated_at'] ?? '' }}">
@@ -163,7 +174,7 @@
 
         <section class="dm-card" aria-label="Contact messages">
             <h2>Contact messages</h2>
-            @if ($contactTotal > count($contacts))<p class="dm-note">Showing {{ count($contacts) }} of {{ $contactTotal }}. New first. @if (! $showAllContacts)<a href="{{ request()->fullUrlWithQuery(['contacts' => 'all']) }}" aria-label="Show more contact messages">Show more</a>@endif</p>@endif
+            @if ($contactTotal > count($contacts))<p class="dm-note">Showing {{ count($contacts) }} of {{ $contactTotal }}. New first. @if (! $showAllContacts)<a href="{{ request()->fullUrlWithQuery(['contacts' => 'all']) }}" aria-label="Show more contact messages">Show more</a>@else Old replied messages may not show here.@endif</p>@endif
             @forelse ($contacts as $contact)
                 <article class="dm-row">
                     <div>
@@ -181,7 +192,7 @@
                             {{-- V118: mailto header injection bondho (?#&% encode). --}}
                             @if (($contact['can_edit'] ?? true) && ! empty($contact['phone']))<span class="dm-note">{{ $contact['phone'] }}</span>@endif
                             @if (($contact['can_edit'] ?? true) && ! empty($contact['email']))<span class="dm-note">{{ $contact['email'] }}</span>@endif
-                            @if (($contact['can_edit'] ?? true) && $contact['email'])<a class="dm-btn" href="mailto:{{ strtr($contact['email'], ['%' => '%25', '?' => '%3F', '#' => '%23', '&' => '%26', ' ' => '%20']) }}" aria-label="Email {{ $contact['company'] }}">Email</a>@endif
+                            @if (($contact['can_edit'] ?? true) && $contact['email'])<a class="dm-btn" href="{{ \App\Support\Mailto::href($contact['email']) }}" aria-label="Email {{ $contact['company'] }}">Email</a>@endif
                             @if (($contact['can_edit'] ?? true) && ! empty($contact['tel']))<a class="dm-btn" href="tel:{{ $contact['tel'] }}" aria-label="Call {{ $contact['company'] }}">Call</a>@endif
                             @if (($contact['can_edit'] ?? true) && ! empty($contact['whatsapp']))<a class="dm-btn" href="https://wa.me/{{ $contact['whatsapp'] }}" target="_blank" rel="noopener" aria-label="WhatsApp {{ $contact['company'] }} (opens in new tab)">WhatsApp</a>@endif
                             @if ($contact['can_edit'] ?? true)
@@ -212,8 +223,16 @@
                 thanks: function (name, product) {
                     return 'Hello ' + name + ', thank you for your interest in ' + product + ' from Desh Maya. We are checking and will reply soon.';
                 },
-                price: function (name, product) {
-                    return 'Hello ' + name + ', thank you for asking about ' + product + '. Our price is [add your price]. Please tell us your quantity and destination port, and we will confirm packing and delivery time.';
+                price: function (name, product, amount, currency) {
+                    // V183: saved amount thakle tai bosbe;
+                    // na thakle placeholder (link e jabe na).
+                    var price = amount
+                        ? (currency ? currency + ' ' : '')
+                            + Number(amount).toLocaleString('en-US', {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2 })
+                        : '[add your price]';
+                    return 'Hello ' + name + ', thank you for asking about ' + product + '. Our price is ' + price + '. Please tell us your quantity and destination port, and we will confirm packing and delivery time.';
                 },
                 followup: function (name, product) {
                     return 'Hello ' + name + ', a gentle follow-up on ' + product + '. Please let us know if you need any more detail from Desh Maya.';
@@ -230,7 +249,7 @@
                     // V118: email segment e ?#&% encode —
                     // "a?bcc=..." mailto header inject korto.
                     var safeEmail = (select.dataset.email || '')
-                        .replace(/[%?#&\s]/g, function (c) {
+                        .replace(/[%?#&\s,;\/\"<>\\^`{|}]/g, function (c) {
                             return '%' + c.charCodeAt(0).toString(16)
                                 .toUpperCase().padStart(2, '0');
                         });
@@ -274,7 +293,7 @@
                         }
                         return;
                     }
-                    var text = make(select.dataset.name || 'there', select.dataset.product || 'your product');
+                    var text = make(select.dataset.name || 'there', select.dataset.product || 'your product', select.dataset.amount, select.dataset.currency);
                     if (preview) { preview.value = text; preview.hidden = false; }
                     applyReply(select, preview, email, wa);
                     if (text.indexOf('[add your price]') > -1 && preview) {

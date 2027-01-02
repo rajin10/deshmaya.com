@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    {{-- V153: old input middleware filter kore; blade re-flash old value dhore rakhto. --}}
     <h1 class="dm-sr-only">{{ $this->getTitle() }}</h1>
     <div class="dm-home">
         @if (session('bd_status'))<p class="dm-note" role="status">{{ session('bd_status') }}</p>@endif
@@ -31,6 +32,12 @@
                      input must not carry the raw value back out. --}}
                 @if ($country && ($countryLabel ?? $country) !== 'Hidden')<input type="hidden" name="country" value="{{ $country }}">@endif
                 <input type="hidden" name="days" value="{{ $days }}">
+                {{-- V180: filter submit e Show more collapse hoto. --}}
+                @if ($showAllPartners ?? false)<input type="hidden" name="partners" value="all">@endif
+                @if ($showAllNotes ?? false)<input type="hidden" name="notes" value="all">@endif
+                @if ($showAllTargets ?? false)<input type="hidden" name="targets" value="all">@endif
+                @if ($showAllFollowUps ?? false)<input type="hidden" name="followups" value="all">@endif
+                @if ($showAllShipments ?? false)<input type="hidden" name="shipments" value="all">@endif
                 <button type="submit" class="dm-btn">Filter</button>
                 <a class="dm-btn dm-btn-ghost" href="{{ url()->current() }}">Clear</a>
             </span>
@@ -48,12 +55,13 @@
             <h2>Follow-up due</h2>
             <p class="dm-note">Overdue + next 7 days. Date range above does not change this list.@if (($source ?? 'all') !== 'all' || ($buyerType ?? '') !== '' || ($country ?? '') !== '') Source/type/country filter above does change it — clear the filter to see all follow-ups.@endif</p>
             @if (($followUpsTotal ?? 0) > count($followUps))
-                <p class="dm-note">Showing {{ count($followUps) }} of {{ $followUpsTotal }} follow-ups.</p>
+                <p class="dm-note">Showing {{ count($followUps) }} of {{ $followUpsTotal }} follow-ups. @if (! ($showAllFollowUps ?? false))<a href="{{ request()->fullUrlWithQuery(['followups' => 'all']) }}" aria-label="Show more follow-ups">Show more</a>@endif</p>
             @endif
             @forelse ($followUps as $row)
+                {{-- V177: owner chole gele ekhan thekei reassign, OM ke bola na. --}}
                 <div class="dm-row {{ $row['overdue'] ? 'dm-row-late' : '' }}">
                     <span>{{ $row['product'] ?? 'Product?' }} · {{ $row['country'] ?? '' }}</span>
-                    <small>{{ $row['date'] }}{{ $row['overdue'] ? ' · overdue' : '' }} · {{ ucfirst($row['status']) }} @if ($row['assignee']) · {{ $row['assignee'] }}{{ ($row['assignee_inactive'] ?? false) ? ' · owner inactive, ask OM' : '' }} @endif</small>
+                    <small>{{ $row['date'] }}{{ $row['overdue'] ? ' · overdue' : '' }} · {{ ucfirst($row['status']) }} @if ($row['assignee']) · {{ $row['assignee'] }}{{ ($row['assignee_inactive'] ?? false) ? ' · owner changed — reassign here' : '' }} @endif</small>
                 </div>
                 {{-- V102: ekhan thekei assign/date bodlano ba clear.
                      Clear form e assigned_to nai, tai owner lock e
@@ -147,12 +155,13 @@
             @if (count($csvRows ?? []) > 0)<button type="button" class="dm-btn" id="dm-market-csv">Download CSV (latest {{ count($csvRows) }})</button>@endif
             @if (($latestTotal ?? 0) > count($latest))<p class="dm-note">Showing {{ count($latest) }} of {{ $latestTotal }} enquiries in this time. Narrow the time or country to see older ones.</p>@endif
             @forelse ($latest as $row)
+                {{-- V177: open row te reassign ekhane; closed row te suffix na, reopen text-i thakbe. --}}
                 <div class="dm-row">
                     <span>{{ $row['product'] ?? 'Product?' }} · {{ $row['source'] }}</span>
-                    <small>{{ $row['country'] ?? '' }} · {{ ucfirst($row['status']) }} · {{ $row['when'] }} @if ($row['buyer_type']) · {{ ucwords(str_replace('_', ' ', $row['buyer_type'])) }} @endif @if (! empty($row['assignee_name'])) · {{ $row['assignee_name'] }}{{ ($row['assignee_inactive'] ?? false) ? ' · owner inactive, ask OM' : '' }} @endif</small>
+                    <small>{{ $row['country'] ?? '' }} · {{ ucfirst($row['status']) }} · {{ $row['when'] }} @if ($row['buyer_type']) · {{ ucwords(str_replace('_', ' ', $row['buyer_type'])) }} @endif @if (! empty($row['assignee_name'])) · {{ $row['assignee_name'] }}{{ (($row['assignee_inactive'] ?? false) && ! ($row['is_closed'] ?? false)) ? ' · owner changed — reassign here' : '' }} @endif</small>
                 </div>
                 @if ($row['id'] && ! ($row['can_edit'] ?? true))
-                    <p class="dm-note">Closed — ask OM to change assignment.</p>
+                    <p class="dm-note">Closed — reopen in Sales to reassign.</p>
                 @elseif ($row['id'])
                     @php $isOldRow = old('_form') === 'assign-'.$row['id']; $followUpValue = $isOldRow ? old('follow_up_at') : $row['follow_up_at']; @endphp
                     <form method="POST" action="{{ route('bd.quotes.assign', $row['id']) }}" class="dm-form">
@@ -163,6 +172,12 @@
                              guard bypass korto (follow-up er motoi). --}}
                         <input type="hidden" name="expected_updated_at" value="{{ $isOldRow ? old('expected_updated_at', $row['updated_at'] ?? '') : ($row['updated_at'] ?? '') }}">
                         <span class="dm-form-inline">
+                            {{-- V158: closed quote e owner select na —
+                                 server owner change reject kore, dead
+                                 end hoto. Follow-up/buyer type cholbe. --}}
+                            @if ($row['is_closed'] ?? false)
+                            <span class="dm-note">Closed — reopen in Sales to reassign.</span>
+                            @else
                             <select name="assigned_to" class="dm-input" aria-label="Assign to Sales: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}, {{ $row['when'] }}">
                                 <option value="">Not assigned</option>
                                 {{-- Current assignee inactive/role-bodle gele list e nai; selected option na thakle save e owner muche jeto. --}}
@@ -173,18 +188,20 @@
                                     <option value="{{ $person['id'] }}" @selected((string) ($isOldRow ? old('assigned_to') : $row['assigned_to']) === (string) $person['id'])>{{ $person['name'] }}</option>
                                 @endforeach
                             </select>
+                            @endif
                             {{-- Overdue date unchanged rekhe submit: min ajker date hole browser atke dito. --}}
                             <input type="date" name="follow_up_at" value="{{ $followUpValue }}" min="{{ $followUpValue ? min(now('Asia/Dhaka')->toDateString(), $followUpValue) : now('Asia/Dhaka')->toDateString() }}" max="{{ max(now('Asia/Dhaka')->addYears(2)->toDateString(), $followUpValue ?? '') }}" class="dm-input" aria-label="Follow-up date: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}, {{ $row['when'] }}">
                             @if ($row['buyer_type_known'] ?? true)
                             <select name="buyer_type" class="dm-input" aria-label="Buyer type: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}, {{ $row['when'] }}">
                                 <option value="">Buyer type?</option>
                                 @foreach ($partnerTypes as $type)
-                                    <option value="{{ $type }}" @selected(($isOldRow ? old('buyer_type') : $row['buyer_type']) === $type)>{{ ucwords(str_replace('_', ' ', $type)) }}</option>
+                                    {{-- V143: display buyer_type na, alada value — split-masked hole select-i thake na. --}}
+                                    <option value="{{ $type }}" @selected(($isOldRow ? old('buyer_type') : ($row['buyer_type_value'] ?? $row['buyer_type'])) === $type)>{{ ucwords(str_replace('_', ' ', $type)) }}</option>
                                 @endforeach
                             </select>
                             @else
                             {{-- V111: legacy buyer_type select e nai; field na pathale ager tai thakbe. --}}
-                            <span class="dm-note">Buyer type set by Sales</span>
+                            <span class="dm-note">{{ ($row['buyer_type_split'] ?? false) ? 'Buyer type hidden' : 'Buyer type set by Sales' }}</span>
                             @endif
                             <button type="submit" class="dm-btn" aria-label="Save enquiry: {{ $row['product'] ?? 'Product' }} from {{ $row['country'] ?? '' }}, {{ $row['when'] }}">Save</button>
                         </span>
@@ -210,7 +227,7 @@
 
         <section class="dm-card" aria-label="Product gap">
             <h2>Product gap</h2>
-            <p class="dm-note">Active product, ei time e enquiry nai.</p>
+            <p class="dm-note">Active product, ei time e enquiry nai. {{ $productGapScope ?? '' }}</p>
             @if (($productGapTotal ?? 0) > count($productGap))
                 <p class="dm-note">Showing {{ count($productGap) }} of {{ $productGapTotal }} products.</p>
             @endif
@@ -224,7 +241,7 @@
         <section class="dm-card" aria-label="Partners">
             <h2>Partners / leads</h2>
             @if (($partnersTotal ?? 0) > count($partners))
-                <p class="dm-note">Showing {{ count($partners) }} of {{ $partnersTotal }} partners.</p>
+                <p class="dm-note">Showing {{ count($partners) }} of {{ $partnersTotal }} partners. @if (! ($showAllPartners ?? false))<a href="{{ request()->fullUrlWithQuery(['partners' => 'all']) }}" aria-label="Show more partners">Show more</a>@endif</p>
             @endif
             @php $oldPartner = old('_form') === 'partner'; @endphp
             <form method="POST" action="{{ route('bd.partners.store') }}" class="dm-form">
@@ -276,6 +293,29 @@
                     </form>
                     @endif
                     @if ($partner['mine'])
+                    @php $oldPartnerEdit = old('_form') === 'edit-partner-'.$partner['id']; @endphp
+                    <details @if ($oldPartnerEdit) open @endif>
+                        <summary>Edit partner</summary>
+                        <form method="POST" action="{{ route('bd.partners.update', $partner['id']) }}" class="dm-form">
+                            @csrf
+                            <input type="hidden" name="_form" value="edit-partner-{{ $partner['id'] }}">
+                            <input type="hidden" name="expected_updated_at" value="{{ $oldPartnerEdit ? old('expected_updated_at', $partner['updated_at'] ?? '') : ($partner['updated_at'] ?? '') }}">
+                            <span class="dm-form-inline">
+                                <input name="name" value="{{ $oldPartnerEdit ? old('name', $partner['name_input'] ?? '') : ($partner['name_input'] ?? '') }}" class="dm-input" maxlength="180" placeholder="Partner name" aria-label="Edit partner name">
+                                <input name="country" value="{{ $oldPartnerEdit ? old('country', $partner['country_input'] ?? '') : ($partner['country_input'] ?? '') }}" class="dm-input" maxlength="100" placeholder="Country" aria-label="Edit partner country">
+                                <select name="type" class="dm-input" aria-label="Edit partner type">
+                                    <option value="">Type?</option>
+                                    @foreach ($partnerTypes as $type)
+                                        <option value="{{ $type }}" @selected(($oldPartnerEdit ? old('type', $partner['type_value'] ?? '') : ($partner['type_value'] ?? '')) === $type)>{{ ucwords(str_replace('_', ' ', $type)) }}</option>
+                                    @endforeach
+                                </select>
+                            </span>
+                            <input name="contact_note" value="{{ $oldPartnerEdit ? old('contact_note', $partner['note_input'] ?? '') : ($partner['note_input'] ?? '') }}" class="dm-input" maxlength="500" placeholder="Short note. No phone or email." aria-label="Edit partner note">
+                            <button type="submit" class="dm-btn">Save partner</button>
+                        </form>
+                    </details>
+                    @endif
+                    @if ($partner['can_delete'] ?? $partner['mine'])
                         <form method="POST" action="{{ route('bd.partners.delete', $partner['id']) }}" onsubmit="return confirm('Delete this partner?')">
                             @csrf
                             <input type="hidden" name="expected_updated_at" value="{{ $partner['updated_at'] ?? '' }}">
@@ -326,7 +366,7 @@
                 @if ($type === 'import_rule')<p class="dm-note">Rule change dekhle ekhane alert note rakho.</p>@endif
                 @if ($type === 'sample')<p class="dm-note">Status: planned, sent, received.</p>@endif
                 @if (($noteTotals[$type] ?? 0) > count($notesByType[$type] ?? []))
-                    <p class="dm-note">Showing {{ count($notesByType[$type] ?? []) }} of {{ $noteTotals[$type] }} notes.</p>
+                    <p class="dm-note">Showing {{ count($notesByType[$type] ?? []) }} of {{ $noteTotals[$type] }} notes. @if (! ($showAllNotes ?? false))<a href="{{ request()->fullUrlWithQuery(['notes' => 'all']) }}" aria-label="Show more notes">Show more</a>@endif</p>
                 @endif
                 @forelse ($notesByType[$type] ?? [] as $note)
                     <div class="dm-row {{ ($note['overdue'] ?? false) ? 'dm-row-late' : '' }}">
@@ -353,11 +393,39 @@
                                 </select>
                                 <button type="submit" class="dm-btn" aria-label="Update note: {{ $note['title'] }}">Update</button>
                             </form>
+                            @php $oldNoteEdit = old('_form') === 'edit-note-'.$note['id']; @endphp
+                            <details @if ($oldNoteEdit) open @endif>
+                                <summary>Edit note</summary>
+                                <form method="POST" action="{{ route('bd.notes.update', $note['id']) }}" class="dm-form">
+                                    @csrf
+                                    <input type="hidden" name="_form" value="edit-note-{{ $note['id'] }}">
+                                    <input type="hidden" name="expected_updated_at" value="{{ $oldNoteEdit ? old('expected_updated_at', $note['updated_at'] ?? '') : ($note['updated_at'] ?? '') }}">
+                                    <span class="dm-form-inline">
+                                        {{-- V180: note type edit. --}}
+                                        <select name="type" class="dm-input" aria-label="Edit note type">
+                                            @if ($type === '_other')<option value="" @selected(! ($oldNoteEdit && old('type')))>Pick type</option>@endif
+                                            @foreach ($noteTypes as $typeValue => $typeLabel)
+                                                @if ($typeValue !== '_other')
+                                                <option value="{{ $typeValue }}" @selected(($oldNoteEdit ? old('type', $type) : $type) === $typeValue)>{{ $typeLabel }}</option>
+                                                @endif
+                                            @endforeach
+                                        </select>
+                                        <input name="country" value="{{ $oldNoteEdit ? old('country', $note['country_input'] ?? '') : ($note['country_input'] ?? '') }}" class="dm-input" maxlength="100" placeholder="Country" aria-label="Edit note country">
+                                        {{-- V181: create er moto min/max, legacy date range er baire hole seta shoho widen — na hole unchanged save browser atke dito. --}}
+                                        <input type="date" name="event_date" value="{{ $oldNoteEdit ? old('event_date', $note['date_value'] ?? '') : ($note['date_value'] ?? '') }}" min="{{ ($note['date_value'] ?? '') ? min(now('Asia/Dhaka')->subYear()->toDateString(), $note['date_value']) : now('Asia/Dhaka')->subYear()->toDateString() }}" max="{{ max(now('Asia/Dhaka')->addYears(2)->toDateString(), $note['date_value'] ?? '') }}" class="dm-input" aria-label="Edit note date">
+                                    </span>
+                                    <input name="title" value="{{ $oldNoteEdit ? old('title', $note['title_input'] ?? '') : ($note['title_input'] ?? '') }}" class="dm-input" maxlength="180" placeholder="Title" aria-label="Edit note title">
+                                    <textarea name="body" class="dm-textarea" maxlength="3000" placeholder="Short note. No phone or email." aria-label="Edit note details">{{ $oldNoteEdit ? old('body', $note['body_input'] ?? '') : ($note['body_input'] ?? '') }}</textarea>
+                                    <button type="submit" class="dm-btn">Save note</button>
+                                </form>
+                            </details>
+                            @if ($note['can_delete'] ?? true)
                             <form method="POST" action="{{ route('bd.notes.delete', $note['id']) }}" onsubmit="return confirm('Delete this note?')">
                                 @csrf
                                 <input type="hidden" name="expected_updated_at" value="{{ $note['updated_at'] ?? '' }}">
                                 <button type="submit" class="dm-btn dm-btn-ghost" aria-label="Delete note: {{ $note['title'] }}">Delete</button>
                             </form>
+                            @endif
                         </span>
                     @endif
                 @empty
@@ -369,7 +437,7 @@
         <section class="dm-card" aria-label="Country targets">
             <h2>Country target · goal progress</h2>
             @if (($targetsTotal ?? 0) > count($targets))
-                <p class="dm-note">Showing {{ count($targets) }} of {{ $targetsTotal }} targets.</p>
+                <p class="dm-note">Showing {{ count($targets) }} of {{ $targetsTotal }} targets. @if (! ($showAllTargets ?? false))<a href="{{ request()->fullUrlWithQuery(['targets' => 'all']) }}" aria-label="Show more targets">Show more</a>@endif</p>
             @endif
             @php $oldTarget = old('_form') === 'target'; @endphp
             <form method="POST" action="{{ route('bd.targets.store') }}" class="dm-form">
@@ -384,7 +452,7 @@
             </form>
             @forelse ($targets as $target)
                 <div class="dm-bar-row"><span>{{ $target['country'] }} · {{ $target['month'] }}</span><span class="dm-bar"><i style="width: {{ min(100, $target['percent']) }}%"></i></span><strong>{{ $target['actual'] }}/{{ $target['target'] }} · {{ $target['percent'] }}%</strong></div>
-                @if ($target['mine'])
+                @if ($target['can_delete'] ?? $target['mine'])
                     <form method="POST" action="{{ route('bd.targets.delete', $target['id']) }}" onsubmit="return confirm('Delete this target?')">
                         @csrf
                         <input type="hidden" name="expected_updated_at" value="{{ $target['updated_at'] ?? '' }}">
@@ -424,6 +492,9 @@
             @foreach ($topPaths as $row)
                 <div class="dm-row"><span>{{ $row['label'] }}</span><small>{{ $row['value'] }} views 30d</small></div>
             @endforeach
+            @if (($topPathsTotal ?? 0) > count($topPaths))
+                <p class="dm-note">Showing {{ count($topPaths) }} of {{ $topPathsTotal }} pages.</p>
+            @endif
             <p class="dm-note">Counting starts after this update goes live. Social enquiry not connected yet, tai website message count dekhano hocche.</p>
         </section>
 
@@ -450,7 +521,7 @@
                 <p class="dm-note">Shipment list not ready yet.</p>
             @else
                 @if (($shipmentsTotal ?? 0) > count($shipments))
-                    <p class="dm-note">Showing {{ count($shipments) }} of {{ $shipmentsTotal }} shipments.</p>
+                    <p class="dm-note">Showing {{ count($shipments) }} of {{ $shipmentsTotal }} shipments. @if (! ($showAllShipments ?? false))<a href="{{ request()->fullUrlWithQuery(['shipments' => 'all']) }}" aria-label="Show more shipments">Show more</a>@endif</p>
                 @endif
                 @forelse ($shipments as $row)
                     <div class="dm-row">
@@ -515,6 +586,8 @@
             @empty
                 <p class="dm-note">No approved payslip yet.</p>
             @endforelse
+            @if (($payslipsTotal ?? 0) > count($payslips))<p class="dm-note">Showing latest {{ count($payslips) }} of {{ $payslipsTotal }} payslips.</p>@endif
+            <p><a class="dm-btn" href="{{ url('/business-development/my-payslip') }}">Open full payslip</a></p>
         </section>
     </div>
     {{-- V121: CSV name e applied range/filter — invalid range
@@ -527,7 +600,8 @@
             ($source ?? 'all') !== 'all' ? $source : null,
             ($buyerType ?? '') !== '' ? str_replace('_', '-', $buyerType) : null,
         ])->filter()->implode('-');
-        $dmCsvName = 'desh-maya-market-latest15-'.$dmCsvWindow
+        // V182: file name e asol row count, button er moto.
+        $dmCsvName = 'desh-maya-market-latest'.count($csvRows ?? []).'-'.$dmCsvWindow
             .($dmCsvFilters !== '' ? '-'.$dmCsvFilters : '').'.csv';
     @endphp
 <script>
@@ -542,8 +616,18 @@ a.download=@json($dmCsvName);a.click();URL.revokeObjectURL(a.href);});})();
 (function(){var btn=document.getElementById('dm-print-monthly');if(!btn)return;
 btn.addEventListener('click',function(){
 var section=document.getElementById('dm-monthly-summary');if(!section)return;
-var win=window.open('','_blank');if(!win){window.print();return;}
-win.document.write('<html><head><title>Monthly summary</title></head><body>'+section.innerHTML+'</body></html>');
+// V181: clone theke Print button bad — print copy te button asto.
+// Popup block hole puro page print na kore chhoto note dekhao.
+var clone=section.cloneNode(true);
+var cloneBtn=clone.querySelector('#dm-print-monthly');
+if(cloneBtn)cloneBtn.remove();
+var win=window.open('','_blank');
+if(!win){var note=document.getElementById('dm-print-note');
+if(!note){note=document.createElement('p');note.id='dm-print-note';
+note.className='dm-note';btn.after(note);}
+note.textContent='Popup blocked. Allow popups, then tap Print summary again.';
+return;}
+win.document.write('<html><head><title>Monthly summary</title></head><body>'+clone.innerHTML+'</body></html>');
 win.document.close();win.focus();win.print();});})();
 (function(){var title=document.getElementById('dm-bd-note-title');
 var body=document.getElementById('dm-bd-note-body');
@@ -591,12 +675,31 @@ else if(!f.el.value){f.el.value=saved;}});
 // V125: rejected contact text draft e theke jeto shared
 // browser e — phone/email-like hole save na, purono muche dao.
 // Draft 24 ghonta pore expire.
+// V154: Roman/Bangla spelled digit word (shunno/ek/shat,
+// শূন্য/এক/সাত) server reject kore, kintu draft e theke jeto.
+var dmSpelled=function(v){return (v.match(/(?:^|[^\p{L}])(?:zero|one|two|three|four|five|six|seven|eight|nine|shunno|ek|dui|tin|char|pach|panch|choy|chhoy|chhoi|sat|shat|aat|aath|noy|noi|শূন্য|এক|দুই|তিন|চার|পাঁচ|ছয়|সাত|আট|নয়)(?![\p{L}])/giu)||[]).length;};
 var dmContactLike=function(v){return /[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(v)
+// V154: symbol-ghora at/dot email (john|at|gmail|dot|com,
+// john(at)gmail.com) o draft e theke jeto.
+||/\w+\s*(?:[|:;~#=]at[|:;~#=]|\[at\]|\(at\)|\{at\}|<at>)\s*\w+\s*(?:\.|[|:;~#=]dot[|:;~#=]|\[dot\]|\(dot\)|\{dot\}|<dot>)\s*[a-z]{2,}/i.test(v)
 // V134: + chara international number ar "at ... dot" email
 // o draft e theke jeto.
+// V151: separator email (gmail=com), bracket at/dot,
+// "john at gmail.com", john@@gmail.com ar spelled digit
+// phone o draft e theke jeto.
+||/[^\s@]+@[a-z][\w-]*[,\-_;:\/|~#=+&%*^$•·—–][a-z]{2,}/i.test(v)
+||/\b\w+\s*(?:\[at\]|\(at\)|\{at\}|<at>)\s*\w+/i.test(v)
+||/\b\w+\s+at\s+\w+\.[a-z]{2,}/i.test(v)
+||/@@/.test(v)
+||(dmSpelled(v)>=3
+&&(v.match(/\p{Nd}/gu)||[]).length+dmSpelled(v)>=9)
 ||/\b\w+\s+at\s+\w+\s+dot\s+\w+/i.test(v)
-// V137: \D Bangla/fullwidth digit muche dito — unicode digit gono.
-||(v.match(/\p{Nd}/gu)||[]).length>=9;};
+// V153: mot 9+ digit manei phone na ("Fair 2026" + "500 kg
+// for 20 buyers" draft muche jeto) — phone-shaped digit run
+// (separator shoho jora) 9+ holei contact-like.
+// V156: pipe/bullet/en-dash/underscore/colon separator
+// phone server reject kore, draft e theke jeto.
+||/(?:\p{Nd}[\s\-().\/|•·—–_:;*]*){8,}\p{Nd}/u.test(v);};
 var dmAllKeys=[tk,bk].concat(extra.map(function(f){return f.key;}));
 // V139: event date er 8 digit combined count e dhukle title e
 // 1 digit thaklei draft muche jeto — date field bad dao.
@@ -604,13 +707,26 @@ var dmCombined=function(){var parts=[title.value,body.value]
 .concat(extra.filter(function(f){return f.name!=='date';})
 .map(function(f){return f.el.value;}));
 return dmContactLike(parts.join(' '))
-// V138: title+body te bhag kora number (5+6 digit) alada
-// check e pass kore draft e theke jeto — miliye gono.
-||(parts.join('').match(/\p{Nd}/gu)||[]).length>=9;};
+// V150: seam-split email (title john@ + body gmail.com)
+// space-join e pass kore draft e theke jeto, server
+// reject korto. Faka-join ar @/. er pasher space mucheo
+// check koro, split phone er motoi draft clear hobe.
+||dmContactLike(parts.join(''))
+||dmContactLike(parts.join(' ').replace(/\s*([@.])\s*/g,'$1'))
+// V138/V153: title+body te bhag kora number join'' e phone
+// run hoye dmContactLike ei dhora pore; mot digit count na.
+};
 var dmSaveDraft=function(k,v){if(dmContactLike(v)||dmCombined()){
 dmAllKeys.forEach(function(key){localStorage.removeItem(key);
 localStorage.removeItem(key+'-at');});return;}
-localStorage.setItem(k,v);localStorage.setItem(k+'-at',String(Date.now()));};
+localStorage.setItem(k,v);
+// V158: ek field edit korle baki draft field gulor expiry-o
+// refresh — age prottek field alada expire hoye draft er
+// ordhek hariye jeto.
+var dmNow=String(Date.now());
+dmAllKeys.forEach(function(key){
+if(key===k||localStorage.getItem(key)!==null){
+localStorage.setItem(key+'-at',dmNow);}});};
 title.addEventListener('input',function(){dmSaveDraft(tk,title.value);});
 body.addEventListener('input',function(){dmSaveDraft(bk,body.value);});
 // V126: extra field (country shoho) o contact-check + expiry

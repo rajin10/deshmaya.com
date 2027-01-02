@@ -14,6 +14,14 @@ class Picture extends Component
 
     public bool $available;
 
+    /** V203 CWV: sibling .webp thakle seta serve hobe (png fallback shoho). */
+    public ?string $webpSrc = null;
+
+    /** V203 CWV: local image er asol size, CLS bondho korte. */
+    public ?int $width = null;
+
+    public ?int $height = null;
+
     private string $query;
 
     public function __construct(
@@ -29,6 +37,17 @@ class Picture extends Component
         $this->available = $this->meta !== null
             || str_starts_with($src, 'http')
             || is_file(public_path(ltrim($path, '/')));
+
+        if (! str_starts_with($src, 'http') && is_file(public_path(ltrim($path, '/')))) {
+            $size = @getimagesize(public_path(ltrim($path, '/')));
+            if ($size !== false) {
+                [$this->width, $this->height] = $size;
+            }
+            $webpPath = preg_replace('/\.(png|jpe?g)$/i', '.webp', $path);
+            if ($webpPath !== $path && is_file(public_path(ltrim($webpPath, '/')))) {
+                $this->webpSrc = $this->versionedUrl($webpPath);
+            }
+        }
     }
 
     public static function manifest(): array

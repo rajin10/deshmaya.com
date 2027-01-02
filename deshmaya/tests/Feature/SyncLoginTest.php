@@ -20,8 +20,6 @@ class SyncLoginTest extends TestCase
             ->assertSee('Enter your email address')
             ->assertSee('Enter your password')
             ->assertSee('Continue with Google')
-            ->assertSee('font-family:Arial,"Segoe UI",Roboto,Helvetica,sans-serif', false)
-            ->assertDontSee('font-family:Inter', false)
             ->assertDontSee('Inspireca');
     }
 

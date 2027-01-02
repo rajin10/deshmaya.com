@@ -360,3 +360,35 @@ if ('IntersectionObserver' in window && !reduceMotion) {
 } else {
     revealEls.forEach((el) => el.classList.add('is-visible'));
 }
+
+
+// Hero video: respect prefers-reduced-motion (poster stays visible).
+if (reduceMotion) {
+    document.querySelectorAll('video[autoplay]').forEach((video) => {
+        video.removeAttribute('autoplay');
+        video.pause();
+    });
+}
+
+// Generic form submit loading state: disable the submit button(s) and
+// mark the form busy so a slow connection cannot double-submit.
+// Blog like forms handle their own pending state above.
+document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    if (form.matches('[data-blog-like-form]') || form.method.toLowerCase() !== 'post') return;
+    if (form.dataset.submitting === 'true') {
+        event.preventDefault();
+        return;
+    }
+    form.dataset.submitting = 'true';
+    form.setAttribute('aria-busy', 'true');
+    form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((button) => {
+        button.disabled = true;
+        button.classList.add('is-submitting');
+        if (button instanceof HTMLButtonElement && !button.dataset.originalText) {
+            button.dataset.originalText = button.textContent.trim();
+            button.textContent = 'Sending…';
+        }
+    });
+});

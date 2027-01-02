@@ -1,13 +1,26 @@
 @extends('layouts.app')
-@section('title', 'Our Products')
-@section('description', 'Explore fresh fruits, vegetables and agricultural products sourced in Bangladesh for export.')
+{{-- V203 SEO: category page er nijer title/meta/H1, na hole
+     /products er duplicate title Google e jeto. --}}
+@section('title', $selectedCategoryModel ? $selectedCategoryModel->name.' Exporter from Bangladesh' : 'Fresh Produce Products for Export from Bangladesh')
+@section('description', $selectedCategoryModel
+    ? 'Export-grade '.$selectedCategoryModel->name.' sourced in Bangladesh by Desh Maya for importers, wholesalers and South Asian restaurants. Availability, grading and packing confirmed per order.'
+    : 'Explore fresh fruits, vegetables and agricultural products sourced in Bangladesh for export.')
 @section('content')
 <section class="section-shell">
     <div class="container-shell">
         <div class="section-heading section-heading--center" data-reveal>
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+                <a href="{{ route('home') }}">Home</a><span aria-hidden="true">/</span>
+                @if($selectedCategoryModel)
+                    <a href="{{ route('products.index') }}">Products</a><span aria-hidden="true">/</span>
+                    <span aria-current="page">{{ $selectedCategoryModel->name }}</span>
+                @else
+                    <span aria-current="page">Products</span>
+                @endif
+            </nav>
             <p class="eyebrow">From our sourcing network</p>
-            <h1>Fresh from Bangladesh</h1>
-            <p class="section-heading__description">Browse our current selection of export-ready agricultural products.</p>
+            <h1>{{ $selectedCategoryModel ? $selectedCategoryModel->name.' from Bangladesh' : 'Fresh from Bangladesh' }}</h1>
+            <p class="section-heading__description">Our export range is listed below, with our confirmed fresh produce range first. Availability is seasonal — send us your product, quantity and destination and we will confirm current availability, grading and packing.</p>
         </div>
         @php($searchAction = $selectedCategory ? route('products.category', ['slug' => $selectedCategory]) : route('products.index'))
         <div class="product-catalog-tools">

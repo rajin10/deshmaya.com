@@ -25,7 +25,12 @@ class QueryParam
             return $value;
         }
 
+        // V189: " 2 " link e page filter hariye jeto.
+        // V190: NBSP-padded copy-paste link eo same.
         // Cap the length so a huge crafted number cannot overflow.
+        $value = is_string($value)
+            ? TextGuard::unicodeTrim($value) : $value;
+
         return is_string($value) && preg_match('/^-?\d{1,18}$/', $value) === 1
             ? (int) $value
             : $default;

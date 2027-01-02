@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use App\Enums\StaffRole;
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
 
@@ -45,6 +44,14 @@ class StaffUsersSeeder extends Seeder
                 throw new LogicException("Cannot assign staff access to admin account [{$user->email}].");
             }
 
+            // Create-only: an existing account is left completely
+            // untouched. Re-running this seeder (e.g. on deploy) must
+            // never reset a password the person has changed, nor
+            // reactivate an account that was deliberately deactivated.
+            if ($user->exists) {
+                continue;
+            }
+
             $attributes = [
                 'name' => $staffUser['name'],
                 'role' => $staffUser['role'],
@@ -56,40 +63,9 @@ class StaffUsersSeeder extends Seeder
             }
 
             $password = config("staff.passwords.{$staffUser['role']->value}");
-
-            if (blank($password)) {
-                if (! $user->exists) {
-                    $attributes['password'] = Str::random(64);
-                }
-            } else {
-                $attributes['password'] = $password;
-            }
+            $attributes['password'] = filled($password) ? $password : Str::random(64);
 
             $user->forceFill($attributes)->save();
-
-            // One-time temporary OM login (production only, hash written
-            // directly so the hashed cast cannot reject its cost factor).
-            // Remove the config hash after Fahad logs in and changes it.
-            $temporaryHash = config('staff.temporary_operation_manager_password_hash');
-            if ($staffUser['role'] === StaffRole::OperationManager
-                && app()->environment('production')
-                && filled($temporaryHash)) {
-                DB::table('users')->where('id', $user->id)->update(['password' => $temporaryHash]);
-            }
-
-            $temporaryTeamHash = config('staff.temporary_team_member_password_hash');
-            if ($staffUser['role'] === StaffRole::TeamMember
-                && app()->environment('production')
-                && filled($temporaryTeamHash)) {
-                DB::table('users')->where('id', $user->id)->update(['password' => $temporaryTeamHash]);
-            }
-
-            $temporaryQualityHash = config('staff.temporary_quality_export_password_hash');
-            if ($staffUser['role'] === StaffRole::QualityExport
-                && app()->environment('production')
-                && filled($temporaryQualityHash)) {
-                DB::table('users')->where('id', $user->id)->update(['password' => $temporaryQualityHash]);
-            }
         }
     }
 }

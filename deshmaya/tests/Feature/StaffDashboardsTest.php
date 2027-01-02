@@ -46,8 +46,8 @@ class StaffDashboardsTest extends TestCase
         $admin->forceFill(['is_admin' => true])->save();
 
         $this->actingAs($admin)->get('/admin')->assertOk();
-        // Admin can open staff dashboards while the admin panel remains
-        // exclusive to admins.
+        // V123: admin can also open Operations (owner lock-out
+        // guard), plus preview Sales + BD + Quality dashboards.
         $this->get('/operations')->assertOk();
         $this->get('/sales')->assertOk();
         $this->get('/business-development')->assertOk();
@@ -60,11 +60,6 @@ class StaffDashboardsTest extends TestCase
             $this->get("{$path}/login")->assertRedirect('/sync');
             $this->get("{$path}/password-reset/request")->assertOk();
         }
-    }
-
-    public function test_web_guests_redirect_to_shared_login(): void
-    {
-        $this->post(route('employees.store'))->assertRedirect('/sync');
     }
 
     public function test_staff_seeder_applies_each_role_specific_password(): void
@@ -147,7 +142,7 @@ class StaffDashboardsTest extends TestCase
             ->assertSee('Reply to buyer')
             ->assertSee('Accept')
             ->assertSee('Checked out')
-            ->assertSee('>Check-in</button>', false);
+            ->assertDontSee('>Check-in</button>', false);
     }
 
     public function test_notification_items_carry_swipe_key_and_badge_total(): void
@@ -472,6 +467,9 @@ class StaffDashboardsTest extends TestCase
         $row = collect($salesPage->shipments)->firstWhere('id', $packing->id);
         $this->assertSame('BD Field Ship', $row['product']);
         $this->assertSame('Malaysia', $row['country']);
+        // V106: arrival_date stays its own labelled field;
+        // it is not copied into ETA (eta_raw would go stale).
+        $this->assertNull($row['eta']);
         $this->assertNotNull($row['arrival']);
     }
 

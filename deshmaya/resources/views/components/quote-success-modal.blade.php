@@ -9,7 +9,7 @@
             <div class="quote-success-modal__brand">
                 <img
                     src="{{ asset('images/deshmaya-footer-logo.jpeg') }}"
-                    alt="{{ setting('general.site_name', 'Deshmaya') }}"
+                    alt="{{ setting('general.site_name', 'Desh Maya') }}"
                     class="brand-lockup__image brand-lockup__image--footer"
                     width="200"
                     height="67"

@@ -1,13 +1,13 @@
 @extends('layouts.app')
 @section('title', 'About Us')
-@section('description', 'Learn about Deshmaya, a Bangladesh-based agricultural exporter connecting local growers with global markets.')
+@section('description', 'Desh Maya is a Bangladesh fresh produce export business focused on the UK and Europe, Malaysia and Saudi Arabia. Inquiries welcome elsewhere.')
 @section('content')
-<section class="about-hero" aria-label="About Deshmaya">
+<section class="about-hero" aria-label="About Desh Maya">
     <h1 class="sr-only">About Us</h1>
     <x-picture
         class="about-hero__image"
         src="/images/banners/about-us-hero.png"
-        alt="Deshmaya banner featuring local farmers, Bangladeshi produce and international export shipping."
+        alt="Desh Maya banner featuring local farmers, Bangladeshi produce and international export shipping."
         sizes="100vw"
         :eager="true"
     />
@@ -17,8 +17,8 @@
     <div class="container-shell split-feature split-feature--about">
         <div class="split-feature__copy">
             <p class="eyebrow">Who we are</p>
-            <h2>Connecting Bangladesh’s Agricultural Goodness to the World</h2>
-            <p>Deshmaya is a Bangladesh-based agricultural export company specializing in supplying high-quality fruits, vegetables, and agricultural products to overseas buyers and importers.</p>
+            <h2>Connecting Bangladesh’s farms to your market</h2>
+            <p>Desh Maya is a Bangladesh-based fresh produce export business. We prepare vegetables and fruits for importers, wholesalers, ethnic groceries and South Asian restaurants serving Bangladeshi and South Asian communities — with a focus on the UK and Europe, Malaysia and Saudi Arabia, and inquiries welcome from other markets.</p><p>Desh means home. Maya means love. দেশের মাটি, বিশ্বের টেবিলে।</p>
             <p>We source our products from trusted farmers and suppliers, carefully coordinating selection, preparation, and delivery to meet the specific needs of each customer and order.</p>
             <a class="text-link" href="{{ route('products.index') }}">Explore our products <span aria-hidden="true">→</span></a>
         </div>
@@ -86,8 +86,8 @@
             @foreach([
                 ['icon' => '✳', 'title' => 'Quality Products', 'text' => 'Thoughtful selection and careful handling.'],
                 ['icon' => '⇄', 'title' => 'Trusted Partners', 'text' => 'Strong relationships built on clear communication.'],
-                ['icon' => '◎', 'title' => 'Global Reach', 'text' => 'A responsive approach to international markets.'],
-                ['icon' => '♧', 'title' => 'Sustainable Future', 'text' => 'Respect for the people and resources behind every harvest.'],
+                ['icon' => '◎', 'title' => 'Market Focus', 'text' => 'Serving diaspora markets with care.'],
+                ['icon' => '♧', 'title' => 'Respect for Farmers', 'text' => 'Fair, clear relationships with the people behind every harvest.'],
                 ['icon' => '↗', 'title' => 'Reliable Supply', 'text' => 'Consistent coordination.'],
             ] as $value)
                 <article class="trust-item" role="listitem" data-reveal>

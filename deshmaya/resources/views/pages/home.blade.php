@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', 'Source the Best of Bangladesh. Reliably With Confidence.')
-@section('description', 'Quality fruits, vegetables and agricultural products, carefully sourced from trusted growers and prepared for reliable international supply.')
+@section('title', 'Fresh Vegetable & Fruit Exporter from Bangladesh')
+@section('description', 'Fresh Bangladeshi vegetables and fruits for buyers focused on the UK and Europe, Malaysia and Saudi Arabia. Inquiries welcome from other markets.')
 @section('content')
     <section class="section-shell home-produce-section" id="categories">
         <div class="container-shell">
@@ -36,7 +36,7 @@
                                             <span class="produce-marquee__media">
                                                 @if ($productImage)
                                                     <img class="produce-marquee__image" src="{{ $productImage }}"
-                                                        alt="{{ $product->name }}" loading="lazy" decoding="async"
+                                                        alt="{{ $product->name }}" width="184" height="184" loading="lazy" decoding="async"
                                                         data-produce-image>
                                                 @else
                                                     <x-picture class="produce-marquee__image" :src="'/images/products/' . $product->slug . '.jpg'"
@@ -60,12 +60,11 @@
     <section class="section-shell home-film" aria-labelledby="home-film-title">
         <div class="container-shell">
             <div class="home-film__intro">
-                <p class="eyebrow" data-reveal>Source the Best of Bangladesh</p>
-                <h1 id="home-film-title" data-reveal style="--reveal-delay:80ms">Reliably With Confidence</h1>
-                <p class="home-film__copy" data-reveal style="--reveal-delay:140ms">
-                    Quality fruits, vegetables and agricultural products, carefully sourced from trusted growers and prepared for reliable international supply.
-                </p>
+                <p class="eyebrow" data-reveal>Fresh Produce Exporter — Bangladesh</p>
+                <h1 id="home-film-title" data-reveal style="--reveal-delay:80ms">Fresh Bangladeshi vegetables and fruits, prepared for your market.</h1>
+                <p class="home-film__copy" data-reveal style="--reveal-delay:160ms">Desh Maya prepares fresh produce for importers, wholesalers, ethnic groceries and South Asian restaurants, with a focus on the UK and Europe, Malaysia and Saudi Arabia — and welcomes inquiries from other diaspora markets. Tell us your product, quantity and destination — we will confirm availability, grading and packing for your order.</p>
                 @php($homeWhatsappNumber = preg_replace('/\D+/', '', (string) setting('contact.whatsapp', config('site-settings.groups.contact.values.whatsapp'))))
+                @if(config('site.show_hero_actions'))
                 <div class="home-film__actions" data-reveal style="--reveal-delay:200ms">
                     <a class="button button--primary home-film__action" href="{{ route('request-quote') }}">
                         Request a Quote <span aria-hidden="true">→</span>
@@ -77,9 +76,11 @@
                         </a>
                     @endif
                 </div>
+                @endif
             </div>
             <figure class="home-film__media">
-                <video class="home-film__video" autoplay muted loop playsinline preload="auto"
+                <video class="home-film__video" autoplay muted loop playsinline preload="metadata"
+                    poster="{{ asset('videos/homepage-poster.webp') }}" width="1280" height="720"
                     aria-label="Fresh vegetables arranged in a basket">
                     <source src="{{ asset('videos/homepage.mp4') }}" type="video/mp4">
                     Your browser does not support HTML video.
@@ -94,7 +95,7 @@
 
     <section class="trust-strip" aria-label="Our commitments">
         <div class="container-shell trust-strip__grid">
-            @foreach ([['icon' => '✓', 'title' => 'Quality Assured', 'text' => 'Careful selection'], ['icon' => '◇', 'title' => 'Export Grade', 'text' => 'Buyer-ready produce'], ['icon' => '↗', 'title' => 'Reliable Supply', 'text' => 'Consistent coordination'], ['icon' => '◎', 'title' => 'Global Delivery', 'text' => 'International logistics']] as $item)
+            @foreach ([['icon' => '✓', 'title' => 'Buyer-led specifications', 'text' => 'Prepared to your order'], ['icon' => '◇', 'title' => 'Careful grading & packing', 'text' => 'Checked before dispatch'], ['icon' => '↗', 'title' => 'Clear documentation', 'text' => 'Confirmed per destination'], ['icon' => '◎', 'title' => 'Honest communication', 'text' => 'Availability confirmed before we commit']] as $item)
                 <div class="trust-item">
                     <span class="trust-item__icon" aria-hidden="true">{{ $item['icon'] }}</span>
                     <span><strong>{{ $item['title'] }}</strong><small>{{ $item['text'] }}</small></span>
@@ -108,7 +109,7 @@
             <p class="eyebrow benefits-band__eyebrow">Our export journey</p>
             <h2 class="benefits-band__title" id="benefits-band-title">From the field to shipping</h2>
             <div class="benefit-grid" role="list">
-                @foreach ([['icon' => 'harvest', 'title' => 'Harvest', 'text' => 'Picked at the right stage'], ['icon' => 'quality', 'title' => 'Quality check', 'text' => 'Checked against order requirements'], ['icon' => 'packaging', 'title' => 'Packaging', 'text' => 'Prepared to buyer specifications'], ['icon' => 'cold-chain', 'title' => 'Cold chain', 'text' => 'Temperature managed to protect freshness'], ['icon' => 'shipping', 'title' => 'Shipping', 'text' => 'Coordinated from order to delivery']] as $benefit)
+                @foreach ([['icon' => 'harvest', 'title' => 'Harvest', 'text' => 'Picked at the right stage'], ['icon' => 'quality', 'title' => 'Quality check', 'text' => 'Checked against order requirements'], ['icon' => 'packaging', 'title' => 'Packaging', 'text' => 'Prepared to buyer specifications'], ['icon' => 'cold-chain', 'title' => 'Cold chain', 'text' => 'Temperature-managed handling to protect freshness from packing to dispatch'], ['icon' => 'shipping', 'title' => 'Shipping', 'text' => 'Coordinated from order to delivery']] as $benefit)
                     <article class="benefit-card" role="listitem" data-reveal>
                         <span class="benefit-card__icon" aria-hidden="true">
                             @switch($benefit['icon'])
@@ -225,6 +226,13 @@
             </div>
             <x-picture class="split-feature__image" src="/images/features/home-shipment.jpg"
                 alt="Export-ready produce shipment" sizes="(min-width: 1024px) 50vw, 100vw" />
+        </div>
+    </section>
+
+    <section class="section-shell section-shell--tint">
+        <div class="container-shell">
+            <x-section-heading eyebrow="Sustainability" title="Sustainable fresh produce, from Bangladesh to your market" description="Cold-chain handling to reduce waste, seasonal sourcing, jute and responsible packing, and farmer-first relationships — built into every Desh Maya shipment." center />
+            <p style="text-align:center"><a class="button button--primary" href="{{ route('sustainability') }}">Our sustainability approach <span aria-hidden="true">→</span></a></p>
         </div>
     </section>
 

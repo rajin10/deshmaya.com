@@ -18,10 +18,38 @@ class StaleStamp
 
     public const CONTACT = ['status', 'read_at', 'handled_by']; // V136 claim
 
-    /** Sales shipment edit form status + ETA pathay. */
-    public const SHIPMENT = ['status', 'eta'];
+    /** Sales shipment edit form status + ETA + note (V167) pathay.
+     *  V169: note stamp e na thakay ek-i second e note-only
+     *  change stale form diye chupchap muche jeto. */
+    public const SHIPMENT = ['status', 'eta', 'note'];
+
+    /** Quality shipment edit form er sob field — bare
+     *  updated_at stamp e ek-i second er ETA change stale
+     *  form diye muche jeto. */
+    public const EXPORT_SHIPMENT = ['product', 'product_name',
+        'destination', 'country', 'origin', 'status',
+        'departure_date', 'arrival_date', 'eta', 'note'];
 
     public const STOCK = ['stock_status', 'is_active'];
+
+    /** V174: greeting edit form er field. */
+    public const GREETING = ['name', 'remind_on', 'type', 'note'];
+
+    /** V161: employee edit form er field. */
+    public const EMPLOYEE = ['designation', 'employee_code',
+        'phone', 'is_active'];
+
+    /** V161: attendance correction form er field. */
+    public const ATTENDANCE = ['check_in_at', 'check_out_at', 'status'];
+
+    /** V175: dashboard options (per-user sidebar) form er field. */
+    public const DASHBOARD_OPTIONS = ['dashboard_options'];
+
+    /** V178: salary structure form er field — purono tab
+     *  theke save hole onno tab er change muche jeto. */
+    public const SALARY_STRUCTURE = ['basic', 'allowances_total',
+        'overtime_rate_per_hour', 'deductions_total', 'mode',
+        'is_active', 'effective_from'];
 
     /** Form render er somoy er stamp (updated_at|hash). */
     public static function make(object $model, array $fields): ?string

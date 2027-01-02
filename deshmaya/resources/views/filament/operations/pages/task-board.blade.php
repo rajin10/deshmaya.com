@@ -31,6 +31,7 @@
                                 <option value="{{ $template['id'] }}" @selected($dmOldCreate && (string) old('template_id') === (string) $template['id'])>{{ $template['name'] }}</option>
                             @endforeach
                         </select>
+                        @if (($templatesTotal ?? 0) > count($templates))<p class="dm-note">Showing first {{ count($templates) }} of {{ $templatesTotal }} SOP templates (A–Z). Rename a template to bring it into this list, or turn off ones you no longer use.</p>@endif
                         <input name="due_at" type="datetime-local" class="dm-input" aria-label="Due date (optional)" value="{{ $dmOldCreate ? old('due_at') : '' }}">
                         <select name="priority" class="dm-input" aria-label="Priority">
                             @foreach (['normal' => 'Normal', 'high' => 'High', 'urgent' => 'Urgent', 'low' => 'Low'] as $dmValue => $dmLabel)<option value="{{ $dmValue }}" @selected($dmOldCreate && old('priority') === $dmValue)>{{ $dmLabel }}</option>@endforeach
@@ -62,6 +63,7 @@
                     <button type="submit" class="dm-btn">Filter</button>
                 </form>
             @endif
+            @if ($isManager && ($peopleTotal ?? 0) > 200)<p class="dm-note">Showing first 200 of {{ $peopleTotal }} people (A–Z) in the assign and filter lists.</p>@endif
             @if (($taskTotal ?? 0) > ($taskShown ?? 0))<p class="dm-note">Showing {{ $taskShown }} of {{ $taskTotal }} tasks. Open tasks first — filter to see more.</p>@endif
             <div class="dm-board" role="list" aria-label="Tasks by status">
                 @foreach ($columns as $column)
@@ -74,13 +76,14 @@
                                 @if ($task['due_label'])<small>Due {{ $task['due_label'] }} @if ($task['overdue']) · Overdue @endif</small>@endif
                                 @if ($task['blocked_reason'])<small>Blocked: {{ $task['blocked_reason'] }}</small>@endif
                                 {{-- V124: approved/submitted/qa task e Edit form dead chilo, service reject korto. --}}
-                                @if ($isManager && ! in_array($task['status'], ['approved', 'submitted', 'qa_review'], true))
+                                {{-- V173: owner inactive submitted task e Edit khulbe — notun assignee dile rework hobe. --}}
+                                @if ($isManager && (! in_array($task['status'], ['approved', 'submitted', 'qa_review'], true) || (! empty($task['assignee_inactive']) && in_array($task['status'], ['submitted', 'qa_review'], true))))
                                     <details class="dm-extra"><summary aria-label="Edit task {{ $task['title'] }}">Edit</summary>
                                         <form method="POST" action="{{ route('tasks.reassign', $task['id']) }}" class="dm-form">
                                             @csrf
                                             <input type="hidden" name="_form" value="edit-{{ $task['id'] }}">
                                             {{-- V120: stale tab onno tab er bodol ulta dibe na. Old input theke na, ekhonkar row thekei. --}}
-                                            <input type="hidden" name="expected_state" value="{{ \App\Services\TaskService::expectedStateHash($task['assigned_to'], $task['due_value'], $task['priority']) }}">
+                                            <input type="hidden" name="expected_state" value="{{ \App\Services\TaskService::expectedStateHash($task['assigned_to'], $task['due_value'], $task['priority_raw'] ?? $task['priority']) }}">
                                             @php $dmOldEdit = old('_form') === 'edit-'.$task['id']; @endphp
                                             <select name="assigned_to" class="dm-input" aria-label="Assign to, task: {{ $task['title'] }}">
                                                 {{-- V124: unassigned task e prothom person auto-select hoye save ei assign hoye jeto. --}}

@@ -40,7 +40,7 @@ class BlogSubmissionTest extends TestCase
 
         $this->assertSame(BlogSubmission::STATUS_PENDING, $submission->status);
         $this->assertSame(0, BlogPost::query()->count());
-        $this->get(route('certification'))->assertDontSee($submission->title);
+        $this->get(route('journal'))->assertDontSee($submission->title);
     }
 
     public function test_submission_requires_original_work_confirmation_and_a_curated_cover(): void

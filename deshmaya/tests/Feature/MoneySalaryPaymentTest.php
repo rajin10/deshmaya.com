@@ -36,7 +36,11 @@ class MoneySalaryPaymentTest extends TestCase
 
     public function test_payroll_fixed_mode_with_advance_adjust(): void
     {
-        $this->travelTo(\Carbon\Carbon::parse('2026-12-30 10:00:00', 'Asia/Dhaka'));
+        // Advance given_at = aj; run month 2026-12 fixed, tai
+        // clock oi month ei rakho (na hole advance porer
+        // month er bole reserve hobe na — V100 rule).
+        $this->travelTo(\Carbon\Carbon::parse(
+            '2026-12-15 12:00:00', 'Asia/Dhaka'));
         $om = $this->om(); $worker = $this->staff(StaffRole::ContentLead);
         $payroll = app(PayrollService::class);
         $payroll->saveStructure($om, $worker, ['basic' => 30000, 'allowances_total' => 5000, 'mode' => 'fixed']);
@@ -134,7 +138,11 @@ class MoneySalaryPaymentTest extends TestCase
 
     public function test_v118_release_applies_exactly_reserved_advance(): void
     {
-        $this->travelTo(\Carbon\Carbon::parse('2026-12-30 10:00:00', 'Asia/Dhaka'));
+        // Advance given_at = aj; run month 2026-12 fixed, tai
+        // clock oi month ei rakho (na hole advance porer
+        // month er bole reserve hobe na — V100 rule).
+        $this->travelTo(\Carbon\Carbon::parse(
+            '2026-12-15 12:00:00', 'Asia/Dhaka'));
         $om = $this->om(); $worker = $this->staff(StaffRole::ContentLead);
         $payroll = app(PayrollService::class);
         $payroll->saveStructure($om, $worker, ['basic' => 30000, 'mode' => 'fixed']);
@@ -150,9 +158,14 @@ class MoneySalaryPaymentTest extends TestCase
 
     public function test_v118_release_blocked_when_advance_cancelled_after_generate(): void
     {
-        $this->travelTo(\Carbon\Carbon::parse('2026-12-30 10:00:00', 'Asia/Dhaka'));
         // V118: cancel race e reserved taka hariye release hobe
-        // na — locked check e atke, run approved ei thakbe.
+        // na. V163: cancel approved run demote kore dey, tai
+        // release approve-first error e atke, regenerate lagbe.
+        // Advance given_at = aj; run month 2026-12 fixed, tai
+        // clock oi month ei rakho (na hole advance porer
+        // month er bole reserve hobe na — V100 rule).
+        $this->travelTo(\Carbon\Carbon::parse(
+            '2026-12-15 12:00:00', 'Asia/Dhaka'));
         $om = $this->om(); $worker = $this->staff(StaffRole::Social);
         $payroll = app(PayrollService::class);
         $payroll->saveStructure($om, $worker, ['basic' => 30000, 'mode' => 'fixed']);
@@ -160,13 +173,13 @@ class MoneySalaryPaymentTest extends TestCase
         $run = $payroll->generateRun($om, '2026-12');
         $payroll->approveRun($om, $run);
         $payroll->cancelAdvance($om, $advance, 'Returned cash');
+        $this->assertSame('draft', $run->fresh()->status);
         try {
             $payroll->releaseRun($om, $run, 'secret-password');
             $this->fail('Release must block when reserved advance is gone.');
         } catch (\DomainException $e) {
-            $this->assertStringContainsString('Regenerate', $e->getMessage());
+            $this->assertStringContainsString('Approve payroll first', $e->getMessage());
         }
-        $this->assertSame('approved', $run->fresh()->status);
         $this->assertDatabaseMissing('payslips', ['status' => 'released']);
     }
 

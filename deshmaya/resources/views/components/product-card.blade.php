@@ -28,11 +28,11 @@
             @mouseleave="activeImage = 0"
         >
             @if($image)
-                <img class="product-card__image" src="{{ $image }}" :src="images[activeImage] ?? images[0]" alt="{{ $product->name }}" loading="lazy" decoding="async">
+                <img class="product-card__image" src="{{ $image }}" :src="images[activeImage] ?? images[0]" alt="{{ $product->name }}" width="800" height="600" loading="lazy" decoding="async">
             @else
                 @php($fallbackImage = $product->getFallbackImageUrl())
                 @if($fallbackImage)
-                    <img class="product-card__image" src="{{ $fallbackImage }}" alt="{{ $product->name }}" loading="lazy" decoding="async">
+                    <img class="product-card__image" src="{{ $fallbackImage }}" alt="{{ $product->name }}" width="800" height="600" loading="lazy" decoding="async">
                 @else
                     <x-picture class="product-card__image" :src="'/images/products/'.$product->slug.'.jpg'" :alt="$product->name" />
                 @endif

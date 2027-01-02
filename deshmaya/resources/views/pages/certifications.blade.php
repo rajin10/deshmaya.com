@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', 'Licenses & Certifications')
-@section('description', 'Explore Deshmaya’s exporter registrations, trade licenses and industry memberships.')
+@section('title', 'Licences & Certifications')
+@section('description', 'Explore Desh Maya’s exporter registrations, trade licences and industry memberships.')
 @section('content')
 
 @php
@@ -15,7 +15,7 @@ $documents = [
         'height' => 202,
     ],
     [
-        'title' => 'Jute Trade License',
+        'title' => 'Jute Trade Licence',
         'type' => 'Trade license',
         'authority' => 'Department of Jute, Government of Bangladesh',
         'description' => 'Government authorization for trading in jute and jute goods, documenting the registered business’s approved scope of commercial activity.',
@@ -71,8 +71,8 @@ $documents = [
         </nav>
         <div class="certifications-hero__content">
             <p class="eyebrow">Quality &amp; Compliance</p>
-            <h1>Licenses &amp; Certifications</h1>
-            <p>Explore the registrations, trade licenses and memberships supporting Deshmaya’s export operations.</p>
+            <h1>Licences &amp; Certifications</h1>
+            <p>Our registrations, trade licences and industry memberships support our export operations. Document copies are available to confirmed buyers on request.</p>
         </div>
     </div>
 </section>
@@ -82,8 +82,8 @@ $documents = [
         <div class="certifications-documents__heading">
             <div>
                 <p class="eyebrow">Certifying bodies</p>
-                <h2>Registrations, Licenses &amp; Memberships</h2>
-                <p>The organizations and authorities behind Deshmaya’s registrations, licenses and memberships.</p>
+                <h2>Registrations, Licences &amp; Memberships</h2>
+                <p>The organizations and authorities behind Desh Maya’s registrations, licences and memberships.</p>
             </div>
         </div>
 
@@ -110,7 +110,7 @@ $documents = [
             @endforeach
         </div>
 
-        <p class="certifications-documents__notice">These registrations and memberships are issued in the registered name Deshmaya. Contact our team for further information.</p>
+        <p class="certifications-documents__notice">These registrations and memberships are issued in the registered name Desh Maya. Contact our team for further information.</p>
     </div>
 </section>
 @endsection

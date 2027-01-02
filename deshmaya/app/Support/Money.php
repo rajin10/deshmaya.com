@@ -6,7 +6,9 @@ class Money {
         $s = trim((string) ($v ?? '0'));
         // V100: "5e4" passes numeric validation but (int)"5e4"
         // is 5 — salary/payment silently became 5.00 not 50000.
-        if (preg_match('/^[+-]?\d+(?:\.\d+)?[eE][+-]?\d+$/', $s)) {
+        // V152: ".5e2" scientific form regex e porto na, manual
+        // split e 0.05 hoye jeto (50.00 er bodle).
+        if (preg_match('/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+$/', $s)) {
             $s = number_format((float) $s, 2, '.', '');
         }
         $neg = str_starts_with($s,'-');

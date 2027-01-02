@@ -42,6 +42,8 @@
                         <span class="dm-note">Oldest {{ $group['oldest_label'] }}</span>
                     </div>
                     @if (($group['shown'] ?? count($group['items'])) < $group['count'])<p class="dm-note">Showing {{ $group['shown'] ?? count($group['items']) }} of {{ $group['count'] }} — oldest first. Assign these, then refresh for the rest.</p>@endif
+                    {{-- V187: assign picker cap-200 silent chilo. --}}
+                    @if ($isManager && ($peopleTotal ?? 0) > count($people))<p class="dm-note">Showing first {{ count($people) }} of {{ $peopleTotal }} people (A–Z) in the assign list.</p>@endif
                     @foreach ($group['items'] as $item)
                         <article class="dm-intake-item">
                             <strong>{{ $item['title'] }}</strong>
@@ -63,6 +65,10 @@
                                         </select>
                                         <input name="due_at" type="datetime-local" value="{{ $dmOldAssign ? old('due_at') : $item['due_value'] }}" class="dm-input" aria-label="Due date (optional), work: {{ $item['title'] }}">
                                         <select name="priority" aria-label="Priority, work: {{ $item['title'] }}" class="dm-input">
+                                            {{-- V186: unknown legacy priority list e na thakle Normal auto-select hoye bodle jeto (TaskBoard V124 er moto). --}}
+                                            @if (! in_array($item['priority'], ['low','normal','high','urgent'], true))
+                                                <option value="" @selected(! $dmOldAssign || ! old('priority'))>{{ ucfirst($item['priority']) }} (current)</option>
+                                            @endif
                                             @foreach (['normal','high','urgent','low'] as $priority)
                                                 <option value="{{ $priority }}" @selected(($dmOldAssign ? old('priority', $item['priority']) : $item['priority']) === $priority)>{{ ucfirst($priority) }}</option>
                                             @endforeach

@@ -40,28 +40,45 @@ Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
 
 Route::get('/', HomeController::class)->name('home');
 Route::view('/about-us', 'pages.about')->name('about');
+Route::redirect('/about', '/about-us', 301);
 Route::get('/products', [ProductController::class, 'index'])->name('products.index');
 Route::get('/products/category/{slug}', [ProductController::class, 'category'])->name('products.category');
 Route::get('/products/{slug}', [ProductController::class, 'show'])->name('products.show');
 Route::view('/certifications', 'pages.certifications')->name('certifications');
-Route::get('/certification', [BlogController::class, 'index'])->name('certification');
-Route::get('/certification/submit', [BlogSubmissionController::class, 'create'])->name('blog.submit');
-Route::post('/certification/submit', [BlogSubmissionController::class, 'store'])
+Route::view('/privacy', 'pages.privacy')->name('privacy');
+Route::view('/terms', 'pages.terms')->name('terms');
+// Journal lives at /journal; old /certification URLs 301-redirect
+// (it collided with the real /certifications licences page).
+Route::get('/journal', [BlogController::class, 'index'])->name('journal');
+Route::get('/journal/submit', [BlogSubmissionController::class, 'create'])->name('blog.submit');
+Route::post('/journal/submit', [BlogSubmissionController::class, 'store'])
     ->middleware(['throttle:forms', DiscardHoneypotSubmission::class])
     ->name('blog.submit.store');
+Route::redirect('/certification', '/journal', 301);
+// GET only: an ANY redirect here would shadow the POST below.
+Route::get('/certification/submit', fn () => redirect('/journal/submit', 301));
+Route::post('/certification/submit', [BlogSubmissionController::class, 'store'])
+    ->middleware(['throttle:forms', DiscardHoneypotSubmission::class]);
 Route::get('/admin/blog-submission-covers/{submission}', [BlogSubmissionCoverController::class, 'show'])
     ->name('admin.blog-submissions.cover');
-Route::post('/certification/{slug}/like', [BlogController::class, 'toggleLike'])
+Route::post('/journal/{slug}/like', [BlogController::class, 'toggleLike'])
     ->middleware('throttle:30,1')
     ->name('blog.like');
-Route::post('/certification/{slug}/share', [BlogController::class, 'recordShare'])
+Route::post('/journal/{slug}/share', [BlogController::class, 'recordShare'])
     ->middleware('throttle:30,1')
     ->name('blog.share');
-Route::get('/certification/{slug}', [BlogController::class, 'show'])->name('blog.show');
+Route::post('/certification/{slug}/like', [BlogController::class, 'toggleLike'])
+    ->middleware('throttle:30,1');
+Route::post('/certification/{slug}/share', [BlogController::class, 'recordShare'])
+    ->middleware('throttle:30,1');
+Route::get('/journal/{slug}', [BlogController::class, 'show'])->name('blog.show');
+Route::get('/certification/{slug}', fn (string $slug) => redirect('/journal/'.$slug, 301));
 Route::view('/how-we-export', 'pages.how-we-export')->name('how-we-export');
 Route::view('/export-markets', 'pages.export-markets')->name('export-markets');
 Route::view('/quality-packaging', 'pages.quality-packaging')->name('quality-packaging');
+Route::view('/sustainability', 'pages.sustainability')->name('sustainability');
 Route::get('/contact-us', [ContactMessageController::class, 'create'])->name('contact');
+Route::redirect('/contact', '/contact-us', 301);
 Route::post('/contact-us', [ContactMessageController::class, 'store'])
     ->middleware(['throttle:forms', DiscardHoneypotSubmission::class])
     ->name('contact.submit');
@@ -220,6 +237,11 @@ Route::middleware(['auth', 'auth.session', EnsureActiveAccount::class])->group(f
         ->middleware('throttle:20,1')->name('dashboard-options.update');
     Route::post('/sop/templates', [ReportExportController::class, 'storeTemplate'])
         ->middleware('throttle:20,1')->name('sop.templates.store');
+    // V169: template edit + on/off (age create-i sudhu chilo).
+    Route::post('/sop/templates/{template}/update', [ReportExportController::class, 'updateTemplate'])
+        ->middleware('throttle:20,1')->name('sop.templates.update');
+    Route::post('/sop/templates/{template}/toggle', [ReportExportController::class, 'toggleTemplate'])
+        ->middleware('throttle:20,1')->name('sop.templates.toggle');
 
     // Sales dashboard: buyer quote status (Sales/OM only in controller).
     Route::post('/quotes/{quote}/status', [StaffQuoteController::class, 'updateStatus'])
@@ -256,6 +278,9 @@ Route::middleware(['auth', 'auth.session', EnsureActiveAccount::class])->group(f
     // V136: private proof photo, access check controller e.
     Route::get('/tasks/{task}/proof-photo', [SalesToolsController::class, 'proofPhoto'])
         ->middleware('throttle:120,1')->name('tasks.proof-photo');
+    // V173: task file asset download, access check controller e.
+    Route::get('/tasks/{task}/assets/{asset}/download', [SalesToolsController::class, 'taskAssetDownload'])
+        ->middleware('throttle:120,1')->name('tasks.asset-download');
     Route::post('/messages/{message}/update', [SalesToolsController::class, 'updateMessage'])
         ->middleware('throttle:30,1')->name('messages.update')
         // V128: onno tab e delete hole raw 404 asto.
@@ -274,6 +299,8 @@ Route::middleware(['auth', 'auth.session', EnsureActiveAccount::class])->group(f
             ->with('sales_error', 'That shipment was already deleted. Refresh the page.'));
     Route::post('/greeting-reminders', [SalesToolsController::class, 'storeGreeting'])
         ->middleware('throttle:20,1')->name('greeting-reminders.store');
+    Route::post('/greeting-reminders/{reminder}/update', [SalesToolsController::class, 'updateGreeting'])
+        ->middleware('throttle:20,1')->name('greeting-reminders.update');
     Route::post('/greeting-reminders/{reminder}/delete', [SalesToolsController::class, 'deleteGreeting'])
         ->middleware('throttle:20,1')->name('greeting-reminders.delete');
     Route::post('/price-notes', [SalesToolsController::class, 'storePriceNote'])
@@ -294,6 +321,10 @@ Route::middleware(['auth', 'auth.session', EnsureActiveAccount::class])->group(f
         ->middleware('throttle:30,1')->name('bd.notes.status')
         ->missing(fn () => redirect()->back(302, [], '/business-development/market')
             ->with('bd_error', 'That note was already deleted. Refresh the page.'));
+    Route::post('/bd/notes/{note}/update', [BdMarketController::class, 'updateNote'])
+        ->middleware('throttle:30,1')->name('bd.notes.update')
+        ->missing(fn () => redirect()->back(302, [], '/business-development/market')
+            ->with('bd_error', 'That note was already deleted. Refresh the page.'));
     Route::post('/bd/notes/{note}/delete', [BdMarketController::class, 'deleteNote'])
         ->middleware('throttle:30,1')->name('bd.notes.delete')
         ->missing(fn () => redirect()->back(302, [], '/business-development/market')
@@ -302,6 +333,10 @@ Route::middleware(['auth', 'auth.session', EnsureActiveAccount::class])->group(f
         ->middleware('throttle:30,1')->name('bd.partners.store');
     Route::post('/bd/partners/{partner}/status', [BdMarketController::class, 'updatePartnerStatus'])
         ->middleware('throttle:30,1')->name('bd.partners.status')
+        ->missing(fn () => redirect()->back(302, [], '/business-development/market')
+            ->with('bd_error', 'That partner was already deleted. Refresh the page.'));
+    Route::post('/bd/partners/{partner}/update', [BdMarketController::class, 'updatePartner'])
+        ->middleware('throttle:30,1')->name('bd.partners.update')
         ->missing(fn () => redirect()->back(302, [], '/business-development/market')
             ->with('bd_error', 'That partner was already deleted. Refresh the page.'));
     Route::post('/bd/partners/{partner}/delete', [BdMarketController::class, 'deletePartner'])

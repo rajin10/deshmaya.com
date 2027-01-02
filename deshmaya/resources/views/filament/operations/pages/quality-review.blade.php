@@ -17,7 +17,7 @@
                     <article class="dm-intake-item">
                         <div class="dm-live-head">
                             <span><strong>{{ $task['title'] }}</strong>
-                                <small class="dm-note">{{ $task['assignee'] }} · {{ $task['designation'] }} · submitted {{ $task['submitted_at'] }}</small></span>
+                                <small class="dm-note">{{ $task['assignee'] }} · {{ $task['designation'] }} · submitted {{ $task['submitted_at'] }}@if (! empty($task['assignee_inactive'])) · Owner inactive — reassign before rework @endif</small></span>
                             <span class="dm-pill dm-pill-{{ $task['status'] }}">{{ ucwords(str_replace('_', ' ', $task['status'])) }}</span>
                         </div>
                         @if ($task['brief'])<p>{{ $task['brief'] }}</p>@endif
@@ -33,6 +33,7 @@
                                 @foreach ($task['assets'] as $asset)
                                     <li><span class="dm-pill">{{ ucwords(str_replace('_', ' ', $asset['type'])) }}</span>
                                         @if ($asset['url'])<a href="{{ $asset['url'] }}" target="_blank" rel="noopener" aria-label="{{ $asset['title'] }} (opens in new tab)">{{ $asset['title'] }}</a>
+                                        @elseif (! empty($asset['download_url']))<a href="{{ $asset['download_url'] }}" aria-label="Download {{ $asset['title'] }}">{{ $asset['title'] }} (download)</a>
                                         @else {{ $asset['title'] }} @endif
                                         @if ($asset['note'])<small>{{ $asset['note'] }}</small>@endif
                                     </li>
@@ -49,10 +50,14 @@
                                 @endforeach
                             </p>
                         @endif
+                        @if (empty($task['can_review']))
+                            <p class="dm-note">Your work — another OM/admin must review this.</p>
+                        @else
                         @php $dmOldQa = old('_form') === 'qa-'.$task['id']; @endphp
                         <form method="POST" action="{{ route('tasks.qa-review', $task['id']) }}" class="dm-form">
                             @csrf
                             <input type="hidden" name="_form" value="qa-{{ $task['id'] }}">
+                            <input type="hidden" name="expected_submitted_at" value="{{ $task['submitted_stamp'] ?? 'none' }}">
                             @if (! empty($task['checklist']))
                                 <fieldset class="dm-checklist">
                                     <legend>QA checklist</legend>
@@ -87,6 +92,7 @@
                                 <button type="submit" name="decision" value="rework" class="dm-btn" aria-label="Send rework: {{ $task['title'] }}" onclick="if(!this.form.defect_reason.value.trim() && !this.form.note.value.trim()){alert('Write defect reason or review note first.');this.form.defect_reason.focus();return false}">Send rework</button>
                             </span>
                         </form>
+                        @endif
                     </article>
                 @empty
                     <div class="dm-empty">All clear.</div>
