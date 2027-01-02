@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreQuoteRequest;
 use App\Models\Product;
 use App\Models\QuoteRequest;
+use App\Services\ServerTrackingService;
 use App\Services\SubmissionNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,9 +27,43 @@ class QuoteRequestController extends Controller
             ? $products->firstWhere('slug', $productSlug)?->id
             : null;
 
+        // V162: inactive product shoho onno field e validation
+        // error hole prepareForValidation product_id null kore
+        // dey — form e product hariye jeto, thik kore pathale
+        // snapshot charai lead banto. Old dedupe id theke
+        // server-side product ene selected option hishebe
+        // dekhano; resubmit e snapshot path-i cholbe.
+        $oldProductId = old('dedupe_product_id');
+        $inactiveProduct = null;
+        if (is_int($oldProductId)
+            || (is_string($oldProductId)
+                && preg_match('/^\d+$/', $oldProductId) === 1)) {
+            $candidate = Product::withTrashed()
+                ->find((int) $oldProductId);
+            if ($candidate
+                && ($candidate->trashed() || ! $candidate->is_active)) {
+                $inactiveProduct = $candidate;
+            }
+        }
+        // V166: bookmark/share kora ?product=<slug> link er
+        // product ekhon inactive hole form faka dekhato,
+        // buyer submit korle lead e product-i thakto na.
+        // Slug diye inactive/trashed product selected option
+        // hishebe dekhano; submit e snapshot path cholbe.
+        if (! $inactiveProduct && ! $selectedProductId
+            && is_string($productSlug) && $productSlug !== '') {
+            $candidate = Product::withTrashed()
+                ->where('slug', $productSlug)->first();
+            if ($candidate
+                && ($candidate->trashed() || ! $candidate->is_active)) {
+                $inactiveProduct = $candidate;
+            }
+        }
+
         return view('pages.request-quote', [
             'products' => $products,
             'selectedProductId' => $selectedProductId,
+            'inactiveProduct' => $inactiveProduct,
         ]);
     }
 
@@ -59,22 +94,10 @@ class QuoteRequestController extends Controller
         // V123: lock key canonical — email lowercase, phone
         // sudhu digit, quantity "500.00"/"500" ek-i key.
         // Na hole variant double submit alada lock e race korto.
-        $phoneKey = function ($value): ?string {
-            if (! filled($value)) {
-                return null;
-            }
-            $digits = preg_replace('/\D+/', '',
-                \App\Support\ContactGuard::normalize((string) $value));
-
-            $digits = str_starts_with($digits, '00')
-                ? substr($digits, 2) : $digits;
-            // V127: 017.. ar +88017.. ek-i number — ek key.
-            if (preg_match('/^8801[3-9]\d{8}$/', $digits)) {
-                return '0'.substr($digits, 3);
-            }
-
-            return $digits;
-        };
+        // V166: shared PhoneKey — quote/contact/button
+        // ek-i canonical hisab (Gulf bare local shoho).
+        $phoneKey = fn ($value, $country = null): ?string =>
+            \App\Support\PhoneKey::canonical($value, $country);
         $quantityKey = function ($value): string {
             $value = ltrim(trim((string) $value), '+');
             if (! str_contains($value, '.')) {
@@ -94,15 +117,22 @@ class QuoteRequestController extends Controller
         $lockData = [
             'name' => \App\Support\TextGuard::normKey($data['name']),
             'company' => \App\Support\TextGuard::normKey($data['company'] ?? null),
-            'email' => mb_strtolower(trim((string) $data['email'])),
-            'phone' => $phoneKey($data['phone'] ?? null),
-            'country' => \App\Support\TextGuard::normKey($data['country']),
-            'product_id' => $data['product_id'] ?? null,
+            'email' => \App\Support\TextGuard::emailKey((string) $data['email']),
+            'phone' => $phoneKey($data['phone'] ?? null, $data['country'] ?? null),
+            'country' => \App\Support\TextGuard::countryKey($data['country']), // V166 alias
+            // V153: lock key te asol product id — deactivate
+            // er poreo ek-i key.
+            'product_id' => $request->input('dedupe_product_id')
+                ?? $data['product_id'] ?? null,
             // V138: inactive product er naam snapshot dedupe e
             // chilo na — alada product er lead duplicate bole
             // hariye jeto.
-            'product_name' => \App\Support\TextGuard::normKey(
-                $product?->name ?? $request->input('product_name')),
+            // V156: id thakle naam key te na — product rename
+            // hole resubmit alada lock e duplicate lead banto.
+            'product_name' => filled($request->input('dedupe_product_id'))
+                ? ''
+                : \App\Support\TextGuard::normKey(
+                    $product?->name ?? $request->input('product_name')),
             'quantity' => $quantityKey($data['quantity']),
             'unit' => $data['unit'],
             'message' => \App\Support\TextGuard::normKey($data['message'] ?? null),
@@ -117,33 +147,69 @@ class QuoteRequestController extends Controller
             // (case/space variant o duplicate), phone ager
             // motoi digit key diye.
             $duplicate = QuoteRequest::query()
-                ->whereRaw('LOWER(email) = ?', [mb_strtolower($data['email'])])
+                // V207: legacy email seshe ';' thakleo ek-i
+                // buyer (sqlEmailKey), duplicate lead na.
+                // V159: legacy padded email/unit exact
+                // match e porto na, whitespace phone o
+                // whereNull e na — duplicate lead +
+                // duplicate notification hoto.
+                ->whereRaw(\App\Support\TextGuard::sqlEmailKey('email').' = ?',
+                    [\App\Support\TextGuard::emailKey((string) $data['email'])])
                 ->where('quantity', $data['quantity'])
-                ->where('unit', $data['unit'])
+                // V208: legacy unit 'kg;' sqlNormKey diye
+                // milto na — statusKey punctuation fold kore.
+                ->whereRaw(\App\Support\TextGuard::sqlStatusKey('unit').' = ?',
+                    [\App\Support\TextGuard::statusKey((string) $data['unit'])])
                 ->when(! filled($data['phone'] ?? null),
-                    fn ($q) => $q->whereNull('phone'))
-                ->when(filled($data['product_id'] ?? null),
-                    fn ($q) => $q->where('product_id', $data['product_id']),
+                    fn ($q) => $q->where(fn ($w) => $w
+                        ->whereNull('phone')
+                        ->orWhereRaw("TRIM(phone) = ''")))
+                // V153: ager row te product_id thakte pare,
+                // notun submit e snapshot — duitai milbe, kintu
+                // alada same-name product merge hobe na (id alada).
+                // V154: product ekhon active hole null-id
+                // snapshot row onno same-name product er hote
+                // pare — sudhu hubohu id millei duplicate,
+                // na hole asol lead hariye jeto. Inactive/
+                // snapshot submit e V153 motoi null o milbe.
+                ->when(filled($request->input('dedupe_product_id')),
+                    fn ($q) => $q->where(fn ($w) => $w
+                        ->where('product_id',
+                            $request->input('dedupe_product_id'))
+                        ->when(! $product,
+                            fn ($w) => $w->orWhereNull('product_id'))),
                     fn ($q) => $q->whereNull('product_id'))
                 ->where('created_at', '>=', now()->subMinutes(10))
                 // V123: future created_at row asol lead ke
                 // duplicate bole kheye felto.
                 ->where('created_at', '<=', now())
-                ->get(['name', 'company', 'country', 'message', 'phone', 'product_name'])
+                ->get(['name', 'company', 'country', 'message', 'phone', 'product_name', 'product_id', 'status'])
+                // V157: closed lead duplicate hishebe notun
+                // resubmit kheye felto — lead hariye jeto.
                 ->contains(fn ($row) =>
+                    \App\Support\TextGuard::statusKey((string) $row->status) !== 'closed' &&
                     \App\Support\TextGuard::normKey($row->name)
                         === \App\Support\TextGuard::normKey($data['name'])
                     && \App\Support\TextGuard::normKey($row->company)
                         === \App\Support\TextGuard::normKey($data['company'] ?? null)
-                    && \App\Support\TextGuard::normKey($row->country)
-                        === \App\Support\TextGuard::normKey($data['country'])
+                    && \App\Support\TextGuard::countryKey($row->country)
+                        === \App\Support\TextGuard::countryKey($data['country'])
                     && \App\Support\TextGuard::normKey($row->message)
                         === \App\Support\TextGuard::normKey($data['message'] ?? null)
-                    && \App\Support\TextGuard::normKey($row->product_name)
-                        === \App\Support\TextGuard::normKey(
-                            $product?->name ?? $request->input('product_name'))
-                    && (! filled($data['phone'] ?? null)
-                        || $phoneKey($row->phone) === $phoneKey($data['phone'])));
+                    // V156: id mile gele naam snapshot purono
+                    // (rename) holeo ek-i product — naam
+                    // compare sudhu null-id snapshot row te.
+                    && (($row->product_id !== null
+                            && (int) $row->product_id
+                                === (int) $request->input('dedupe_product_id'))
+                        || \App\Support\TextGuard::normKey($row->product_name)
+                            === \App\Support\TextGuard::normKey(
+                                $product?->name ?? $request->input('product_name')))
+                    // V159: symmetric — faka notun phone
+                    // purono phone-wala row kheye felbe na,
+                    // whitespace phone faka hishebei milbe.
+                    && $phoneKey($row->phone, $row->country)
+                        === $phoneKey($data['phone'] ?? null, $data['country'] ?? null));
             if ($duplicate) {
                 return false;
             }
@@ -176,12 +242,21 @@ class QuoteRequestController extends Controller
             // V128: notification email/queue fail hole buyer
             // 500 peto, lead o hariye jeto. Lead save-i asol,
             // notification best-effort.
+            // V201 server-side lead event (default off, fail-open).
+            app(ServerTrackingService::class)->quoteSubmitted($request, $data);
             try {
                 $notifier->notify($notifier->recipient(),
                     'quote request', $data);
             } catch (\Throwable $e) {
                 report($e);
             }
+        }
+
+        // V157: product deactivate hoye gele back() 404 page e
+        // nito, thank-you dekha jeto na — quote page e pathao.
+        if (! $product && filled($request->input('dedupe_product_id'))) {
+            return to_route('request-quote')
+                ->with('status', 'Thank you. Your quote request has been received.');
         }
 
         return back()->with('status', 'Thank you. Your quote request has been received.');

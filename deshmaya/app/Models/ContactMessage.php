@@ -31,7 +31,7 @@ class ContactMessage extends Model
     {
         // V125: legacy "Replied" lock bypass korto.
         static::saving(function (ContactMessage $contact) {
-            $norm = strtolower(trim((string) $contact->status));
+            $norm = \App\Support\TextGuard::statusKey((string) $contact->status);
             if (in_array($norm, ['new', 'read', 'replied'], true)) {
                 $contact->status = $norm;
             }
@@ -43,9 +43,23 @@ class ContactMessage extends Model
         return $this->belongsTo(User::class, 'handled_by');
     }
 
+    /** V156: trashed handler er naam o export/view te. */
+    public function getHandlerNameAttribute(): ?string
+    {
+        if (! $this->handled_by) {
+            return null;
+        }
+        // V159: eager-loaded handler thakle query na.
+        if ($this->relationLoaded('handler')) {
+            return $this->getRelation('handler')?->name;
+        }
+
+        return User::withTrashed()->find($this->handled_by)?->name;
+    }
+
     public function isReplied(): bool
     {
-        return strtolower(trim((string) $this->status)) === self::STATUS_REPLIED;
+        return \App\Support\TextGuard::statusKey((string) $this->status) === self::STATUS_REPLIED;
     }
 
     protected function casts(): array

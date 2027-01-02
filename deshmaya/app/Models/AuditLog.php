@@ -35,6 +35,8 @@ class AuditLog extends Model
 
     public function actor(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'actor_id');
+        // V146: deleted employee er history "System" hoye
+        // jeto — actor naam thakbe, audit trail harabe na.
+        return $this->belongsTo(User::class, 'actor_id')->withTrashed();
     }
 }

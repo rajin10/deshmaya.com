@@ -27,14 +27,21 @@ class AttendanceController extends Controller
         // V139: role sorano user check-in korte parbe na
         // (daily/task V137/V138 guard er motoi). Check-out /
         // end-break khola session bondho korte cholbe.
-        if ($request->user()->role === null && ! $request->user()->is_admin) {
+        if ($request->user()->staffRole() === null && ! $request->user()->is_admin) {
             return $this->fail($request,
                 'Your role was removed. Ask Operation Manager.');
         }
+        // V155: Viewer read-only — middleware chara poth eo
+        // check-in hobe na (admin exempt, V144 pattern).
+        if ($request->user()->isReadOnlyViewer()) {
+            return $this->fail($request, 'Viewer account is read-only.');
+        }
 
-        // V123: an open session from an earlier work date must be
-        // closed before starting today; a completed same-day session
-        // can start another interval through the service below.
+        // V123: check-out er pore abar check-in dile service
+        // purono session-i ferot dito, tobuo "Checked in"
+        // success asto. Ager din er khola session eo ek-i
+        // mithya success. Dui khetrei honest fail; ekhon
+        // checked-in thakle idempotent success thakbe.
         $open = $attendance->openSessionFor($request->user());
         if ($open?->isCheckedIn()
             && $open->work_date?->toDateString() !== $attendance->workDate()) {
@@ -57,14 +64,23 @@ class AttendanceController extends Controller
         $today = $attendance->todayFor($request->user());
         // V129: approved leave din e check-in dile leave row
         // present/late hoye leave report theke hariye jeto.
-        if ($today && strtolower(trim((string) $today->status)) === 'leave'
+        if ($today && \App\Support\TextGuard::statusKey((string) $today->status) === 'leave'
             && ! $today->check_in_at) {
             return $this->fail($request,
                 'Approved leave today. Ask Operation Manager if you need to work.');
         }
-        return $this->respond($request, $attendance,
-            $attendance->checkIn($request->user(), $validated['note'] ?? null),
-            'Checked in');
+        // V158: check-in chara stale check_out_at (legacy/
+        // correction row) thakle sara din check-in atke jeto.
+        // Block sudhu asol check-in+check-out duitai thakle.
+        // Repeat check-in same day allowed (attendance intervals).
+
+        try {
+            return $this->respond($request, $attendance,
+                $attendance->checkIn($request->user(), $validated['note'] ?? null),
+                'Checked in');
+        } catch (\DomainException $e) {
+            return $this->fail($request, $e->getMessage()); // V160
+        }
     }
 
     public function checkOut(Request $request, AttendanceService $attendance): JsonResponse|RedirectResponse
@@ -89,9 +105,14 @@ class AttendanceController extends Controller
     public function startBreak(Request $request, AttendanceService $attendance): JsonResponse|RedirectResponse
     {
         // V139: role sorano user notun break o start na.
-        if ($request->user()->role === null && ! $request->user()->is_admin) {
+        if ($request->user()->staffRole() === null && ! $request->user()->is_admin) {
             return $this->fail($request,
                 'Your role was removed. Ask Operation Manager.');
+        }
+        // V155: Viewer notun break o start na (end-break khola,
+        // nijer session bondho korte parbe — V152).
+        if ($request->user()->isReadOnlyViewer()) {
+            return $this->fail($request, 'Viewer account is read-only.');
         }
         // V115: check-out er pore break start e false
         // "Break started" asto, kichui hoto na.
@@ -109,9 +130,13 @@ class AttendanceController extends Controller
             return $this->fail($request, 'Break already running.');
         }
 
-        return $this->respond($request, $attendance,
-            $attendance->startBreak($request->user()),
-            'Break started');
+        try {
+            return $this->respond($request, $attendance,
+                $attendance->startBreak($request->user()),
+                'Break started');
+        } catch (\DomainException $e) {
+            return $this->fail($request, $e->getMessage()); // V160
+        }
     }
 
     public function endBreak(Request $request, AttendanceService $attendance): JsonResponse|RedirectResponse
@@ -159,10 +184,17 @@ class AttendanceController extends Controller
 
             return back()->with('attendance_error', 'Correction is Operation Manager only.');
         }
+        // V176: JSON caller domain reject e 302 HTML peto —
+        // fetch setake success mone korto. Blade form e
+        // withInput shoho ager motoi fire jabe.
+        $reject = fn (string $message) => $request->expectsJson()
+            ? response()->json(['ok' => false, 'message' => $message], 422)
+            : back()->withInput()->with('attendance_error', $message);
         $v = $request->validate([
             // V139: soft-deleted id te correction row banto,
             // success message e naam faka thakto.
-            'user_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')],
+            // V154: JSON true/1.0 integer rule e 1 hoye jeto.
+            'user_id' => ['required', 'integer', \App\Support\TextGuard::integerValue(), \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')],
             // V121: date_format e year bound chilo na — 0999
             // work_date eo correction row banto. DateInput
             // day() real date + 2000-2037 duitai check kore.
@@ -171,12 +203,28 @@ class AttendanceController extends Controller
             'check_out_at' => ['nullable', DateInput::moment()],
             'status' => ['nullable', 'in:present,late,absent,leave,half_day'],
             'reason' => ['required', 'string', 'max:500', \App\Support\TextGuard::visible()],
+            'expected_updated_at' => ['nullable', 'string', 'max:60'],
         ]);
         // V93: future date e correction dile future present row
         // banto, payroll month e dhukte parto.
         if ($v['work_date'] > now($attendance->timezone())->toDateString()) {
-            return back()->withInput()->with('attendance_error',
-                'Work date cannot be in the future.');
+            return $reject('Work date cannot be in the future.');
+        }
+        // V162: non-admin OM nijer attendance nije correct
+        // na (service eo guard ache) — row bananor agei
+        // atkai, khali absent row jeno na thake. Onno
+        // active admin/OM na thakle allow (deadlock na).
+        if ((int) $v['user_id'] === (int) $actor->id
+            && ! $actor->is_admin
+            && User::query()->where('id', '!=', $actor->id)
+                ->where(fn ($q) => $q->where('is_active', true)
+                    ->orWhereNull('is_active'))
+                ->where(fn ($q) => $q->where('is_admin', true)
+                    // V190: legacy-role OM o approver.
+                    ->orWhere(fn ($om) => $om->withNormalizedRoles(
+                        [\App\Enums\StaffRole::OperationManager])))
+                ->exists()) {
+            return $reject('You cannot correct your own attendance. Another Operation Manager or admin must correct it.');
         }
         $tz = $attendance->timezone();
         $changes = [];
@@ -195,8 +243,7 @@ class AttendanceController extends Controller
         // V102: kono change field chara correction dile khali
         // absent row banto. Age change lagbe, row pore.
         if ($changes === []) {
-            return back()->withInput()->with('attendance_error',
-                'Give at least one change: check-in, check-out or status.');
+            return $reject('Give at least one change: check-in, check-out or status.');
         }
         // V102: time er date work_date er sathe milte hobe
         // (check-out porer din hote pare), future time na.
@@ -208,12 +255,10 @@ class AttendanceController extends Controller
             $allowed = $field === 'check_out_at'
                 ? [$v['work_date'], $nextDay] : [$v['work_date']];
             if (! in_array($moment->toDateString(), $allowed, true)) {
-                return back()->withInput()->with('attendance_error',
-                    'Check-in/out date must match the work date.');
+                return $reject('Check-in/out date must match the work date.');
             }
             if ($moment->gt(now($tz))) {
-                return back()->withInput()->with('attendance_error',
-                    'Check-in/out cannot be in the future.');
+                return $reject('Check-in/out cannot be in the future.');
             }
         }
         // Reject hobe emon correction e notun row banano jabe na:
@@ -221,22 +266,67 @@ class AttendanceController extends Controller
         $session = AttendanceSession::query()
             ->where('user_id', $v['user_id'])
             ->whereDate('work_date', $v['work_date'])->first();
+        // V162: form kholar somoy row chilo na ('none'
+        // stamp), ekhon row ache mane majhe check-in
+        // hoyeche — stale absent form diye seta muchbe na.
+        if (($v['expected_updated_at'] ?? null) === 'none' && $session) {
+            return $reject('Attendance just changed. Refresh the page, then correct again.');
+        }
         // V128: explicit clear (null) ?? diye purono time e
         // fire jeto — clear+move valid edit reject hoto.
+        // V153: blade faka check-in/out pathay; row na thakle
+        // null clear mane change na — khali absent row banto.
+        // Existing time na thakle clear bad, kichu na thakle error.
+        foreach (['check_in_at', 'check_out_at'] as $field) {
+            if (array_key_exists($field, $changes)
+                && $changes[$field] === null
+                && ! $session?->{$field}) {
+                unset($changes[$field]);
+            }
+        }
+        if ($changes === []) {
+            return $reject('Give at least one change: check-in, check-out or status.');
+        }
+        // V193: form minute precision pathay — existing
+        // time er second muche late present hoye jeto.
+        // Hubhu oi minute ele exact existing time-i thakbe.
+        foreach (['check_in_at', 'check_out_at'] as $field) {
+            $existing = $session?->{$field};
+            if ($existing && ($changes[$field] ?? null) instanceof Carbon
+                && $changes[$field]->second === 0) {
+                $existingLocal = $existing->copy()->setTimezone($tz);
+                if ($existingLocal->second !== 0
+                    && $changes[$field]->format('Y-m-d H:i')
+                        === $existingLocal->format('Y-m-d H:i')) {
+                    $changes[$field] = $existingLocal;
+                }
+            }
+        }
         $mergedIn = array_key_exists('check_in_at', $changes)
             ? $changes['check_in_at'] : $session?->check_in_at;
         $mergedOut = array_key_exists('check_out_at', $changes)
             ? $changes['check_out_at'] : $session?->check_out_at;
         if ($mergedIn && $mergedOut && $mergedOut->lte($mergedIn)) {
-            return back()->withInput()->with('attendance_error', 'Check-out must be after check-in.');
+            return $reject('Check-out must be after check-in.');
+        }
+        // V144: row na thakle firstOrCreate absent row baniye
+        // service reject korto — khali absent row theke jeto.
+        // Merged status/time diye agei atkai, row pore.
+        $mergedStatus = \App\Support\TextGuard::statusKey((string) (
+            $changes['status'] ?? $session?->status ?? 'absent'));
+        if (in_array($mergedStatus, ['absent', 'leave'], true)
+            && ($mergedIn || $mergedOut)) {
+            return $reject('Absent/leave cannot have check-in/out time. Clear the time or fix the status.');
         }
         // V131: duita tab ekshathe correction dile unique hit
         // kore 500 hoto — firstOrCreate + refetch.
+        $createdSession = false;
         if (! $session) {
             try {
                 $session = AttendanceSession::query()->firstOrCreate(
                     ['user_id' => $v['user_id'], 'work_date' => $v['work_date']],
                     ['status' => 'absent']);
+                $createdSession = $session->wasRecentlyCreated;
             } catch (\Illuminate\Database\QueryException $e) {
                 $session = AttendanceSession::query()
                     ->where('user_id', $v['user_id'])
@@ -246,9 +336,30 @@ class AttendanceController extends Controller
                 }
             }
         }
-        $corrected = $attendance->correct($session, $actor, $changes, $v['reason']);
+        // V162: 'none' + ekhono row nai = normal create,
+        // stamp service e pathano jabe na (stale bolto).
+        $corrected = $attendance->correct($session, $actor, $changes, $v['reason'],
+            ($v['expected_updated_at'] ?? null) === 'none'
+                ? null : ($v['expected_updated_at'] ?? null));
         if (! $corrected) {
-            return back()->withInput()->with('attendance_error', 'Correction failed. Check times and reason.');
+            // V168: reject howa correction er jonno banano
+            // khali absent row theke jeto — report/count
+            // noshto. Nijer banano faka row-i muchbo.
+            // V177: service in-memory model bodle throw kore
+            // (released payroll/span cap) — mutated model
+            // dekhle cleanup miss, phantom absent theke jeto.
+            // DB row fresh korei check.
+            $freshSession = $createdSession && $session
+                ? $session->fresh() : null;
+            if ($freshSession
+                && \App\Support\TextGuard::statusKey((string) $freshSession->status) === 'absent'
+                && ! $freshSession->check_in_at
+                && ! $freshSession->check_out_at) {
+                $freshSession->delete();
+            }
+
+            return $reject($attendance->lastCorrectionError
+                    ?: 'Correction failed. Check times and reason.');
         }
         if ($request->expectsJson()) {
             return response()->json(['ok' => true, 'message' => 'Attendance corrected.', 'session_id' => $corrected->id]);

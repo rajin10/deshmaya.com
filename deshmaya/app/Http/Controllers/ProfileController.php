@@ -31,8 +31,11 @@ class ProfileController extends Controller
 
         $validated = $request->validate([
             // V118: sudhu invisible char name save hoto.
+            // V156: '---'/newline name o save hoto.
             'name' => ['required', 'string', 'min:2', 'max:120',
-                \App\Support\TextGuard::visible()],
+                \App\Support\TextGuard::visible(),
+                \App\Support\TextGuard::letterOrDigit(),
+                \App\Support\TextGuard::singleLine()],
             // V104: 6-15 digit lagbe — age "+-----" o phone hisebe pass korto.
             // V118: seshe digit lagbei — trailing separator
             // ("01712-345678-") save hoto.
@@ -43,7 +46,25 @@ class ProfileController extends Controller
 
         // V126: name e phone/email dile hidden phone field
         // bypass kore sob dashboard e raw beroto.
-        if (\App\Support\ContactGuard::contains($validated['name'])) {
+        // V150: designation/employee_code er pashe name
+        // dekhano hoy — bhag kora contact (designation
+        // 345678 + name 01712) o ek-i vabe beriye jeto.
+        // Sudhu name-i edit hoy ekhane — designation/code
+        // nijera age thekei split-phone hole (345678 +
+        // DM-150) jekono rename atke jeto, name er dosh
+        // na. Name-jorito pair, ba name diye notun triple
+        // split holei badha.
+        $nameSplit = \App\Support\ContactGuard::splitContains(
+                [$validated['name'], $user->designation])
+            || \App\Support\ContactGuard::splitContains(
+                [$validated['name'], $user->employee_code])
+            || (\App\Support\ContactGuard::splitContains([
+                    $validated['name'], $user->designation,
+                    $user->employee_code])
+                && ! \App\Support\ContactGuard::splitContains(
+                    [$user->designation, $user->employee_code]));
+        if (\App\Support\ContactGuard::contains($validated['name'])
+            || $nameSplit) {
             return back()->withInput()->withErrors([
                 'name' => 'Name cannot be a phone number or email.',
             ]);
@@ -127,9 +148,11 @@ class ProfileController extends Controller
         // V118: current session er password hash refresh —
         // na hole AuthenticateSession nijekei logout kore
         // dito. Onno session purono hash ei invalid thakbe.
+        // Framework stores an HMAC of the hash (SessionGuard::
+        // hashPasswordForCookie), not the raw bcrypt hash.
         $request->session()->put('password_hash_web',
-            \Illuminate\Support\Facades\Auth::guard('web')
-                ->hashPasswordForCookie($user->getAuthPassword()));
+            \Illuminate\Support\Facades\Auth::guard()
+                ->hashPasswordForCookie($user->password));
 
         Audit::log('profile.password_changed', $user, actor: $user);
 

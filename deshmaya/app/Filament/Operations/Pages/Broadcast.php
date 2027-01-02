@@ -50,6 +50,8 @@ class Broadcast extends Page
     /** @var array<int, array<string, mixed>> */
     public array $recent = [];
 
+    public int $recentTotal = 0; // V186
+
     public static function canAccess(): bool
     {
         $user = Auth::user();
@@ -71,7 +73,13 @@ class Broadcast extends Page
             'designation' => $member->designationLabel(),
         ])->all();
 
-        $this->recent = Conversation::query()->where('type', 'broadcast')
+        // V147: legacy ' Broadcast ' recent list e asto na.
+        // V186: cap-10 silent chilo — purono broadcast er read
+        // receipt hariye jeto, total jana jeto na.
+        $recentQuery = Conversation::query()
+            ->whereRaw(\App\Support\TextGuard::sqlStatusKey('type')." = 'broadcast'");
+        $this->recentTotal = (clone $recentQuery)->count();
+        $this->recent = $recentQuery
             ->with('firstMessage')->orderByDesc('last_message_at')->limit(10)->get()
             ->map(function (Conversation $c) use ($conversations) {
                 $receipts = $conversations->readReceipts($c);

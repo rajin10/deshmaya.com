@@ -49,19 +49,36 @@ class Employees extends Page
         $this->roleOptions = collect(StaffRole::cases())
             ->mapWithKeys(fn (StaffRole $r) => [$r->value => $r->label()])->all();
         try {
-            $this->rowsTotal = User::query()->whereNotNull('role')->count();
+            // V148: role-null admin list/total thekei bad
+            // porto — page theke control-i kora jeto na.
+            $staffScope = fn ($q) => $q->where(fn ($inner) => $inner
+                ->whereNotNull('role')->orWhere('is_admin', true));
+            $this->rowsTotal = $staffScope(User::query())->count();
             // OM user management: sob user-i edit/delete kora
             // jabe — age limit(100) er baire keu thakle take
             // page theke control-i kora jeto na.
-            $this->rows = User::query()->whereNotNull('role')->orderBy('name')
+            $this->rows = $staffScope(User::query())->orderBy('name')
                 ->get()->map(fn (User $u) => [
                     'id' => $u->id, 'name' => $u->name, 'email' => $u->email,
                     'initials' => $u->initials(), 'designation' => $u->designationLabel(),
-                    'designation_raw' => $u->designation, 'role' => $u->role?->value,
-                    'role_label' => $u->role?->label() ?? '—',
-                    'color' => $u->role?->color() ?? '#64746b',
+                    'designation_raw' => $u->designation, 'role' => $u->staffRole()?->value,
+                    'role_label' => $u->staffRole()?->label() ?? '—',
+                    'color' => $u->staffRole()?->color() ?? '#64746b',
                     'employee_code' => $u->employee_code, 'phone' => $u->phone,
+                    // V216: legacy code 'DM 216;' search e
+                    // 'dm-216' diye milto na — folded key o.
+                    'search' => \Illuminate\Support\Str::lower(
+                        $u->name.' '.$u->staffRole()?->label().' '
+                        .$u->designationLabel().' '.$u->email.' '
+                        .$u->employee_code).' '
+                        .\App\Support\TextGuard::codeKey($u->employee_code)
+                        .' '.\App\Support\TextGuard::normKey($u->name),
                     'is_active' => $u->is_active !== false,
+                    // V153: admin reactivate JS guard er jonno.
+                    'is_admin' => (bool) $u->is_admin,
+                    // V161: stale tab onner change muche dito.
+                    'stamp' => \App\Support\StaleStamp::make(
+                        $u, \App\Support\StaleStamp::EMPLOYEE),
                     'presence' => $presence->statusFor($u),
                     'last_seen' => $presence->lastSeenLabel($u),
                 ])->all();

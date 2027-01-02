@@ -49,9 +49,19 @@ class RolesControl extends Page
         // dekhato — fail hole null, blade "—" dekhabe.
         $counts = null;
         try {
-            $counts = User::query()->whereNotNull('role')
+            $rawCounts = User::query()->whereNotNull('role')
                 ->selectRaw('role, count(*) as total')->groupBy('role')
                 ->pluck('total', 'role')->all();
+            // V189: legacy "Operation Manager" / " operation-manager "
+            // alada group hoye count theke hariye jeto — canonical
+            // role e re-key kore variant gulo jog koro.
+            $counts = [];
+            foreach ($rawCounts as $rawRole => $total) {
+                $key = User::normalizeRoleValue($rawRole);
+                if (is_string($key)) {
+                    $counts[$key] = ($counts[$key] ?? 0) + (int) $total;
+                }
+            }
         } catch (\Throwable $e) { report($e); }
         $this->roles = collect(StaffRole::cases())->map(fn (StaffRole $r) => [
             'value' => $r->value, 'label' => $r->label(), 'color' => $r->color(),

@@ -48,7 +48,7 @@ class Shipment extends Model
         // either creation path saves and both views show it.
         static::saving(function (Shipment $shipment): void {
             // V131: legacy 'Held'/'Packing ' save hole canonical.
-            $norm = strtolower(trim((string) $shipment->status));
+            $norm = \App\Support\TextGuard::statusKey((string) $shipment->status);
             if (in_array($norm, self::STATUSES, true)) {
                 $shipment->status = $norm;
             }
@@ -87,6 +87,7 @@ class Shipment extends Model
 
     public function statusLabel(): string
     {
-        return ucwords(str_replace('_', ' ', (string) $this->status));
+        // V147: legacy padded status label o porishkar.
+        return ucwords(str_replace('_', ' ', \App\Support\TextGuard::statusKey((string) $this->status)));
     }
 }

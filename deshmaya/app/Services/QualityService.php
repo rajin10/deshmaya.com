@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\StaffRole;
 use App\Models\QaReview;
 use App\Models\Task;
 use App\Models\User;
@@ -29,8 +30,27 @@ class QualityService
     public function isManager(?User $user): bool
     {
         // V130: deactivated OM purono session diye review korte parto.
+        // V189: legacy "Operation Manager" / space-wala role
+        // raw check e manager hoto na — isOperationManager()
+        // normalize kore, invalid role eo crash kore na.
         return (bool) $user && $user->is_active !== false
-            && ($user->isOperationManager() || $user->is_admin);
+            && ($user->is_admin || $user->isOperationManager());
+    }
+
+    /** V140: valid staff role ba admin sudhu — legacy role bad. */
+    protected function staffQuery()
+    {
+        // V190: legacy-role staff o team stats e.
+        return User::query()
+            ->where(fn ($q) => $q
+                ->where(fn ($staff) => $staff
+                    ->withNormalizedRoles(StaffRole::cases()))
+                // Admin role chara thakleo asbe; invalid legacy
+                // role wala admin designationLabel() e crash
+                // korto bole bad.
+                ->orWhere(fn ($admin) => $admin
+                    ->where('is_admin', true)->whereNull('role')))
+            ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'));
     }
 
     /** Submitted / QA-review tasks, oldest proof first. */
@@ -47,9 +67,12 @@ class QualityService
                 ->where(fn ($w) => $w->whereNull('created_at')
                     ->orWhere('created_at', '<=', now()))
                 // V131: legacy 'Submitted' queue/review e atke jeto.
-                ->whereRaw("LOWER(TRIM(status)) IN ('submitted','qa_review')")
+                ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." IN ('submitted','qa_review')")
                 ->with(['assignee', 'assigner', 'assets', 'checklist', 'qaReviews.reviewer'])
-                ->orderByRaw('submitted_at IS NULL, submitted_at ASC')
+                // V163: submitted_at faka legacy proof seshe
+                // pore thakto — created_at dhore purono age,
+                // soman hole id. COALESCE SQLite/MySQL duitai.
+                ->orderByRaw('COALESCE(submitted_at, created_at) ASC, id ASC')
                 ->limit($limit)->get();
         } catch (\Throwable $e) {
             report($e);
@@ -69,7 +92,7 @@ class QualityService
                 ->where(fn ($w) => $w->whereNull('created_at')
                     ->orWhere('created_at', '<=', now()))
                 // V131: legacy 'Submitted' queue/review e atke jeto.
-                ->whereRaw("LOWER(TRIM(status)) IN ('submitted','qa_review')")->count();
+                ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." IN ('submitted','qa_review')")->count();
         } catch (\Throwable $e) {
             report($e);
 
@@ -90,6 +113,7 @@ class QualityService
         array $checklist = [],
         ?string $defectReason = null,
         ?string $note = null,
+        ?string $expectedSubmittedAt = null,
     ): QaReview {
         if (! $this->available()) {
             throw new \DomainException('Quality review is starting; database update pending.');
@@ -99,13 +123,15 @@ class QualityService
             throw new \DomainException('Only the Operation Manager can review quality.');
         }
 
-        if (! in_array($decision, QaReview::DECISIONS, true)) {
-            throw new \DomainException('Unknown quality decision: '.$decision);
+        // V146: nijer kaj nije approve kore score/FTR
+        // barano jeto — second pair of eyes lagbei.
+        if ((int) $task->assigned_to === (int) $actor->id) {
+            throw new \DomainException(
+                'You cannot quality review your own work. Ask another OM/admin.');
         }
 
-        if (! in_array(strtolower(trim((string) $task->status)),
-            ['submitted', 'qa_review'], true)) {
-            throw new \DomainException('Only submitted work can be quality reviewed.');
+        if (! in_array($decision, QaReview::DECISIONS, true)) {
+            throw new \DomainException('Unknown quality decision: '.$decision);
         }
 
         if ($score !== null && ($score < 1 || $score > 5)) {
@@ -114,25 +140,90 @@ class QualityService
 
         // V120: invisible-only defect/note filled() pass korto —
         // rework karon charai chole jeto. Faka dhoro.
-        if (\App\Support\TextGuard::invisibleOnly($defectReason)) {
+        // V150: symbol-only (./---) karon o faka-i dhoro.
+        if (\App\Support\TextGuard::invisibleOnly($defectReason)
+            || (filled($defectReason)
+                && ! preg_match('/[\p{L}\p{N}]/u', (string) $defectReason))) {
             $defectReason = null;
         }
-        if (\App\Support\TextGuard::invisibleOnly($note)) {
+        if (\App\Support\TextGuard::invisibleOnly($note)
+            || (filled($note)
+                && ! preg_match('/[\p{L}\p{N}]/u', (string) $note))) {
             $note = null;
         }
         if ($decision === 'rework' && ! filled($defectReason) && ! filled($note)) {
             throw new \DomainException('Rework needs a defect reason or review note.');
         }
 
-        return DB::transaction(function () use ($actor, $task, $decision, $score, $checklist, $defectReason, $note) {
+        // V150: double-click e second identical approve/rework
+        // error dito, othocho decision already save. Sesh
+        // review actor+decision+score+reason/note hubhu mille
+        // setai success ferot, notun review row hobe na.
+        if (! in_array(\App\Support\TextGuard::statusKey((string) $task->status),
+            ['submitted', 'qa_review'], true)) {
+            $same = $this->matchingReview($actor, $task, $decision,
+                $score, $defectReason, $note, $checklist);
+            if ($same) {
+                return $same;
+            }
+            throw new \DomainException('Only submitted work can be quality reviewed.');
+        }
+
+        return DB::transaction(function () use ($actor, $task, $decision, $score, $checklist, $defectReason, $note, $expectedSubmittedAt) {
             // V109: double submit / duijon OM ekshathe review korle
             // duita QaReview hoye jeto. Lock kore fresh status
             // abar check — prothom review er pore task ar
             // submitted/qa_review thakbe na.
             $task = Task::whereKey($task->id)->lockForUpdate()->firstOrFail();
-            if (! in_array(strtolower(trim((string) $task->status)),
+            if ((int) $task->assigned_to === (int) $actor->id) {
+                throw new \DomainException(
+                    'You cannot quality review your own work. Ask another OM/admin.');
+            }
+            if (! in_array(\App\Support\TextGuard::statusKey((string) $task->status),
                 ['submitted', 'qa_review'], true)) {
+                // V150: ek sathe double submit — prothom ta
+                // commit hole second ta hubhu ek-i hole
+                // already-reviewed error na, success.
+                $same = $this->matchingReview($actor, $task, $decision,
+                    $score, $defectReason, $note, $checklist);
+                if ($same) {
+                    return $same;
+                }
                 throw new \DomainException('This work was already reviewed.');
+            }
+            // V161: rework er pore notun proof submit hole
+            // purono page theke na-dekha proof approve hoto.
+            // V164: legacy null stamp er page 'none' pathay —
+            // majhe resubmit e stamp bosle purono page er
+            // na-dekha proof approve hoto (faka stamp skip).
+            // Stamp ekebare na pathale (null) purono API
+            // caller ager motoi cholbe.
+            if ($expectedSubmittedAt !== null
+                && (in_array($expectedSubmittedAt, ['none', ''], true)
+                        ? null : $expectedSubmittedAt)
+                    !== $task->submitted_at?->toDateTimeString()) {
+                throw new \DomainException(
+                    'Proof changed since you opened it. Refresh and check the new proof first.');
+            }
+            // V166: assignee chole gele rework tar bondho
+            // account ei fire jeto, kajer malik thakto na.
+            // Approve cholbe; rework er age reassign lagbe.
+            // V177: Viewer/invalid-role assignee o dead end
+            // (TaskService::assertAssignable er motoi) —
+            // read-only/panel-hin account e rework atke thakto.
+            if ($decision === 'rework'
+                && $task->assigned_to !== null) {
+                $assignee = User::withTrashed()
+                    ->find($task->assigned_to);
+                if (! $assignee || $assignee->trashed()
+                    || $assignee->is_active === false
+                    || (! $assignee->is_admin
+                        && ($assignee->staffRole() === null
+                            || $assignee->staffRole()
+                                === StaffRole::Viewer))) {
+                    throw new \DomainException(
+                        'Owner inactive. Reassign the task first, then send rework.');
+                }
             }
             // V128: direct POST e future task review hoto.
             if ($task->created_at && $task->created_at->gt(now())) {
@@ -172,6 +263,49 @@ class QualityService
     }
 
     /**
+     * V150: sesh review ta hubhu ek-i actor/decision/score/
+     * reason/note hole seta ferot dao (double-submit success),
+     * na hole null. Faka ar null ek-i dhora hoy.
+     */
+    protected function matchingReview(
+        User $actor, Task $task, string $decision, ?int $score,
+        ?string $defectReason, ?string $note, array $checklist = [],
+    ): ?QaReview {
+        $latest = QaReview::query()->where('task_id', $task->id)
+            ->orderByDesc('id')->first();
+        // V160: replay sudhu double-submit window e — mas
+        // pore cancelled task eo "Quality approved" asto.
+        // Task status o decision er result er sathe milte hobe.
+        if ($latest && ($latest->created_at === null
+                || $latest->created_at->lt(now()->subMinutes(10))
+                || \App\Support\TextGuard::statusKey((string) $task->status) !== $decision)) {
+            return null;
+        }
+        if (! $latest
+            || (int) $latest->reviewer_id !== (int) $actor->id
+            || $latest->decision !== $decision
+            || ($latest->score === null ? null : (int) $latest->score)
+                !== $score
+            || trim((string) $latest->defect_reason)
+                !== trim((string) $defectReason)
+            || trim((string) $latest->note) !== trim((string) $note)) {
+            return null;
+        }
+        // V151: checklist alada holeo replay success bolto,
+        // stored checklist pathano tar sathe milto na.
+        $stored = is_array($latest->checklist)
+            ? $latest->checklist : [];
+        $sent = $this->normaliseChecklist($checklist, $task);
+        ksort($stored);
+        ksort($sent);
+        if ($stored !== $sent) {
+            return null;
+        }
+
+        return $latest->fresh(['task.assignee', 'reviewer']);
+    }
+
+    /**
      * Person quality stats. First-time-right = share of reviewed tasks
      * whose FIRST review was approved.
      *
@@ -205,7 +339,10 @@ class QualityService
                     ->orWhere('created_at', '<=', now()))
                 ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
                 ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
-                ->orderBy('created_at')->orderBy('id')->get();
+                // V146: null created_at age eshe FTR ulta
+                // hoto — null sobar pore.
+                ->orderByRaw('created_at IS NULL, created_at ASC, id ASC')
+                ->get();
 
             if ($reviews->isEmpty()) {
                 return $empty;
@@ -213,11 +350,18 @@ class QualityService
 
             $byTask = $reviews->groupBy('task_id');
             // V137: legacy 'Approved' count/FTR e porto na.
-            $normDecision = fn ($r) => strtolower(trim((string) $r->decision));
-            $firstApproved = $byTask->filter(
-                fn (Collection $taskReviews) => $taskReviews->first()
-                    && $normDecision($taskReviews->first()) === 'approved'
+            $normDecision = fn ($r) => \App\Support\TextGuard::statusKey((string) $r->decision);
+            // V149: first review unknown legacy hole pore
+            // approved/rework thakleo FTR theke task bad
+            // porto — first KNOWN decision tai FTR.
+            $firstKnown = $byTask->map(
+                fn (Collection $taskReviews) => $taskReviews->first(
+                    fn ($r) => in_array($normDecision($r),
+                        ['approved', 'rework'], true)));
+            $firstApproved = $firstKnown->filter(
+                fn ($r) => $r && $normDecision($r) === 'approved'
             )->count();
+            $knownFirst = $firstKnown->filter()->count();
             // V129: legacy 99/0 score average 99/5 dekhaito.
             $scores = $reviews->pluck('score')
                 ->filter(fn ($score) => $score !== null && $score >= 1 && $score <= 5);
@@ -228,9 +372,9 @@ class QualityService
                 'rework' => $reviews->filter(fn ($r) => $normDecision($r) === 'rework')->count(),
                 'rework_count' => $reviews->filter(fn ($r) => $normDecision($r) === 'rework')->count(),
                 'reviewed_tasks' => $byTask->count(),
-                'first_time_right_percent' => $byTask->isEmpty()
+                'first_time_right_percent' => $knownFirst === 0
                     ? null
-                    : round($firstApproved * 100 / $byTask->count(), 1),
+                    : round($firstApproved * 100 / $knownFirst, 1),
                 'average_score' => $scores->isEmpty() ? null : round((float) $scores->avg(), 2),
             ];
         } catch (\Throwable $e) {
@@ -244,9 +388,7 @@ class QualityService
     public function teamStatsTotal(): int
     {
         try {
-            return User::query()->whereNotNull('role')
-                ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))
-                ->count();
+            return $this->staffQuery()->count();
         } catch (\Throwable $e) {
             report($e);
 
@@ -258,8 +400,7 @@ class QualityService
     public function teamStats(): Collection
     {
         try {
-            $staff = User::query()->whereNotNull('role')
-                ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))
+            $staff = $this->staffQuery()
                 ->orderBy('name')->limit(100)->get();
         } catch (\Throwable $e) {
             report($e);
@@ -302,6 +443,12 @@ class QualityService
                 || (is_string($label) && ctype_digit($label));
             $isBoolValue = in_array($value,
                 ['0', '1', 0, 1, true, false], true);
+            // V156: id-key te non-bool value chupchap drop
+            // hoto — review ordhek record, keu janto na.
+            if ($task && $isIdKey && ! $isBoolValue) {
+                throw new \DomainException(
+                    'Checklist tick must be 0 or 1. Refresh the page, then review again.');
+            }
             if ($task && $isIdKey && $isBoolValue) {
                 // V120: onno task er / purono checklist id
                 // chupchap bad jeto — review ordhek record hoto.

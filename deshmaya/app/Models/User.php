@@ -42,6 +42,71 @@ class User extends Authenticatable implements FilamentUser
         ];
     }
 
+    /**
+     * V188: legacy role casing/space (' Sales_Manager ',
+     * 'sales manager') known role-i — canonical value ferot.
+     * Unknown hole jemon ache temon-i (strict compare fail).
+     */
+    public static function normalizeRoleValue($raw): ?string
+    {
+        if ($raw instanceof StaffRole) {
+            return $raw->value;
+        }
+        if (! is_string($raw)) {
+            return null;
+        }
+        // V190: NBSP/ZWSP variant ("sales\u{00A0}manager")
+        // ASCII trim/regex e known role hoto na — panel
+        // lockout + quote claimable hoye jeto.
+        $key = \App\Support\TextGuard::statusKey($raw);
+
+        return StaffRole::tryFrom($key)?->value ?? $raw;
+    }
+
+    /**
+     * V190: legacy role lekha (' Operation Manager ',
+     * 'sales-manager', NBSP variant) PHP te known role,
+     * kintu SQL where('role', canonical) te dhora porto
+     * na — self-approve guard bypass, picker theke hariye
+     * jawa, last-OM false block hoto. Team choto, tai
+     * candidate id PHP te normalize kore whereIn.
+     *
+     * @param  list<StaffRole|string>  $roles
+     */
+    public function scopeWithNormalizedRoles($query, array $roles)
+    {
+        $wanted = array_map(
+            fn ($role) => $role instanceof StaffRole
+                ? $role->value
+                : self::normalizeRoleValue((string) $role),
+            $roles);
+        $ids = static::query()->whereNotNull('role')
+            ->get(['id', 'role'])
+            ->filter(fn (User $user) => in_array(
+                self::normalizeRoleValue($user->rawRoleValue()),
+                $wanted, true))
+            ->pluck('id')->all();
+
+        return $query->whereIn(
+            $query->getModel()->getTable().'.id', $ids);
+    }
+
+    /** V142: legacy invalid role string enum cast e 500 dito. */
+    public function staffRole(): ?StaffRole
+    {
+        $raw = $this->getAttributes()['role'] ?? null;
+
+        return $raw instanceof StaffRole ? $raw
+            : StaffRole::tryFrom((string) self::normalizeRoleValue($raw));
+    }
+
+    public function rawRoleValue(): ?string
+    {
+        $raw = $this->getAttributes()['role'] ?? null;
+
+        return $raw instanceof StaffRole ? $raw->value : ($raw === null ? null : (string) $raw);
+    }
+
     public function canAccessPanel(Panel $panel): bool
     {
         // Deactivated accounts lose dashboard access immediately.
@@ -63,13 +128,13 @@ class User extends Authenticatable implements FilamentUser
             return true;
         }
 
-        return $this->role?->panelId() === $panel->getId();
+        return $this->staffRole()?->panelId() === $panel->getId();
     }
 
     /** Own dashboard path after the single /sync login. */
     public function dashboardPath(): string
     {
-        return match ($this->role?->panelId()) {
+        return match ($this->staffRole()?->panelId()) {
             'sales-manager' => '/sales',
             'business-development' => '/business-development',
             'quality-export' => '/quality-export',
@@ -138,13 +203,25 @@ class User extends Authenticatable implements FilamentUser
 
     public function isOperationManager(): bool
     {
-        return $this->role === StaffRole::OperationManager;
+        return $this->staffRole() === StaffRole::OperationManager;
+    }
+
+    /** V155: Viewer read-only (admin hole Viewer role eo write parbe). */
+    public function isReadOnlyViewer(): bool
+    {
+        return $this->staffRole() === StaffRole::Viewer && ! $this->is_admin;
     }
 
     /** Designation shown on the role card; falls back to the role label. */
     public function designationLabel(): string
     {
-        return $this->designation ?: ($this->role?->label() ?? 'Team Member');
+        // V188: whitespace/NBSP-only designation faka dekhato.
+        $designation = trim((string) $this->designation);
+
+        return $designation !== ''
+            && ! \App\Support\TextGuard::invisibleOnly($designation)
+            ? $this->designation
+            : ($this->staffRole()?->label() ?? 'Team Member');
     }
 
     /** Initials for the avatar fallback when no photo is set. */
@@ -169,8 +246,8 @@ class User extends Authenticatable implements FilamentUser
             return Arr::get($options, $key);
         }
 
-        $roleDefault = $this->role
-            ? config("dashboard.defaults.{$this->role->value}.{$key}")
+        $roleDefault = $this->staffRole()
+            ? config("dashboard.defaults.{$this->staffRole()->value}.{$key}")
             : null;
 
         return $roleDefault ?? $default;
@@ -197,8 +274,8 @@ class User extends Authenticatable implements FilamentUser
             return true;
         }
 
-        $roleItems = $this->role
-            ? config("dashboard.defaults.{$this->role->value}.sidebar.{$group}", [])
+        $roleItems = $this->staffRole()
+            ? config("dashboard.defaults.{$this->staffRole()->value}.sidebar.{$group}", [])
             : [];
 
         return $roleItems === '*' || (is_array($roleItems) && in_array($item, $roleItems, true));

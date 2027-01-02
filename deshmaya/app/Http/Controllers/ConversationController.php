@@ -28,7 +28,8 @@ class ConversationController extends Controller
             'body' => ['nullable', 'string', 'max:5000'],
             'is_urgent' => ['nullable', 'boolean'],
             'attachments' => ['nullable', 'array', 'max:5'],
-            'attachments.*' => ['file', 'max:10240'],
+            'attachments.*' => ['file', 'max:10240',
+                'mimes:jpg,jpeg,png,gif,webp,pdf,mp3,wav,ogg,m4a,webm,mp4,aac,doc,docx,xls,xlsx,txt,zip'],
         ]);
 
         // V97: access check er age file public disk e save hoto —
@@ -89,13 +90,19 @@ class ConversationController extends Controller
         }
 
         $validated = $request->validate([
-            'user_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')], // V134: soft-deleted id raw 404 na
+            // V154: JSON true/1.0 integer rule e 1 hoye jeto.
+            'user_id' => ['required', 'integer', \App\Support\TextGuard::integerValue(), \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')], // V134: soft-deleted id raw 404 na
         ]);
 
         // V120: role soriye neya / non-staff actor nijeo
         // direct thread khulte parbe na.
         if (! $conversations->isActiveStaff($request->user())) {
             return $this->fail($request, 'You do not have access to direct messages.', 403);
+        }
+        // V155: Viewer read-only — notun direct thread o khulbe
+        // na (admin exempt, V144 pattern).
+        if ($request->user()->isReadOnlyViewer()) {
+            return $this->fail($request, 'Viewer account is read-only.', 403);
         }
         $other = User::findOrFail($validated['user_id']);
         if ($other->id === $request->user()->id) {
@@ -116,7 +123,7 @@ class ConversationController extends Controller
         // V100: Sales/BD inbox lives in their own panel; sending
         // them to /operations was a 403 dead-end after tapping a
         // colleague's name.
-        $base = match ($request->user()->role?->panelId()) {
+        $base = match ($request->user()->staffRole()?->panelId()) {
             'sales-manager' => '/sales',
             'business-development' => '/business-development',
             'quality-export' => '/quality-export',
@@ -138,7 +145,7 @@ class ConversationController extends Controller
         $validated = $request->validate([
             'audience' => ['required', 'string', 'max:40'],
             'user_ids' => ['nullable', 'array', 'max:500'],
-            'user_ids.*' => ['integer', 'exists:users,id'],
+            'user_ids.*' => ['integer', \App\Support\TextGuard::integerValue(), 'exists:users,id'],
             // V139: ZWSP-only title blank announcement hoto.
             'title' => ['nullable', 'string', 'max:255', \App\Support\TextGuard::visible()],
             'body' => ['required', 'string', 'max:5000', \App\Support\TextGuard::visible()],
@@ -234,7 +241,7 @@ class ConversationController extends Controller
     public function convertToTask(Request $request, Message $message, ConversationService $conversations): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
-            'assigned_to' => ['required', 'integer', 'exists:users,id'],
+            'assigned_to' => ['required', 'integer', \App\Support\TextGuard::integerValue(), 'exists:users,id'],
             'due_at' => ['nullable', DateInput::moment()],
             // V139: ZWSP-only title blank task title hoto.
             'title' => ['nullable', 'string', 'max:255', \App\Support\TextGuard::visible()],

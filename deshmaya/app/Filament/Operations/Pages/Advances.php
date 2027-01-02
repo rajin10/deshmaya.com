@@ -6,6 +6,7 @@ use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
+use App\Enums\StaffRole;
 use App\Models\User;
 use App\Services\PayrollService;
 use Filament\Pages\Page;
@@ -46,17 +47,28 @@ class Advances extends Page
             ? \App\Support\Money::format($payroll->advanceOutstandingTotal()) : '';
         if ($this->isManager) {
             // V122: legacy is_active null staff o picker e (service sudhu false ke inactive dhore).
-            $this->staff = User::whereNotNull('role')->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))->orderBy('name')
+            // V150: role-null admin picker e chilo na, invalid
+            // role staff chilo kintu service reject korto.
+            // Admin ba valid StaffRole (Viewer shoho) sudhu.
+            // V190: legacy-role staff o picker e.
+            $this->staff = User::where(fn ($q) => $q
+                    ->where('is_admin', true)
+                    ->orWhere(fn ($staff) => $staff
+                        ->withNormalizedRoles(StaffRole::cases())))
+                ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))->orderBy('name')
                 ->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all();
         }
         $this->rows = $payroll->advancesFor($user)->map(fn ($a) => [
             'id' => $a->id,
-            'can_act' => $this->isManager && in_array($a->status, ['outstanding', 'partially'], true),
+            // V147: legacy ' Outstanding ' advance e cancel/
+            // adjust button lukiye thakto.
+            'can_act' => $this->isManager && in_array(
+                \App\Support\TextGuard::statusKey((string) $a->status), ['outstanding', 'partially'], true),
             'name' => $a->user?->name ?? '—',
             'amount' => \App\Support\Money::format($a->amount),
             'adjusted' => \App\Support\Money::format($a->adjusted_amount),
             'outstanding' => \App\Support\Money::format($a->outstanding()),
-            'status' => $a->status, 'reason' => $a->reason ?? '—',
+            'status' => \App\Support\TextGuard::statusKey((string) $a->status), 'reason' => $a->reason ?? '—',
             // given_at stored UTC; Dhaka date dekhate hobe, na hole
             // 1 tarikh sokaler advance ager month er sesh din dekhato.
             'given' => $a->given_at?->copy()->setTimezone('Asia/Dhaka')->format('d M Y') ?? '—',

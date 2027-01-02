@@ -42,6 +42,8 @@ class Announcements extends Page
     /** @var array<int, array<string, mixed>> */
     public array $items = [];
 
+    public int $itemsTotal = 0; // V187
+
     public function mount(ConversationService $conversations): void
     {
         $user = Auth::user();
@@ -52,6 +54,7 @@ class Announcements extends Page
             return;
         }
 
+        $this->itemsTotal = $conversations->announcementsCount($user);
         $this->items = $conversations->announcements($user)->map(fn ($m) => [
             'id' => $m->id,
             'title' => $m->conversation?->title,
@@ -60,6 +63,14 @@ class Announcements extends Page
             'urgent' => (bool) $m->is_urgent,
             'at' => $m->created_at?->copy()->setTimezone('Asia/Dhaka')->format('d M Y, g:i A'),
             'conversation_id' => $m->conversation_id,
+            // V180: attachment-only pinned broadcast faka card
+            // asto — inbox er moto file naam/link dekhano.
+            'attachments' => $m->attachments->map(fn ($a) => [
+                'name' => $a->original_name ?: basename($a->path),
+                'url' => $a->url(),
+                'is_image' => $a->isImage(),
+                'is_audio' => $a->isAudio(),
+            ])->all(),
         ])->all();
     }
 }

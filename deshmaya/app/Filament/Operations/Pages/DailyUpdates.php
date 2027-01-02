@@ -8,6 +8,7 @@ use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
 use App\Models\DailyUpdate;
+use App\Models\User;
 use App\Services\DailyUpdateService;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -67,6 +68,11 @@ class DailyUpdates extends Page
 
     public int $teamTotal = 0;
 
+    /** @var array<int, array<string, mixed>> */
+    public array $pendingOlder = [];
+
+    public int $pendingOlderTotal = 0;
+
     public function mount(DailyUpdateService $updates): void
     {
         $user = Auth::user();
@@ -104,11 +110,37 @@ class DailyUpdates extends Page
             $this->team = $updates->teamForDate()->map(fn (array $row) => [
                 'name' => $row['user']->name,
                 'designation' => $row['user']->designationLabel(),
-                'status' => $row['status'],
+                'status' => \App\Support\TextGuard::statusKey((string) $row['status']),
                 'submitted' => $row['submitted'],
                 'update' => $row['update'] ? $this->row($row['update']) : null,
             ])->all();
+            // V179: midnight par howa pending review.
+            $this->pendingOlderTotal = $updates->pendingOlderTotal();
+            $this->pendingOlder = $updates->pendingOlder()
+                ->map(fn (DailyUpdate $update) => [
+                    'name' => $update->user?->name,
+                    'designation' => $update->user?->designationLabel(),
+                    'update' => $this->row($update),
+                ])->all();
         }
+    }
+
+    protected function reviewerName(DailyUpdate $update): ?string
+    {
+        if ($update->reviewer) {
+            return $update->reviewer->name;
+        }
+        if (! $update->reviewed_by) {
+            return null;
+        }
+        try {
+            $gone = User::withTrashed()->find($update->reviewed_by, ['id', 'name']);
+        } catch (\Throwable $e) {
+            report($e);
+            $gone = null;
+        }
+
+        return $gone ? $gone->name.' (deleted)' : null;
     }
 
     protected function row(DailyUpdate $update): array
@@ -116,16 +148,27 @@ class DailyUpdates extends Page
         return [
             'id' => $update->id,
             'date' => $update->work_date?->format('d M Y'),
-            'status' => $update->status,
+            'work_date' => $update->work_date?->format('Y-m-d'),
+            // V147: legacy ' Submitted ' review form peto na.
+            'status' => \App\Support\TextGuard::statusKey((string) $update->status),
+            // V193: correction draft eo resubmit form dekhabe.
+            'correction_draft' => \App\Support\TextGuard::statusKey(
+                    (string) $update->status) === 'draft'
+                && $update->reviewed_by !== null,
             'status_label' => $update->statusLabel(),
             'plan' => $update->plan,
             'done' => $update->done,
             'blockers' => $update->blockers,
             'tomorrow' => $update->tomorrow,
             'review_note' => $update->review_note,
-            'reviewer' => $update->reviewer?->name,
+            // V183: reviewer relation withTrashed na —
+            // deleted reviewer er naam hariye "the Operation
+            // Manager" hoye jeto; naam + (deleted) rakho.
+            'reviewer' => $this->reviewerName($update),
             'submitted_at' => $update->submitted_at
                 ?->copy()->setTimezone('Asia/Dhaka')->format('g:i A'),
+            // V173: review stale-content stamp.
+            'stamp' => \App\Services\DailyUpdateService::contentStamp($update),
         ];
     }
 }

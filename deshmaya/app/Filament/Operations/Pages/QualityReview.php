@@ -79,17 +79,37 @@ class QualityReview extends Page
             'id' => $task->id,
             'title' => $task->title,
             'brief' => $task->brief,
-            'status' => $task->status,
-            'priority' => $task->priority,
+            // V184: legacy ' Submitted '/' High ' pill class
+            // ar label bhange dito — normalize kore dao.
+            'status' => \App\Support\TextGuard::statusKey((string) $task->status),
+            'priority' => \App\Support\TextGuard::statusKey((string) $task->priority),
             'assignee' => $task->assignee?->name,
+            // V166: assignee chole gele rework tar kachei
+            // fire jeto — page e flag, service e block.
+            // V177: Viewer/invalid-role assignee o ek-i flag.
+            'assignee_inactive' => $task->assigned_to !== null
+                && ($task->assignee === null
+                    || $task->assignee->trashed()
+                    || $task->assignee->is_active === false
+                    || (! $task->assignee->is_admin
+                        && ($task->assignee->staffRole() === null
+                            || $task->assignee->staffRole()
+                                === \App\Enums\StaffRole::Viewer))),
+            // V157: nijer task e QA form dead-end chilo.
+            'can_review' => (int) $task->assigned_to !== (int) $user->id,
             'designation' => $task->assignee?->designationLabel(),
             'submitted_at' => $task->submitted_at?->diffForHumans(),
+            'submitted_stamp' => $task->submitted_at?->toDateTimeString(),
             'proof_url' => safe_web_url($task->proof_url),
             'proof_note' => $task->proof_note,
             'proof_type' => $task->proof_type,
             'assets' => $task->assets->map(fn ($asset) => [
                 'type' => $asset->type, 'title' => $asset->title,
                 'url' => safe_web_url($asset->url), 'note' => $asset->note,
+                // V173: file asset download link.
+                'download_url' => filled($asset->path)
+                    ? route('tasks.asset-download', [$task->id, $asset->id])
+                    : null,
             ])->all(),
             'checklist' => $task->checklist->map(fn ($item) => [
                 // V118: id diye key (label e dot/duplicate thakte pare).
@@ -97,7 +117,8 @@ class QualityReview extends Page
                 'label' => $item->label, 'is_done' => (bool) $item->is_done,
             ])->all(),
             'past_reviews' => $task->qaReviews->map(fn ($review) => [
-                'decision' => $review->decision, 'score' => $review->score,
+                'decision' => \App\Support\TextGuard::statusKey((string) $review->decision),
+                'score' => $review->score,
                 'defect_reason' => $review->defect_reason,
                 // V122: note diye rework hole history te karon
                 // dekhato na — note save hoto, show hoto na.

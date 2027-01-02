@@ -10,6 +10,7 @@ use BackedEnum;
 use Carbon\Carbon;
 use Filament\Pages\Dashboard;
 use Filament\Support\Icons\Heroicon;
+use App\Support\QueryParam;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -32,7 +33,7 @@ class TeamDashboard extends Dashboard
 
     public bool $checkedIn = false;
 
-    public bool $onBreak = false;
+    public bool $checkedOut = false;
 
     public array $week = [];
 
@@ -61,41 +62,57 @@ class TeamDashboard extends Dashboard
         $user = Auth::user();
         $tz = 'Asia/Dhaka';
         $today = Carbon::now($tz)->startOfDay();
-        $this->date = request('date', $today->toDateString());
-        try {
-            $selected = Carbon::createFromFormat('Y-m-d', $this->date, $tz)->startOfDay();
-        } catch (\Throwable) {
-            $selected = $today;
-            $this->date = $today->toDateString();
+        // V140: ?date[]=x array hoye 500 hoto; strict Y-m-d
+        // na hole ajker date (2026-02-31 overflow o na).
+        $requested = QueryParam::string(request()->query('date'), $today->toDateString());
+        $selected = $today;
+        $this->date = $today->toDateString();
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $requested) === 1) {
+            try {
+                $parsed = Carbon::createFromFormat('Y-m-d', $requested, $tz)->startOfDay();
+                if ($parsed->format('Y-m-d') === $requested) {
+                    $selected = $parsed;
+                    $this->date = $requested;
+                }
+            } catch (\Throwable) {
+                // Fall back to today above.
+            }
         }
 
         $this->me = [
             'name' => $user->name,
             'first' => str($user->name)->before(' ')->toString(),
             'initials' => str($user->name)->explode(' ')->take(2)->map(fn ($p) => strtoupper(substr($p, 0, 1)))->implode(''),
-            'designation' => $user->designation,
+            'designation' => $user->designation ?: 'Team Member',
             'email' => $user->email,
             'phone' => $user->phone,
             'photo' => $user->photo_path ? asset('storage/'.$user->photo_path) : null,
         ];
 
-        $attendance = app(AttendanceService::class);
-        $session = $attendance->openSessionFor($user);
+        $session = app(AttendanceService::class)->openSessionFor($user);
         $this->checkedIn = (bool) $session?->isCheckedIn();
-        $this->onBreak = (bool) $session?->openBreak();
+        $this->checkedOut = (bool) ($session?->check_in_at && $session?->check_out_at);
 
-        // The office week runs Saturday through Friday.
+        // Saturday–Thursday week like the design, real assigned tasks.
         $start = $today->copy();
         while ($start->dayOfWeek !== Carbon::SATURDAY) {
             $start->subDay();
         }
-        for ($i = 0; $i < 7; $i++) {
+        for ($i = 0; $i < 6; $i++) {
             $day = $start->copy()->addDays($i);
+            // V149: future-created task week/day te asto;
+            // cancelled assigned e, submitted done e count
+            // hoto (SalesTools e done = approved only).
+            $notFuture = fn ($q) => $q->where(fn ($w) => $w
+                ->whereNull('created_at')->orWhere('created_at', '<=', now()));
             $assigned = Task::where('assigned_to', $user->id)
+                ->tap($notFuture)
+                ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." != 'cancelled'")
                 ->whereBetween('due_at', [$day->copy()->setTimezone('UTC'), $day->copy()->endOfDay()->setTimezone('UTC')])
                 ->count();
             $done = Task::where('assigned_to', $user->id)
-                ->whereIn('status', ['submitted', 'qa_review', 'approved'])
+                ->tap($notFuture)
+                ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." = 'approved'")
                 ->whereBetween('due_at', [$day->copy()->setTimezone('UTC'), $day->copy()->endOfDay()->setTimezone('UTC')])
                 ->count();
             $this->week[] = ['label' => $day->format('D'), 'assigned' => $assigned, 'done' => $done];
@@ -110,52 +127,63 @@ class TeamDashboard extends Dashboard
         }
 
         $dayTasks = Task::where('assigned_to', $user->id)
-            ->with(['assigner:id,name', 'assets', 'checklist'])
+            ->where(fn ($w) => $w->whereNull('created_at')
+                ->orWhere('created_at', '<=', now()))
             ->whereBetween('due_at', [$selected->copy()->setTimezone('UTC'), $selected->copy()->endOfDay()->setTimezone('UTC')])
             ->orderBy('due_at')->get();
         // Tasks without a due date still belong on today's list.
         if ($selected->isSameDay($today)) {
             $dayTasks = $dayTasks->concat(Task::where('assigned_to', $user->id)
-                ->with(['assigner:id,name', 'assets', 'checklist'])
-                ->whereNull('due_at')->whereNotIn('status', ['approved', 'cancelled'])->get());
+                ->where(fn ($w) => $w->whereNull('created_at')
+                    ->orWhere('created_at', '<=', now()))
+                ->whereNull('due_at')
+                ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." NOT IN ('approved','cancelled')")->get());
         }
-        $this->tasks = $dayTasks->map(fn (Task $t) => [
-            'id' => $t->id,
-            'name' => $t->title,
-            'brief' => $t->brief,
-            'assigned_at' => $t->assigned_at?->copy()->setTimezone($tz)->format('d M, h:i A'),
-            'assigned_by' => $t->assigner?->name,
-            'planned_start_at' => $t->planned_start_at?->copy()->setTimezone($tz)->format('d M, h:i A'),
-            'due_at' => $t->due_at?->copy()->setTimezone($tz)->format('d M, h:i A'),
-            'meta' => ucfirst((string) $t->priority).' priority'.($t->due_at ? ', due '.$t->due_at->copy()->setTimezone($tz)->format('d M, h:i A') : ''),
-            'priority' => ucfirst((string) $t->priority),
-            'status' => $t->status,
-            'label' => match ($t->status) {
-                'new', 'accepted', 'rework' => 'To do',
-                'in_progress', 'blocked' => 'In progress',
-                'submitted', 'qa_review' => 'Review',
-                'approved' => 'Done',
-                default => $t->statusLabel(),
-            },
-            'blocked_reason' => $t->blocked_reason,
-            'proof_url' => safe_web_url($t->proof_url),
-            'proof_path' => $t->proof_path,
-            'proof_note' => $t->proof_note,
-            'assets' => $t->assets->map(fn ($asset) => [
-                'title' => $asset->title,
-                'note' => $asset->note,
-                'url' => safe_web_url($asset->url),
-            ])->all(),
-            'checklist' => $t->checklist->map(fn ($item) => [
-                'label' => $item->label,
-                'is_done' => $item->is_done,
-            ])->all(),
-        ])->all();
+        // V140: legacy 'In_Progress' casing e blade proof/submit
+        // option lukiye dito — known status canonical pathao
+        // (RoleOverview V138 er motoi), unknown token.
+        $this->tasks = $dayTasks->map(function (Task $t) use ($tz) {
+            $norm = \App\Support\TextGuard::statusKey((string) $t->status);
+            $known = in_array($norm, Task::STATUSES, true);
+            // V148: legacy title/priority raw asto (RoleOverview
+            // te masked chilo) — bhag kora contact shoho sob
+            // displayed field eksathe maskSplitRow check.
+            $masked = \App\Support\ContactGuard::maskSplitRow(
+                ['title' => $t->title,
+                    'priority' => ucfirst((string) $t->priority),
+                    'status_label' => $t->statusLabel()],
+                ['title' => \App\Support\ContactGuard::maskText($t->title),
+                    'priority' => \App\Support\ContactGuard::mask(
+                        ucfirst((string) $t->priority)),
+                    'status_label' => \App\Support\ContactGuard::mask(
+                        $t->statusLabel())]);
+
+            return [
+                'id' => $t->id,
+                'name' => $masked['title'],
+                'meta' => ($masked['priority'] ?: 'Normal').' priority'.($t->due_at ? ', due '.$t->due_at->copy()->setTimezone($tz)->format('d M, h:i A') : ''),
+                'status' => $known ? $norm
+                    : \App\Support\ContactGuard::statusToken($t->status, Task::STATUSES),
+                'label' => match ($known ? $norm : null) {
+                    'new', 'accepted', 'rework' => 'To do',
+                    'in_progress', 'blocked' => 'In progress',
+                    'submitted', 'qa_review' => 'Review',
+                    'approved' => 'Done',
+                    default => $masked['status_label'],
+                },
+            ];
+        })->all();
+        // V149: bucket jog Total er soman hobe — cancelled
+        // Total e na, Done sudhu approved, baki Pending.
+        $statTasks = collect($this->tasks)
+            ->reject(fn ($t) => ($t['status'] ?? null) === 'cancelled');
+        $inProgress = $statTasks->where('label', 'In progress')->count();
+        $doneCount = $statTasks->where('label', 'Done')->count();
         $this->stats = [
-            ['Total', count($this->tasks)],
-            ['In progress', collect($this->tasks)->where('label', 'In progress')->count()],
-            ['Done', collect($this->tasks)->whereIn('label', ['Done', 'Review'])->count()],
-            ['Pending', collect($this->tasks)->where('label', 'To do')->count()],
+            ['Total', $statTasks->count()],
+            ['In progress', $inProgress],
+            ['Done', $doneCount],
+            ['Pending', max(0, $statTasks->count() - $inProgress - $doneCount)],
         ];
 
         $daily = DailyUpdate::where('user_id', $user->id)
@@ -165,7 +193,12 @@ class TeamDashboard extends Dashboard
             'done' => $daily?->done ?? '',
             'blockers' => $daily?->blockers ?? '',
             'tomorrow' => $daily?->tomorrow ?? '',
-            'status' => $daily?->status,
+            // V140: legacy 'Submitted' daily editable form
+            // dekhaito — canonical hole blade read-only kore.
+            'status' => in_array(\App\Support\TextGuard::statusKey((string) $daily?->status),
+                    ['draft', 'submitted', 'approved', 'needs_correction'], true)
+                ? \App\Support\TextGuard::statusKey((string) $daily->status)
+                : $daily?->status,
             'date_label' => $today->format('d F'),
         ];
         $this->filled = collect([$this->update['plan'], $this->update['done'], $this->update['blockers']])
@@ -182,7 +215,6 @@ class TeamDashboard extends Dashboard
             ->map(fn ($c) => [
                 'id' => $c->id,
                 'from' => $c->latestMessage->sender?->name ?? $c->displayTitle($user),
-                'from_is_employee' => $c->latestMessage->sender !== null,
                 'initial' => strtoupper(substr($c->latestMessage->sender?->name ?? 'T', 0, 1)),
                 'text' => $c->latestMessage->body,
                 'time' => $c->latestMessage->created_at?->copy()->setTimezone($tz)->format('h:i A'),

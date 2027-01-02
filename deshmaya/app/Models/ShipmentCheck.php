@@ -24,6 +24,7 @@ class ShipmentCheck extends Model
 
     public function doneBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'done_by');
+        // V157: actor soft-delete hole history te naam hariye jeto.
+        return $this->belongsTo(User::class, 'done_by')->withTrashed();
     }
 }

@@ -65,6 +65,10 @@ class TaskBoard extends Page
     /** @var array<int, array<string, mixed>> SOP templates for assign form */
     public array $templates = [];
 
+    public int $templatesTotal = 0; // V183
+
+    public int $peopleTotal = 0; // V186
+
     public function mount(TaskService $tasks): void
     {
         $user = Auth::user();
@@ -80,7 +84,9 @@ class TaskBoard extends Page
         // filter snapshot eo jeto na.
         $personFilter = $this->personFilter = $this->isManager
             ? QueryParam::int(request()->query('person')) : 0;
-        $statusFilter = QueryParam::string(request()->query('status'));
+        // V188: ?status=In_Progress casing e filter hariye jeto.
+        $statusFilter = \App\Support\TextGuard::statusKey(
+            QueryParam::string(request()->query('status')));
         $statusFilter = $this->statusFilter = in_array($statusFilter, Task::STATUSES, true)
             && $statusFilter !== 'cancelled' ? $statusFilter : '';
 
@@ -95,11 +101,16 @@ class TaskBoard extends Page
         }
 
         try {
+            // V147: legacy ' In_Progress '/' Cancelled ' status
+            // count e dhukto kintu kono column e dekhaito na.
             $query = Task::query()->with(['assignee'])->withCount('assets')
-                ->whereNotIn('status', ['cancelled'])
+                // V154: future-created task board e dekhaito.
+                ->where(fn ($w) => $w->whereNull('created_at')
+                    ->orWhere('created_at', '<=', now()))
+                ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." != 'cancelled'")
                 // V103: approved purono task 300 cap kheye notun open
                 // task lukiye dito — open age, approved pore.
-                ->orderByRaw("CASE WHEN status = 'approved' THEN 1 ELSE 0 END")
+                ->orderByRaw("CASE WHEN ".\App\Support\TextGuard::sqlStatusKey('status')." = 'approved' THEN 1 ELSE 0 END")
                 ->orderByRaw('due_at IS NULL, due_at ASC')->limit(300);
 
             if (! $this->isManager) {
@@ -108,7 +119,16 @@ class TaskBoard extends Page
                 $query->where('assigned_to', $personFilter);
             }
             if (in_array($statusFilter, Task::STATUSES, true)) {
-                $query->where('status', $statusFilter);
+                // V207: blank status mane new (V195) — ?status=new
+                // filter e blank task hariye jeto.
+                // V208: unknown legacy status ('pending_review')
+                // o new — count e dhukto, column/filter e na.
+                $query->where(fn ($w) => $w
+                    ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status').' = ?', [$statusFilter])
+                    ->when($statusFilter === 'new', fn ($w) => $w
+                        ->orWhereRaw(\App\Support\TextGuard::sqlStatusKey('status')
+                            .' NOT IN ('.implode(',', array_map(
+                                fn ($s) => "'{$s}'", Task::STATUSES)).')')));
             }
 
             // Count age (limit shoho count aggregate full total dey,
@@ -126,19 +146,44 @@ class TaskBoard extends Page
             ->map(fn (string $status) => [
                 'status' => $status,
                 'label' => ucwords(str_replace('_', ' ', $status)),
-                'tasks' => $all->where('status', $status)->map(fn (Task $task) => [
+                // V207: blank status count e dhukto kintu kono
+                // column ei asto na — blank mane new (V195).
+                // V208: unknown legacy status o New column e.
+                'tasks' => $all->filter(fn (Task $task) =>
+                    \App\Support\TextGuard::statusKey((string) $task->status) === $status
+                    || ($status === 'new'
+                        && ! in_array(\App\Support\TextGuard::statusKey(
+                            (string) $task->status), Task::STATUSES, true)))
+                    ->map(fn (Task $task) => [
                     'id' => $task->id,
-                    'status' => $task->status,
+                    'status' => $status,
                     'title' => $task->title,
                     'assignee' => $task->assignee?->name,
                     'assigned_to' => $task->assigned_to,
-                    'priority' => $task->priority,
+                    // V186: legacy ' High '/'URGENT' raw dekhaito,
+                    // edit select eo match korto na (MyTasks V185
+                    // er moto normalize). Hash er jonno raw alada
+                    // rakha — server DB raw diyei hash milay,
+                    // normalize korle stale guard bhul kore atkato.
+                    'priority' => \App\Support\TextGuard::statusKey((string) $task->priority),
+                    'priority_raw' => $task->priority,
                     'progress' => max(0, min(100, (int) $task->progress_percent)),
                     'due_label' => $task->due_at?->copy()->setTimezone('Asia/Dhaka')->format('d M, g:i A'),
                     'due_value' => $task->due_at?->copy()->setTimezone('Asia/Dhaka')->format('Y-m-d\TH:i'),
                     'overdue' => $task->isOverdue(),
                     'assets' => (int) $task->assets_count,
                     'blocked_reason' => $task->blocked_reason,
+                    // V173: submitted task er owner chole gele
+                    // Edit form khulbe (deadlock rework).
+                    'assignee_inactive' => $task->assigned_to !== null
+                        && ($task->assignee === null
+                            || $task->assignee->is_active === false
+                            // V193: Viewer owner holeo Edit form
+                            // khulbe (deadlock reassign).
+                            || (! $task->assignee->is_admin
+                                && ($task->assignee->staffRole() === null
+                                    || $task->assignee->staffRole()
+                                        === \App\Enums\StaffRole::Viewer))),
                 ])->values()->all(),
             ])->values()->all();
 
@@ -148,7 +193,12 @@ class TaskBoard extends Page
         }
 
         try {
-            $this->templates = TaskTemplate::query()->where('is_active', true)
+            // V183: cap-100 silent chilo — 101st template
+            // (name order e pore) picker e asto na, notice o
+            // chilo na; SopAssets er moto total bole dao.
+            $templateQuery = TaskTemplate::query()->where('is_active', true);
+            $this->templatesTotal = (clone $templateQuery)->count();
+            $this->templates = $templateQuery
                 ->orderBy('name')->limit(100)->get(['id', 'name'])
                 ->map(fn ($t) => ['id' => $t->id, 'name' => $t->name])->all();
         } catch (\Throwable $e) {
@@ -157,9 +207,22 @@ class TaskBoard extends Page
 
         try {
             // V122: legacy is_active null staff o picker e.
-            $this->people = User::query()->whereNotNull('role')->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))->orderBy('name')
-                ->limit(200)->get(['id', 'name', 'designation']) // V115
-                ->map(fn (User $p) => ['id' => $p->id, 'assignable' => true, 'name' => $p->name.($p->designation ? ' · '.$p->designation : '')])->all();
+            // V147: WorkIntake er moto assignable assertAssignable
+            // mirror — Viewer/invalid filter e thakbe, assign e na;
+            // role-null admin o list e.
+            // V186: cap-200 silent chilo — 201st manush assign/
+            // filter select e asto na, notice o chilo na.
+            $peopleQuery = User::query()
+                ->where(fn ($q) => $q->where('is_admin', true)->orWhereNotNull('role'))
+                ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'));
+            $this->peopleTotal = (clone $peopleQuery)->count();
+            $this->people = $peopleQuery->orderBy('name')
+                ->limit(200)->get(['id', 'name', 'designation', 'role', 'is_admin', 'is_active']) // V115
+                ->map(fn (User $p) => ['id' => $p->id,
+                    'assignable' => $p->is_active !== false && ($p->is_admin
+                        || ($p->staffRole() !== null
+                            && $p->staffRole() !== \App\Enums\StaffRole::Viewer)),
+                    'name' => $p->name.($p->designation ? ' · '.$p->designation : '')])->all();
         } catch (\Throwable $e) {
             report($e);
         }
@@ -179,8 +242,10 @@ class TaskBoard extends Page
                 // V125: filter-only person create/edit select eo
                 // assignable dekhato, submit e dead error.
                 $this->people[] = ['id' => $filtered->id, 'name' => $filtered->name,
-                    'assignable' => (bool) ($filtered->role || $filtered->is_admin)
-                        && $filtered->is_active !== false];
+                    'assignable' => $filtered->is_active !== false
+                        && ($filtered->is_admin
+                            || ($filtered->staffRole() !== null
+                                && $filtered->staffRole() !== \App\Enums\StaffRole::Viewer))];
             } else {
                 $this->personFilter = 0;
             }

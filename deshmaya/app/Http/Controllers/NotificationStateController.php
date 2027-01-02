@@ -30,30 +30,34 @@ class NotificationStateController extends Controller
                 // cap e badge kokhono clear hoto na).
                 $keys = $actions->forUser($user, 1000)['items']
                     ->pluck('key')->filter()->unique()->values();
-                foreach ($keys as $key) {
-                    NotificationState::updateOrCreate(
-                        ['user_id' => $user->id, 'notification_key' => $key],
-                        ['state' => NotificationState::READ]);
-                }
                 // V123: age thekei read row dirty hoy na bole
                 // updated_at purono thakto; porer mark-all e
                 // watermark egiye gele cap er baire read gula
                 // badge e abar fire asto. Sob marked key ek-i
                 // somoy e touch, watermark o sei somoy-i.
+                // V158: updateOrCreate race e ekshathe duita
+                // mark-read unique(user,key) te 500 dito. Ek
+                // upsert ei sob key + watermark, state/updated_at
+                // update hobe, created_at ager tai thakbe.
                 $now = now();
-                if ($keys->isNotEmpty()) {
-                    NotificationState::query()->where('user_id', $user->id)
-                        ->whereIn('notification_key', $keys->all())
-                        ->update(['updated_at' => $now]);
-                }
-
+                $rows = $keys->map(fn ($key) => [
+                    'user_id' => $user->id,
+                    'notification_key' => $key,
+                    'state' => NotificationState::READ,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->all();
                 // Watermark: badge cap er baire read count bujhbe.
-                NotificationState::updateOrCreate(
-                    ['user_id' => $user->id, 'notification_key' => '__all_read__'],
-                    ['state' => NotificationState::READ]);
-                NotificationState::query()->where('user_id', $user->id)
-                    ->where('notification_key', '__all_read__')
-                    ->update(['updated_at' => $now]);
+                $rows[] = [
+                    'user_id' => $user->id,
+                    'notification_key' => '__all_read__',
+                    'state' => NotificationState::READ,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+                NotificationState::upsert($rows,
+                    ['user_id', 'notification_key'],
+                    ['state', 'updated_at']);
 
                 return response()->json(['ok' => true, 'marked' => $keys->count()]);
             }
@@ -72,9 +76,16 @@ class NotificationStateController extends Controller
                     'message' => 'Notification not found. Refresh the page.'], 422);
             }
 
-            NotificationState::updateOrCreate(
-                ['user_id' => $user->id, 'notification_key' => $v['key']],
-                ['state' => $v['state']]);
+            // V158: single mark eo upsert — concurrent double
+            // tap e unique violation 500 na, sesh state-i thakbe.
+            $now = now();
+            NotificationState::upsert([[
+                'user_id' => $user->id,
+                'notification_key' => $v['key'],
+                'state' => $v['state'],
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]], ['user_id', 'notification_key'], ['state', 'updated_at']);
 
             return response()->json(['ok' => true, 'state' => $v['state']]);
         } catch (\Throwable $e) {

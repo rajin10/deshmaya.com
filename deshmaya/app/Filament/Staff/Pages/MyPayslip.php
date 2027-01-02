@@ -40,7 +40,7 @@ class MyPayslip extends Page
         // V138: inactive staff purono session e payslip/profile
         // dekhte parto (BdMarket V123 er motoi guard).
         return (bool) $user && $user->is_active !== false
-            && ($user->is_admin || $user->role !== null);
+            && ($user->is_admin || $user->staffRole() !== null);
     }
 
     public function mount(): void
@@ -54,29 +54,71 @@ class MyPayslip extends Page
         // dekhar kono poth chilo na — show more dao.
         $this->showAllPayslips = \App\Support\QueryParam::string(
             request()->query('payslips')) === 'all';
-        // V110: 24 cap silent chilo.
-        $this->payslipsTotal = Payslip::query()
-            ->where('user_id', $user->id)
-            ->whereRaw("LOWER(TRIM(status)) IN ('approved','released','held')")->count();
         // Own rows only; draft numbers can still change, so hide drafts.
-        // V112: id order e pore banano purono masher slip
-        // notun masher upore asto. Month onujayi sajao.
-        $this->payslips = Payslip::query()
+        // V157: twin run (2026-11 + 2026/11) e ek-i month er
+        // payslip duibar asto, total o 2 — Salary page/export
+        // V155 dedupe korleo ei page bypass korto. Month proti
+        // ekta: released > approved > held, tarpor notun id.
+        $allSlips = Payslip::query()
             ->where('user_id', $user->id)
-            ->whereRaw("LOWER(TRIM(status)) IN ('approved','released','held')")
+            ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." IN ('approved','released','held')")
             ->with('run')
-            ->orderByDesc(\App\Models\PayrollRun::query()
-                ->select('month')
-                ->whereColumn('payroll_runs.id', 'payslips.payroll_run_id'))
-            ->orderByDesc('id')->limit($this->showAllPayslips ? 120 : 24)->get()
+            ->orderByDesc('id')->get();
+        $monthKey = function (?string $month): ?string {
+            // V216: Bengali/fullwidth/tab month local regex e
+            // porto na — twin payslip duibar asto. Age shared
+            // monthKey fold, tarpor ulta format.
+            $folded = \App\Support\TextGuard::monthKey($month);
+            if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $folded)) {
+                return $folded;
+            }
+            $value = trim((string) $month);
+            if (preg_match('/^(\d{4})[-\/.](\d{1,2})$/', $value, $m)
+                && (int) $m[2] >= 1 && (int) $m[2] <= 12) {
+                return $m[1].'-'.str_pad($m[2], 2, '0', STR_PAD_LEFT);
+            }
+            if (preg_match('/^(\d{1,2})[-\/.](\d{4})$/', $value, $m)
+                && (int) $m[1] >= 1 && (int) $m[1] <= 12) {
+                return $m[2].'-'.str_pad($m[1], 2, '0', STR_PAD_LEFT);
+            }
+
+            return null;
+        };
+        $slipRank = ['released' => 3, 'approved' => 2, 'held' => 1];
+        $chosen = [];
+        foreach ($allSlips as $slip) {
+            $key = $monthKey($slip->run?->month);
+            if ($key === null) {
+                $chosen['row-'.$slip->id] = $slip;
+                continue;
+            }
+            $rank = $slipRank[\App\Support\TextGuard::statusKey((string) $slip->status)] ?? 0;
+            $current = $chosen[$key] ?? null;
+            $currentRank = $current
+                ? ($slipRank[\App\Support\TextGuard::statusKey((string) $current->status)] ?? 0) : -1;
+            if (! $current || $rank > $currentRank) {
+                $chosen[$key] = $slip;
+            }
+        }
+        $deduped = collect(array_values($chosen))
+            ->sortByDesc(fn (Payslip $slip) => [
+                $monthKey($slip->run?->month) ?? '',
+                $slip->id,
+            ])->values();
+        // V110: 24 cap silent chilo.
+        $this->payslipsTotal = $deduped->count();
+        $this->payslips = $deduped
+            ->take($this->showAllPayslips ? 120 : 24)
             ->map(fn (Payslip $slip) => [
                 // V114: raw "2026-12" na, "Dec 2026"; held/
                 // approved paid mone hoto — clear label.
                 // V122: legacy vul month (2026-13/garbage)
                 // payslip page crash ba vul month dekhato.
                 'month' => $slip->run?->month
-                    ? (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $slip->run->month) === 1
-                        ? \Carbon\Carbon::createFromFormat('!Y-m', $slip->run->month)
+                    ? ($monthKey($slip->run->month) !== null
+                        // Day 01 pin: 'Y-m' alone fills in today,
+                        // so on the 31st Nov overflowed into Dec.
+                        ? \Carbon\Carbon::createFromFormat('Y-m-d', $monthKey($slip->run->month).'-01')
                             ->format('M Y')
                         // V124: legacy vul month e phone/email
                         // thakle heading e raw beriye jeto.
@@ -84,8 +126,8 @@ class MyPayslip extends Page
                     : null,
                 'status' => ucfirst((string) $slip->status),
                 // V133: legacy 'Released'/'Held' casing e label/pill bhul hoto.
-                'status_key' => strtolower(trim((string) $slip->status)),
-                'paid_label' => match (strtolower(trim((string) $slip->status))) {
+                'status_key' => \App\Support\TextGuard::statusKey((string) $slip->status),
+                'paid_label' => match (\App\Support\TextGuard::statusKey((string) $slip->status)) {
                     'released' => 'Released — paid.',
                     'held' => 'Held — not paid yet. Ask OM.',
                     default => 'Approved — payment pending.',

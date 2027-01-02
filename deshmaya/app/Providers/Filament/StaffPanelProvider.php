@@ -67,8 +67,9 @@ abstract class StaffPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Green,
             ])
-            // Keep staff and operations dashboards in light mode.
-            ->darkMode(false)
+            // Dark mode is Filament native (user-menu switcher, stored
+            // by Filament as localStorage "theme"); light by default.
+            ->darkMode()
             ->defaultThemeMode(ThemeMode::Light)
             ->login(\App\Filament\Auth\SyncRedirectLogin::class)
             ->passwordReset()
@@ -183,12 +184,11 @@ abstract class StaffPanelProvider extends PanelProvider
                     if ($notifItems === '') { $notifItems = '<span class="dm-notif-empty">No new notification</span>'; }
                     $avatar = ($mediaType === 'video' && $mediaUrl)
                         ? '<video src="'.e($mediaUrl).'"'.($photoUrl ? ' poster="'.e($photoUrl).'"' : '').' muted loop autoplay playsinline aria-hidden="true"></video>'
-                        : ($photoUrl ? '<img src="'.e($photoUrl).'" alt="">' : '<span class="dm-gh-initials">'.e($user->initials()).'</span>');
+                        : ($photoUrl ? '<img src="'.e($photoUrl).'" alt="">' : '<span>'.e($user->initials()).'</span>');
                     $notifLabel = $notifTotal > 0 ? 'Notifications, '.$notifTotal.' unread' : 'Notifications, no new';
-                    $designationIcon = '<svg class="dm-gh-designation-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></svg>';
                     return new HtmlString(
                         '<header class="dm-global-header" style="--dm-glass:'.$glass.'">'
-                        .'<span class="dm-gh-profile"><a class="dm-gh-avatar" href="'.$home.'" style="--dm-avatar-ring:'.e($ring).'">'.$avatar.'<i></i></a><span class="dm-gh-meta"><strong><a href="'.$home.'">'.e($displayName).'</a></strong><small>'.$designationIcon.'<span class="dm-gh-designation">'.e(mb_strtoupper($displayRole)).'</span><a class="dm-gh-company" href="https://deshmaya.com" target="_blank" rel="noopener noreferrer" aria-label="Visit DeshMaya website (opens in new tab)">at DeshMaya</a></small></span></span>'
+                        .'<a class="dm-gh-profile" href="'.$home.'"><span class="dm-gh-avatar" style="border-color:'.e($ring).'">'.$avatar.'<i></i></span><span class="dm-gh-meta"><strong>'.e($displayName).'</strong><small>'.e(mb_strtoupper($displayRole)).' · Desh Maya</small></span></a>'
                         .'<span class="dm-notif-wrap"><button type="button" class="dm-gh-btn" aria-label="'.e($notifLabel).'" aria-haspopup="true" aria-expanded="false" aria-controls="dm-notif-pop" onclick="dmToggle(this,\'dm-notif-pop\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7M10 20a2 2 0 0 0 4 0"/></svg>'.($notifTotal > 0 ? '<i class="dm-badge-point" data-total="'.$notifTotal.'">'.$notifTotal.'</i>' : '').'</button><span class="dm-notif-pop" id="dm-notif-pop" role="region" aria-label="Notifications"><strong>Notifications</strong><small class="dm-notif-hint">Swipe or tap Read / Working</small>'.($notifTotal > 0 ? '<button type="button" class="dm-notif-markall" data-act-all="read">Mark all read</button>' : '').$notifItems.'<a class="dm-notif-all" href="'.$seeAllUrl.'">See all</a></span></span>'
                         .'</header>'
                         .'<nav class="dm-footer" aria-label="Quick navigation">'
@@ -203,18 +203,22 @@ abstract class StaffPanelProvider extends PanelProvider
 var NOTIF_URL='.json_encode(route('notifications.state')).';var CSRF='.json_encode(csrf_token()).';
 var HOME='.json_encode($home).';var TASKS='.json_encode($tasksUrl).';var INBOX='.json_encode($inboxUrl).';
 var st='.json_encode($notifStates, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT).';
-function postState(payload){try{fetch(NOTIF_URL,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","X-CSRF-TOKEN":CSRF},body:JSON.stringify(payload),keepalive:true}).catch(function(){});}catch(e){}}
+function postState(payload){try{return fetch(NOTIF_URL,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","X-CSRF-TOKEN":CSRF},body:JSON.stringify(payload),keepalive:true}).then(function(r){return r.ok;}).catch(function(){return false;});}catch(e){return Promise.resolve(false);}}
+function notifError(){var pop=document.getElementById("dm-notif-pop");if(!pop)return;var err=pop.querySelector(".dm-notif-error");if(!err){err=document.createElement("span");err.className="dm-notif-error";err.setAttribute("role","alert");pop.insertBefore(err,pop.querySelector(".dm-notif-all"));}err.textContent="Not saved. Try again.";}
 var badge=document.querySelector(".dm-badge-point");
 var badgeN=badge?(parseInt(badge.dataset.total||"0",10)||0):0;
 var notifBtn=document.querySelector(".dm-gh-btn");
 function updateBadge(){if(badge){badge.textContent=badgeN;badge.style.display=badgeN?"":"none";}
 if(notifBtn)notifBtn.setAttribute("aria-label",badgeN>0?"Notifications, "+badgeN+" unread":"Notifications, no new");}
 function refreshNotifEmpty(){var pop=document.getElementById("dm-notif-pop");if(!pop)return;var visible=0;pop.querySelectorAll(".dm-notif-row").forEach(function(r){if(r.style.display!=="none")visible++;});var empty=pop.querySelector(".dm-notif-empty");var ma2=pop.querySelector("[data-act-all]");var hint=pop.querySelector(".dm-notif-hint");var none=badgeN<=0&&visible===0;if(none&&!empty){empty=document.createElement("span");empty.className="dm-notif-empty";empty.textContent="No new notification";pop.insertBefore(empty,pop.querySelector(".dm-notif-all"));}if(empty)empty.style.display=none?"":"none";if(ma2)ma2.style.display=badgeN<=0?"none":"";if(hint)hint.style.display=none?"none":"";}
-function setState(row,state,post){var k=row.dataset.key;var was=st[k];st[k]=state;
+function applyState(row,state){var k=row.dataset.key;var was=st[k];st[k]=state;
 row.classList.toggle("dm-read",state==="read");row.classList.toggle("dm-working",state==="working");
 row.style.display=state==="read"?"none":"";
 if(state==="read"&&was!=="read"&&badgeN>0)badgeN--;
-updateBadge();refreshNotifEmpty();if(post!==false)postState({key:k,state:state});}
+if(state!=="read"&&was==="read")badgeN++;
+updateBadge();refreshNotifEmpty();}
+function setState(row,state,post){var k=row.dataset.key;var was=st[k];var badgeWas=badgeN;applyState(row,state);
+if(post!==false)postState({key:k,state:state}).then(function(ok){if(!ok&&st[k]===state){applyState(row,was||"");badgeN=badgeWas;updateBadge();refreshNotifEmpty();notifError();}});}
 document.querySelectorAll(".dm-notif-row").forEach(function(row){
 row.querySelectorAll("[data-act]").forEach(function(btn){btn.addEventListener("click",function(){setState(row,btn.dataset.act);});});
 var x=0,y=0,swiped=false;
@@ -225,9 +229,10 @@ row.addEventListener("touchcancel",function(){swiped=false;row.style.transition=
 row.addEventListener("click",function(e){if(swiped){e.preventDefault();swiped=false;}});});
 updateBadge();refreshNotifEmpty();
 var ma=document.querySelector("[data-act-all]");
-if(ma){ma.addEventListener("click",function(){postState({all:true,state:"read"});
-document.querySelectorAll(".dm-notif-row").forEach(function(row){setState(row,"read",false);});
-badgeN=0;updateBadge();refreshNotifEmpty();});}
+if(ma){ma.addEventListener("click",function(){var rows=Array.prototype.slice.call(document.querySelectorAll(".dm-notif-row"));var before=rows.map(function(row){return st[row.dataset.key]||"";});var badgeWas=badgeN;
+rows.forEach(function(row){setState(row,"read",false);});
+badgeN=0;updateBadge();refreshNotifEmpty();
+postState({all:true,state:"read"}).then(function(ok){if(!ok){rows.forEach(function(row,i){applyState(row,before[i]);});badgeN=badgeWas;updateBadge();refreshNotifEmpty();notifError();}});});}
 function closeAll(){window.__dmLastToggle=null;["dm-notif-pop","dm-bottom-sheet","dm-fab-menu"].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.remove("dm-open");});
 var help=document.getElementById("dm-shortcut-help");if(help)help.hidden=true;
 document.querySelectorAll("[aria-controls]").forEach(function(b){if(["dm-notif-pop","dm-bottom-sheet","dm-fab-menu"].indexOf(b.getAttribute("aria-controls"))>-1)b.setAttribute("aria-expanded","false");});}
@@ -245,7 +250,8 @@ var langBtn=document.getElementById("dm-lang-toggle");
 if(langBtn){langBtn.setAttribute("aria-label",lang==="bn"?"Switch to English":"Switch to Bangla");
 langBtn.addEventListener("click",function(){lang=lang==="bn"?"en":"bn";applyLang(lang);
 langBtn.setAttribute("aria-label",lang==="bn"?"Switch to English":"Switch to Bangla");});}
-}
+var darkBtn=document.getElementById("dm-dark-toggle");
+if(darkBtn)darkBtn.setAttribute("aria-pressed",document.documentElement.classList.contains("dark")?"true":"false");}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",dmWireMenu);else dmWireMenu();
 /* Keyboard: g then h/t/i, ? help, Esc close. Never while typing. */
 var gAt=0;
@@ -266,7 +272,7 @@ if(k==="h"){location.href=HOME;}else if(k==="t"){location.href=TASKS;}else if(k=
                             ? '<a href="'.url('/operations/assign-board').'" data-en="Create task" data-bn="কাজ তৈরি">Create task</a><a href="'.url('/operations/action-centre').'" data-en="Action Centre" data-bn="অ্যাকশন সেন্টার">Action Centre</a><a href="'.url('/operations/work-intake').'" data-en="Work Intake" data-bn="কাজের তালিকা">Work Intake</a><a href="'.url('/operations/employees').'" data-en="Employees" data-bn="কর্মী">Employees</a><a href="'.url('/operations/attendance').'" data-en="Attendance" data-bn="উপস্থিতি">Attendance</a><a href="'.url('/operations/payments').'" data-en="Payments" data-bn="পেমেন্ট">Payments</a><a href="'.url('/operations/salary-payroll').'" data-en="Salary" data-bn="বেতন">Salary</a><a href="'.url('/operations/reports').'" data-en="Reports" data-bn="রিপোর্ট">Reports</a><a href="'.url('/operations/identity-branding').'" data-en="Settings" data-bn="সেটিংস">Settings</a>'
                             : '<a href="'.$home.'" data-en="Home" data-bn="হোম">Home</a>'.($isOm ? '<a href="'.url('/operations/my-tasks').'">My tasks</a>' : '<a href="'.$roleUrl.'">'.$roleLabel.'</a>').'<a href="'.$inboxUrl.'" data-en="Inbox" data-bn="ইনবক্স">Inbox</a><a href="'.url($base.'/daily-updates').'" data-en="Daily update" data-bn="দৈনিক আপডেট">Daily update</a><a href="'.$tasksUrl.'" data-en="My tasks" data-bn="আমার কাজ">My tasks</a><a href="'.$checkinUrl.'" data-en="Attendance" data-bn="উপস্থিতি">Attendance</a>')
                         .'<button type="button" id="dm-lang-toggle">বাংলা / English</button>'
-                        .'<form method="POST" action="'.url($base.'/logout').'"><input type="hidden" name="_token" value="'.csrf_token().'"><button type="submit">Sign out</button></form></div>'
+                        .'<button type="button" id="dm-dark-toggle" aria-pressed="false" data-en="Dark mode" data-bn="ডার্ক মোড" onclick="var d=document.documentElement.classList.toggle(\'dark\');this.setAttribute(\'aria-pressed\',d?\'true\':\'false\');try{localStorage.setItem(\'theme\',d?\'dark\':\'light\');localStorage.removeItem(\'dmDark\')}catch(e){}">Dark mode</button><form method="POST" action="'.url($base.'/logout').'"><input type="hidden" name="_token" value="'.csrf_token().'"><button type="submit">Sign out</button></form></div>'
                         .'<div class="dm-fab-wrap"><div class="dm-fab-menu" id="dm-fab-menu" role="region" aria-label="Quick actions">'
                         .($isOmUser
                             ? '<a href="'.url('/operations/assign-board').'">+ Create task</a><a href="'.url('/operations/attendance').'">◷ Check-in</a>'

@@ -54,8 +54,14 @@ class SystemHealth extends Page
         }
         // V124: storage name e faka file thakleo green chilo —
         // directory hishebe kaj korte hobe.
-        $this->checks[] = ['label' => 'Storage link (public/storage)', 'ok' => is_dir(public_path('storage')),
-            'note' => 'Created by deploy script; needed for uploaded identity/task files'];
+        // V146: directory thaklei green chilo — read-only
+        // hole upload fail korto. Writable o lagbe.
+        $storageOk = is_dir(public_path('storage'))
+            && is_writable(storage_path('app/public'));
+        $this->checks[] = ['label' => 'Storage link (public/storage)', 'ok' => $storageOk,
+            'note' => $storageOk
+                ? 'Linked and writable for uploaded identity/task files'
+                : 'Missing or not writable — uploads will fail'];
         // V43: real checks, not just config names.
         $queue = (string) config('queue.default', 'sync');
         $queueOk = true; $queueNote = $queue;
@@ -89,7 +95,9 @@ class SystemHealth extends Page
         $this->checks[] = ['label' => 'App environment', 'ok' => app()->environment('production') && ! config('app.debug'),
             'note' => app()->environment().' · debug '.(config('app.debug') ? 'ON (turn off in production)' : 'off')];
         // V103: hardcoded green check bad — proman chara OK bola jabe na.
-        $this->checks[] = ['label' => 'Deploy workflow', 'ok' => app()->environment('production'),
-            'note' => 'Push to main runs tests, then deploy; last deploy time ekhane proman hoy na'];
+        // V146: production manei deploy ok na — failed/stale
+        // deploy eo green dekhaito. Proman na thakle OK na.
+        $this->checks[] = ['label' => 'Deploy workflow', 'ok' => false,
+            'note' => 'Not verified here — check the latest GitHub Actions deploy run'];
     }
 }

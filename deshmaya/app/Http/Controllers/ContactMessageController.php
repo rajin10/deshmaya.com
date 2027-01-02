@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreContactMessageRequest;
 use App\Models\ContactMessage;
+use App\Services\ServerTrackingService;
 use App\Services\SubmissionNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Cache;
@@ -35,28 +36,18 @@ class ContactMessageController extends Controller
         // row guard quote form er motoi.
         // V127: phone format/email case variant e duplicate
         // hoto — canonical key quote form er moto.
-        $phoneKey = function ($value): ?string {
-            if (! filled($value)) {
-                return null;
-            }
-            $digits = preg_replace('/\D+/', '',
-                \App\Support\ContactGuard::normalize((string) $value));
-            $digits = str_starts_with($digits, '00')
-                ? substr($digits, 2) : $digits;
-            if (preg_match('/^8801[3-9]\d{8}$/', $digits)) {
-                return '0'.substr($digits, 3);
-            }
-
-            return $digits;
-        };
+        // V166: shared PhoneKey — quote/contact/button
+        // ek-i canonical hisab (Gulf bare local shoho).
+        $phoneKey = fn ($value, $country = null): ?string =>
+            \App\Support\PhoneKey::canonical($value, $country);
         // V130: quote form er motoi case/space variant o
         // ek-i lock key (subject products thekei ashe).
         $lockData = [
             'name' => \App\Support\TextGuard::normKey($data['name']),
             'company' => \App\Support\TextGuard::normKey($data['company']),
-            'country' => \App\Support\TextGuard::normKey($data['country']),
-            'email' => mb_strtolower(trim((string) $data['email'])),
-            'phone' => $phoneKey($data['phone'] ?? null),
+            'country' => \App\Support\TextGuard::countryKey($data['country']), // V166 alias
+            'email' => \App\Support\TextGuard::emailKey((string) $data['email']),
+            'phone' => $phoneKey($data['phone'] ?? null, $data['country'] ?? null),
             'products' => \App\Support\TextGuard::normKey($data['products'] ?? null),
             'message' => \App\Support\TextGuard::normKey($data['message']),
         ];
@@ -67,25 +58,32 @@ class ContactMessageController extends Controller
         )->block(5, function () use ($data, $request, $phoneKey) {
             // V130: text field normKey diye PHP te milano.
             $duplicate = ContactMessage::query()
-                ->whereRaw('LOWER(email) = ?', [mb_strtolower($data['email'])])
+                // V159: quote form er motoi padded
+                // legacy email/phone duplicate miss.
+                ->whereRaw(\App\Support\TextGuard::sqlEmailKey('email').' = ?',
+                    [\App\Support\TextGuard::emailKey((string) $data['email'])])
                 ->when(! filled($data['phone'] ?? null),
-                    fn ($q) => $q->whereNull('phone'))
+                    fn ($q) => $q->where(fn ($w) => $w
+                        ->whereNull('phone')
+                        ->orWhereRaw("TRIM(phone) = ''")))
                 ->where('created_at', '>=', now()->subMinutes(10))
                 ->where('created_at', '<=', now())
-                ->get(['name', 'company', 'country', 'products', 'message', 'phone'])
+                ->get(['name', 'company', 'country', 'products', 'message', 'phone', 'status'])
+                // V157: replied message notun resubmit kheye felto.
                 ->contains(fn ($row) =>
+                    \App\Support\TextGuard::statusKey((string) $row->status) !== 'replied' &&
                     \App\Support\TextGuard::normKey($row->name)
                         === \App\Support\TextGuard::normKey($data['name'])
                     && \App\Support\TextGuard::normKey($row->company)
                         === \App\Support\TextGuard::normKey($data['company'])
-                    && \App\Support\TextGuard::normKey($row->country)
-                        === \App\Support\TextGuard::normKey($data['country'])
+                    && \App\Support\TextGuard::countryKey($row->country)
+                        === \App\Support\TextGuard::countryKey($data['country'])
                     && \App\Support\TextGuard::normKey($row->products)
                         === \App\Support\TextGuard::normKey($data['products'] ?? null)
                     && \App\Support\TextGuard::normKey($row->message)
                         === \App\Support\TextGuard::normKey($data['message'])
-                    && (! filled($data['phone'] ?? null)
-                        || $phoneKey($row->phone) === $phoneKey($data['phone'])));
+                    && $phoneKey($row->phone, $row->country)
+                        === $phoneKey($data['phone'] ?? null, $data['country'] ?? null));
             if ($duplicate) {
                 return false;
             }
@@ -114,6 +112,8 @@ class ContactMessageController extends Controller
 
         // V128: quote form er motoi — notification fail holeo
         // message save thakbe, buyer thank-you pabe.
+        // V201 server-side lead event (default off, fail-open).
+        app(ServerTrackingService::class)->contactSubmitted($request, $data);
         try {
             $notifier->notify($notifier->recipient(),
                 'contact message', $data);

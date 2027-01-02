@@ -2,9 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\StaffRole;
 use App\Models\AttendanceBreak;
-use App\Models\AttendanceInterval;
 use App\Models\AttendanceSession;
+use App\Models\LeaveRequest;
 use App\Models\User;
 use App\Support\Audit;
 use Carbon\Carbon;
@@ -26,6 +27,9 @@ use Illuminate\Support\Facades\Schema;
  */
 class AttendanceService
 {
+    /** V157: correction fail er clear karon controller er jonno. */
+    public ?string $lastCorrectionError = null;
+
     public function timezone(): string
     {
         return (string) config('dashboard.attendance.timezone', 'Asia/Dhaka');
@@ -35,8 +39,7 @@ class AttendanceService
     {
         try {
             return Schema::hasTable('attendance_sessions')
-                && Schema::hasTable('attendance_breaks')
-                && Schema::hasTable('attendance_intervals');
+                && Schema::hasTable('attendance_breaks');
         } catch (\Throwable $e) {
             return false;
         }
@@ -72,7 +75,7 @@ class AttendanceService
             return AttendanceSession::query()
                 ->where('user_id', $user->id)
                 ->whereDate('work_date', $this->workDate())
-                ->with(['breaks', 'intervals'])
+                ->with('breaks')
                 ->first();
         } catch (\Throwable $e) {
             report($e);
@@ -81,89 +84,145 @@ class AttendanceService
         }
     }
 
-    /** Start a new work interval, or return the already-open interval. */
+    /**
+     * Check in for today. Idempotent: a second check-in returns the
+     * existing session unchanged. Instant presence touch included.
+     */
     public function checkIn(User $user, ?string $note = null): ?AttendanceSession
     {
         if (! $this->available()) {
             return null;
         }
 
-        $open = $this->openSessionFor($user);
-        if ($open?->isCheckedIn()
-            && $open->work_date?->toDateString() !== $this->workDate()) {
-            return $open;
-        }
-
-        $started = false;
         try {
-            $session = DB::transaction(function () use ($user, $note, &$started): AttendanceSession {
-                $session = AttendanceSession::query()
+            // V174: check-in atomic chilo na — payroll assert
+            // transaction er baire, existing row lock chara
+            // update hoto, create eo transaction chilo na.
+            // Ekshathe duita check-in (ba leave approve) race
+            // e stale row diye check_in_at/break muche jeto.
+            // User row age lock (leave decide er lockSubject
+            // order-i: user -> session), tarpor fresh row
+            // porei siddhanto; payroll assert o vitore.
+            $checkedIn = false;
+            $session = DB::transaction(function () use ($user, $note, &$checkedIn) {
+                User::whereKey($user->id)->lockForUpdate()->first();
+                $existing = AttendanceSession::query()
                     ->where('user_id', $user->id)
                     ->whereDate('work_date', $this->workDate())
-                    ->with(['breaks', 'intervals'])
-                    ->lockForUpdate()
-                    ->first();
+                    ->lockForUpdate()->first();
 
-                if (! $session) {
-                    $session = AttendanceSession::query()->create([
-                        'user_id' => $user->id,
-                        'work_date' => $this->workDate(),
-                        'status' => AttendanceSession::PRESENT,
-                    ])->load(['breaks', 'intervals']);
+                // Ager din er session khola thakle notun din shuru hobe
+                // na — age oi session check-out korte hobe, na hole
+                // khola session hariye jay. Khola session tai ferot.
+                $open = $this->openSessionFor($user);
+                if ($open?->isCheckedIn()
+                    && $open->work_date?->toDateString() !== $this->workDate()) {
+                    return $open;
                 }
 
-                if (strtolower(trim((string) $session->status)) === AttendanceSession::LEAVE
-                    && ! $session->check_in_at) {
-                    return $session;
+                if ($existing?->check_in_at && ! $existing->check_out_at) {
+                    return $existing;
+                }
+                // V129: leave row check-in diye overwrite hobe na.
+                if ($existing
+                    && \App\Support\TextGuard::statusKey((string) $existing->status) === 'leave') {
+                    return $existing;
                 }
 
-                $this->ensureIntervalHistory($session);
-                $openInterval = $session->intervals
-                    ->first(fn (AttendanceInterval $interval): bool => $interval->check_out_at === null);
-                if ($openInterval) {
-                    $session->check_out_at = null;
-                    $session->save();
-
-                    return $session->load(['breaks', 'intervals']);
-                }
+                // V159: absent/no-row theke check-in hole
+                // attendance bodle jay — approved payroll
+                // demote na hole absent deduction shohoi
+                // release hoto, released month e paid basis
+                // bodle jeto. Correction er ek-i lock
+                // (approved -> draft, released -> block).
+                app(ApprovalService::class)
+                    ->assertPayrollOpenForDate($this->workDate());
 
                 $now = now();
-                if (! $session->check_in_at) {
-                    $late = $this->lateMinutes($now);
-                    $session->check_in_at = $now;
-                    $session->status = $late > 0
-                        ? AttendanceSession::LATE : AttendanceSession::PRESENT;
-                    $session->late_minutes = $late;
+                // Repeat check-in same day (intervals): first
+                // check-in time stays, session reopens, new
+                // interval starts.
+                if ($existing?->check_in_at && $existing->check_out_at) {
+                    $existing->update(['check_out_at' => null]);
+                    $existing->intervals()->create(['check_in_at' => $now]);
+                    $checkedIn = true;
+
+                    return $existing;
+                }
+                $late = $this->lateMinutes($now);
+
+                // Same date-cast/sqlite trap as DailyUpdateService: an
+                // updateOrCreate equality lookup on work_date 'Y-m-d' misses
+                // a row stored as 'Y-m-d 00:00:00' (e.g. an approved-leave
+                // row) and the insert violates unique(user_id, work_date).
+                // V163: OM half_day mark kore rakhle check-in e
+                // present/late hoye muche jeto. Half-day thakbe,
+                // check-in time/late minute tobuo bosbe.
+                $keepHalfDay = $existing
+                    && \App\Support\TextGuard::statusKey((string) $existing->status)
+                        === AttendanceSession::HALF_DAY;
+                $attributes = [
+                    'check_in_at' => $now,
+                    'status' => $keepHalfDay
+                        ? AttendanceSession::HALF_DAY
+                        : ($late > 0 ? AttendanceSession::LATE : AttendanceSession::PRESENT),
+                    'late_minutes' => $late,
+                    'note' => $note ?: ($existing?->note),
+                ];
+
+                if ($existing) {
+                    // V158: check-in chara row te stale check_out_at/
+                    // minute/orphan break thakle notun check-in er
+                    // poreo purono hisab theke jeto (worked 0 / on
+                    // break). Stale sob clear kore tarpor check-in
+                    // bosao (V157 orphan-break pattern).
+                    $existing->breaks()->delete();
+                    $existing->unsetRelation('breaks');
+                    // V214: stale interval o — na hole purono
+                    // din er worked notun check-in e jog hoto.
+                    $existing->intervals()->delete();
+                    $existing->unsetRelation('intervals');
+                    $existing->update(array_merge($attributes, [
+                        'check_out_at' => null,
+                        'worked_minutes' => 0,
+                        'break_minutes' => 0,
+                        'overtime_minutes' => 0,
+                    ]));
+                    $existing->intervals()->create(['check_in_at' => $now]);
+                    $checkedIn = true;
+
+                    return $existing;
                 }
 
-                $session->check_out_at = null;
-                $session->note = $note ?: $session->note;
-                $session->save();
-                $session->intervals()->create([
-                    'check_in_at' => $now,
-                    'worked_minutes' => 0,
+                $created = AttendanceSession::query()->create([
+                    'user_id' => $user->id,
+                    'work_date' => $this->workDate(),
+                    ...$attributes,
                 ]);
-                $session->load(['breaks', 'intervals']);
-                $this->recalculate($session);
-                $session->save();
-                $started = true;
+                $created->intervals()->create(['check_in_at' => $now]);
+                $checkedIn = true;
 
-                return $session;
+                return $created;
             });
 
-            if ($started) {
+            // V174: idempotent ferot e presence/audit abar na —
+            // sudhu sotti check-in holei (checkOut pattern).
+            if ($checkedIn) {
                 $this->touchPresence($user, PresenceService::ONLINE);
-                Audit::log('attendance.checked_in', $session,
-                    after: $this->snapshot($session), actor: $user);
+                Audit::log('attendance.checked_in', $session, after: $this->snapshot($session), actor: $user);
             }
 
-            return $session;
+            return $session->load('breaks');
+        } catch (\DomainException $e) {
+            // V160: payroll released karon user ke bolo —
+            // age blanket catch e "Check in first" asto.
+            throw $e;
         } catch (\Throwable $e) {
-            // Concurrent first check-ins can race on the daily unique key.
+            // V111: double-click race e unique hit kore
+            // "Check in first" asto, check-in hoye geleo.
+            // Session thakle setai ferot (idempotent).
             $again = $this->todayFor($user);
-            if ($again?->isCheckedIn()) {
-                return $again;
-            }
+            if ($again?->check_in_at) return $again->load('breaks');
             report($e);
 
             return null;
@@ -191,7 +250,7 @@ class AttendanceService
                 ->whereNull('check_out_at')
                 ->whereDate('work_date', '>=',
                     $this->localNow()->subDays(7)->toDateString())
-                ->with(['breaks', 'intervals'])
+                ->with('breaks')
                 ->orderByDesc('work_date')->orderByDesc('id')
                 ->first();
 
@@ -200,6 +259,18 @@ class AttendanceService
             report($e);
 
             return $today;
+        }
+    }
+
+    /** V160: approved run demote kore dao; released hole
+     *  chup — khola session bondho kora atkabe na. */
+    protected function demoteApprovedPayroll($date): void
+    {
+        try {
+            app(ApprovalService::class)->assertPayrollOpenForDate($date);
+        } catch (\DomainException $e) {
+            // Released month: attendance sotti tai thakbe,
+            // OM adjustment diye milabe.
         }
     }
 
@@ -215,28 +286,38 @@ class AttendanceService
         }
 
         try {
+            // V112: ekshathe duita check-out e porer ta ager
+            // check_out_at overwrite kore worked time bodle dito.
+            // Lock kore fresh row — age check-out hole setai thake.
             $checkedOut = false;
             $session = DB::transaction(function () use ($session, &$checkedOut) {
                 $fresh = AttendanceSession::whereKey($session->id)
-                    ->with(['breaks', 'intervals'])->lockForUpdate()->first();
+                    ->lockForUpdate()->first();
                 if (! $fresh?->check_in_at || $fresh->check_out_at) {
                     return $fresh ?: $session;
                 }
-                $this->ensureIntervalHistory($fresh);
-                $interval = $fresh->intervals
-                    ->filter(fn (AttendanceInterval $item): bool => $item->check_out_at === null)
-                    ->last();
-                if (! $interval) {
-                    return $fresh;
+                // V160: approved payroll thakle demote (worked
+                // minute bodle jabe); released holeo session
+                // bondho hote hobe, tai block na.
+                $this->demoteApprovedPayroll($fresh->work_date);
+                $this->closeOpenBreak($fresh, now());
+                $fresh->check_out_at = now();
+                $openInterval = $fresh->intervals()
+                    ->whereNull('check_out_at')->latest('id')->first();
+                if ($openInterval) {
+                    $openInterval->update([
+                        'check_out_at' => $fresh->check_out_at,
+                        'worked_minutes' => max(0, (int) $openInterval->check_in_at
+                            ->diffInMinutes($fresh->check_out_at)),
+                    ]);
+                } else {
+                    $fresh->intervals()->create([
+                        'check_in_at' => $fresh->check_in_at,
+                        'check_out_at' => $fresh->check_out_at,
+                        'worked_minutes' => max(0, (int) $fresh->check_in_at
+                            ->diffInMinutes($fresh->check_out_at)),
+                    ]);
                 }
-                $checkedOutAt = now();
-                $this->closeOpenBreak($fresh, $checkedOutAt);
-                $interval->check_out_at = $checkedOutAt;
-                $interval->worked_minutes = $this->intervalWorkedMinutes(
-                    $fresh, $interval, $checkedOutAt);
-                $interval->save();
-                $fresh->check_out_at = $checkedOutAt;
-                $fresh->load(['breaks', 'intervals']);
                 $this->recalculate($fresh);
                 $fresh->save();
                 $checkedOut = true;
@@ -248,7 +329,7 @@ class AttendanceService
                 Audit::log('attendance.checked_out', $session, after: $this->snapshot($session), actor: $user);
             }
 
-            return $session->load(['breaks', 'intervals']);
+            return $session->load('breaks');
         } catch (\Throwable $e) {
             report($e);
 
@@ -280,6 +361,11 @@ class AttendanceService
                 $open = AttendanceBreak::where('attendance_session_id', $session->id)
                     ->whereNull('ended_at')->exists();
                 if ($open) return false;
+                // V160: break start o attendance bodlay —
+                // check-in er ek-i payroll lock (approved
+                // demote, released block).
+                app(ApprovalService::class)
+                    ->assertPayrollOpenForDate($fresh->work_date);
                 AttendanceBreak::create([
                     'attendance_session_id' => $session->id,
                     'started_at' => now(),
@@ -291,6 +377,8 @@ class AttendanceService
             Audit::log('attendance.break_started', $session, actor: $user);
 
             return $session->load('breaks');
+        } catch (\DomainException $e) {
+            throw $e; // V160: asol karon user ke bolo
         } catch (\Throwable $e) {
             report($e);
 
@@ -315,6 +403,16 @@ class AttendanceService
                 if (! $fresh?->isCheckedIn()) {
                     return $fresh ?: $session;
                 }
+                // V164: khola break-i na thakle end-break no-op,
+                // kintu age approved payroll emni demote hoye
+                // jeto. Sudhu sotti break bondho holei demote.
+                $hasOpenBreak = AttendanceBreak::where(
+                        'attendance_session_id', $fresh->id)
+                    ->whereNull('ended_at')->exists();
+                if (! $hasOpenBreak) {
+                    return $fresh;
+                }
+                $this->demoteApprovedPayroll($fresh->work_date); // V160
                 if ($this->closeOpenBreak($fresh, now())) {
                     $this->recalculate($fresh);
                     $fresh->save();
@@ -342,7 +440,7 @@ class AttendanceService
      *
      * @param  array<string, mixed>  $changes
      */
-    public function correct(AttendanceSession $session, User $actor, array $changes, string $reason): ?AttendanceSession
+    public function correct(AttendanceSession $session, User $actor, array $changes, string $reason, ?string $expectedStamp = null): ?AttendanceSession
     {
         if (trim($reason) === '') {
             return null;
@@ -351,9 +449,15 @@ class AttendanceService
         // V131: break-close age save hoto, session save fail
         // hole open break hariye jeto — puro correction ek
         // transaction e, session row lock shoho.
+        $this->lastCorrectionError = null;
         try {
             return DB::transaction(
-                fn () => $this->correctLocked($session, $actor, $changes, $reason));
+                fn () => $this->correctLocked($session, $actor, $changes, $reason, $expectedStamp));
+        } catch (\DomainException $e) {
+            // V157: payroll lock er moto clear karon lukano na.
+            $this->lastCorrectionError = $e->getMessage();
+
+            return null;
         } catch (\Throwable $e) {
             report($e);
 
@@ -361,19 +465,44 @@ class AttendanceService
         }
     }
 
-    protected function correctLocked(AttendanceSession $session, User $actor, array $changes, string $reason): ?AttendanceSession
+    protected function correctLocked(AttendanceSession $session, User $actor, array $changes, string $reason, ?string $expectedStamp = null): ?AttendanceSession
     {
         $locked = AttendanceSession::whereKey($session->id)
             ->lockForUpdate()->first();
         if ($locked) {
             $session->setRawAttributes($locked->getAttributes(), true);
             $session->unsetRelation('breaks');
-            $session->unsetRelation('intervals');
+        }
+        // V161: form kholar pore employee check-out korle
+        // stale faka check-out field real time muche dito.
+        if ($locked && \App\Support\StaleStamp::isStale(
+                $expectedStamp, $session,
+                \App\Support\StaleStamp::ATTENDANCE)) {
+            throw new \DomainException(
+                'Attendance just changed. Refresh the page, then correct again.');
+        }
+        // V162: non-admin OM nijer pay attendance nije
+        // correct korto. Onno active admin/OM thakle se
+        // korbe; actor ekmatro approver hole allow
+        // (DailyUpdateService V158 pattern, deadlock na).
+        if ((int) $session->user_id === (int) $actor->id
+            && ! $actor->is_admin) {
+            $otherApprover = User::query()
+                ->where('id', '!=', $actor->id)
+                ->where(fn ($q) => $q->where('is_active', true)
+                    ->orWhereNull('is_active'))
+                ->where(fn ($q) => $q->where('is_admin', true)
+                    // V190: legacy-role OM o approver.
+                    ->orWhere(fn ($om) => $om->withNormalizedRoles(
+                        [StaffRole::OperationManager])))
+                ->exists();
+            if ($otherApprover) {
+                throw new \DomainException(
+                    'You cannot correct your own attendance. Another Operation Manager or admin must correct it.');
+            }
         }
 
         try {
-            $session->load(['breaks', 'intervals']);
-            $this->ensureIntervalHistory($session);
             $before = $this->snapshot($session);
 
             foreach (['check_in_at', 'check_out_at', 'status', 'note'] as $field) {
@@ -398,18 +527,48 @@ class AttendanceService
                 return null;
             }
 
+            // V166: correction e date bhul kore check-out
+            // porer din bosale 33 ghonta worked/overtime
+            // fule jeto — span cap chilo na (check-out/
+            // import path e ache). 24 ghontar beshi span
+            // correction reject; time na bodlale legacy
+            // row er status/note fix atke jabe na.
+            if ($session->check_in_at && $session->check_out_at
+                && (array_key_exists('check_in_at', $changes)
+                    || array_key_exists('check_out_at', $changes))
+                && $session->check_in_at
+                    ->diffInMinutes($session->check_out_at) > 1440) {
+                throw new \DomainException(
+                    'Check-in to check-out is more than 24 hours. Check the dates.');
+            }
+
+            // V143: absent/leave + check-in/out time ek sathe
+            // thakle payroll deduction o worked hour duitai
+            // katto (CSV import V138 guard er motoi). Merged
+            // status/time diye check; row bodlabe na.
+            if (in_array(\App\Support\TextGuard::statusKey((string) $session->status),
+                    [AttendanceSession::ABSENT, AttendanceSession::LEAVE], true)
+                && ($session->check_in_at || $session->check_out_at)) {
+                return null;
+            }
+
             $session->corrected_by = $actor->id;
             $session->correction_reason = $reason;
 
+            // V150: legacy ' Present '/' Late ' exact match e
+            // recompute hoto na. Normalized status diyei
+            // membership, derived status canonical save hobe.
+            $normStatus = \App\Support\TextGuard::statusKey((string) $session->status);
             if ($session->check_in_at) {
                 $session->late_minutes = $this->lateMinutes($session->check_in_at);
                 // V115: status hubohu ager tai pathaleo (form
                 // pre-select) check-in bodlale late/present
                 // notun time onujayi hobe.
                 if ((! array_key_exists('status', $changes)
-                        || ($changes['status'] === ($before['status'] ?? null)
+                        || (\App\Support\TextGuard::statusKey((string) $changes['status'])
+                                === \App\Support\TextGuard::statusKey((string) ($before['status'] ?? ''))
                             && array_key_exists('check_in_at', $changes)))
-                    && in_array($session->status, [AttendanceSession::PRESENT, AttendanceSession::LATE], true)) {
+                    && in_array($normStatus, [AttendanceSession::PRESENT, AttendanceSession::LATE], true)) {
                     $session->status = $session->late_minutes > 0
                         ? AttendanceSession::LATE : AttendanceSession::PRESENT;
                 }
@@ -418,13 +577,98 @@ class AttendanceService
                 // theke jeto, late_minutes o — time charai din
                 // present count hoto. Explicit status dile setai
                 // thakbe, na dile absent.
+                // Kintu ek-i correction e explicit check-out dile
+                // (V128 clear+move) seta V152 absent-derive e
+                // chupchap muche success message jeto — explicit
+                // time thakle din absent na, present-i thakbe.
                 $session->late_minutes = 0;
-                if (! array_key_exists('status', $changes)
-                    && in_array($session->status, [
+                $explicitOut = array_key_exists('check_out_at', $changes)
+                    && $changes['check_out_at'] !== null;
+                if ($explicitOut
+                    && ! array_key_exists('status', $changes)
+                    && $normStatus === AttendanceSession::LATE) {
+                    $session->status = AttendanceSession::PRESENT;
+                } elseif (! $explicitOut
+                    && ! array_key_exists('status', $changes)
+                    && in_array($normStatus, [
                         AttendanceSession::PRESENT, AttendanceSession::LATE,
                         AttendanceSession::HALF_DAY], true)) {
                     $session->status = AttendanceSession::ABSENT;
                 }
+            }
+
+            // V152: check_in clear kore status derive absent
+            // hole check_out_at theke jeto — absent row te
+            // check-out time, pore check-in o atke jeto.
+            // Derived/explicit absent-leave e check-out thakbe
+            // na (explicit absent + time agei guard e atke).
+            if (! $session->check_in_at
+                && in_array(\App\Support\TextGuard::statusKey((string) $session->status),
+                    [AttendanceSession::ABSENT,
+                        AttendanceSession::LEAVE], true)) {
+                $session->check_out_at = null;
+            }
+
+            // V157: absent/leave ba check-in clear hole orphan
+            // break theke jeto — re-check-in e "on break" ar
+            // worked minute 0 hoye jeto. Break void.
+            $voidBreaks = ! $session->check_in_at
+                || in_array(\App\Support\TextGuard::statusKey((string) $session->status),
+                    [AttendanceSession::ABSENT, AttendanceSession::LEAVE], true);
+            $hadBreaks = $voidBreaks && $session->breaks()->exists();
+            if ($voidBreaks) {
+                $session->breaks()->delete();
+                $session->unsetRelation('breaks');
+                // V214: break er moto interval o void — na
+                // hole re-check-in e purono worked fire asto.
+                $session->intervals()->delete();
+                $session->unsetRelation('intervals');
+            } elseif (array_key_exists('check_in_at', $changes)
+                || array_key_exists('check_out_at', $changes)) {
+                // V214: correction e time bodlale interval
+                // purono window tei theke worked/overtime
+                // ager tai rekhe dito (payroll vul). Interval
+                // corrected window te clamp, baire gula bad.
+                // V215: window baraleo interval edge barbe —
+                // purono edge e lege thaka interval notun
+                // edge porjonto, majher gap interval na.
+                $oldIn = ! empty($before['check_in_at'])
+                    ? Carbon::parse($before['check_in_at']) : null;
+                $oldOut = ! empty($before['check_out_at'])
+                    ? Carbon::parse($before['check_out_at']) : null;
+                foreach ($session->intervals()->get() as $interval) {
+                    $start = $interval->check_in_at;
+                    $end = $interval->check_out_at
+                        ?? $session->check_out_at;
+                    if (! $start || ! $end
+                        || ! $session->check_in_at
+                        || ! $session->check_out_at) {
+                        continue;
+                    }
+                    if ($oldIn && $start->equalTo($oldIn)
+                        && $session->check_in_at->lt($start)) {
+                        $start = $session->check_in_at->copy();
+                    }
+                    if ($oldOut && $end->equalTo($oldOut)
+                        && $session->check_out_at->gt($end)) {
+                        $end = $session->check_out_at->copy();
+                    }
+                    $start = $start->lt($session->check_in_at)
+                        ? $session->check_in_at->copy() : $start;
+                    $end = $end->gt($session->check_out_at)
+                        ? $session->check_out_at->copy() : $end;
+                    if ($end->lte($start)) {
+                        $interval->delete();
+                        continue;
+                    }
+                    $interval->update([
+                        'check_in_at' => $start,
+                        'check_out_at' => $end,
+                        'worked_minutes' => (int) $start
+                            ->diffInMinutes($end),
+                    ]);
+                }
+                $session->unsetRelation('intervals');
             }
 
             // V118: correction e check-out bosale khola break
@@ -438,19 +682,44 @@ class AttendanceService
                 $this->closeOpenBreak($session,
                     $session->check_out_at->copy());
             }
+            $this->recalculate($session);
 
-            if (! $this->syncIntervalCorrections($session, $changes)) {
-                return null;
+            // V157: released payroll month e correction hole
+            // report ar paid payslip alada hoye jeto; approved
+            // run demote na hole vul taka release hoto. Note-only
+            // correction e lock na.
+            // V165: derived minute (late/worked/break/overtime)
+            // stale legacy row te no-op correction eo bodle
+            // jeto, kintu gate sudhu time/status dekhto —
+            // released month chupchap rewrite hoto. Derived
+            // bodol o attendance bodol.
+            $attendanceChanged = $hadBreaks
+                || ($before['check_in_at'] ?? null)
+                    !== $session->check_in_at?->toIso8601String()
+                || ($before['check_out_at'] ?? null)
+                    !== $session->check_out_at?->toIso8601String()
+                || \App\Support\TextGuard::statusKey((string) ($before['status'] ?? ''))
+                    !== \App\Support\TextGuard::statusKey((string) $session->status)
+                || (int) ($before['late_minutes'] ?? 0)
+                    !== (int) $session->late_minutes
+                || (int) ($before['worked_minutes'] ?? 0)
+                    !== (int) $session->worked_minutes
+                || (int) ($before['break_minutes'] ?? 0)
+                    !== (int) $session->break_minutes
+                || (int) ($before['overtime_minutes'] ?? 0)
+                    !== (int) $session->overtime_minutes;
+            if ($attendanceChanged && $session->work_date) {
+                app(ApprovalService::class)->assertPayrollOpenForDate(
+                    $session->work_date->toDateString());
             }
 
-            $this->recalculate($session);
             $session->save();
 
             Audit::log('attendance.corrected', $session,
                 before: $before, after: $this->snapshot($session),
                 reason: $reason, actor: $actor);
 
-            return $session->load(['breaks', 'intervals']);
+            return $session->load('breaks');
         } catch (\Throwable $e) {
             // V131: wrapper transaction rollback korbe.
             throw $e;
@@ -484,13 +753,15 @@ class AttendanceService
                 $totals['worked_minutes'] += (int) $session->worked_minutes;
                 $totals['break_minutes'] += (int) $session->break_minutes;
                 $totals['overtime_minutes'] += (int) $session->overtime_minutes;
-                if ($session->status === AttendanceSession::LATE) {
+                // V147: legacy casing/space status count e porto na.
+                $status = \App\Support\TextGuard::statusKey((string) $session->status);
+                if ($status === AttendanceSession::LATE) {
                     $totals['late_days']++;
                 }
-                if (in_array($session->status, [AttendanceSession::PRESENT, AttendanceSession::LATE, AttendanceSession::HALF_DAY], true)) {
+                if (in_array($status, [AttendanceSession::PRESENT, AttendanceSession::LATE, AttendanceSession::HALF_DAY], true)) {
                     $totals['present_days']++;
                 }
-                if ($session->status === AttendanceSession::LEAVE) {
+                if ($status === AttendanceSession::LEAVE) {
                     $totals['leave_days']++;
                 }
             }
@@ -511,14 +782,16 @@ class AttendanceService
     public function teamToday(): Collection
     {
         try {
+            // V147: role-null admin expectsCheckIn holeo team/
+            // missing count e asto na.
             $users = User::query()
-                ->whereNotNull('role')
+                ->where(fn ($q) => $q->where('is_admin', true)->orWhereNotNull('role'))
                 ->orderBy('name')
                 ->limit(200) // V115: team count/picker 50 cap
-                ->get(['id', 'name', 'role', 'designation', 'photo_path', 'is_active']);
+                ->get(['id', 'name', 'role', 'designation', 'photo_path', 'is_active', 'is_admin']);
         } catch (\Throwable $e) {
             try {
-                $users = User::query()->whereNotNull('role')->orderBy('name')->limit(200)->get(['id', 'name', 'role']);
+                $users = User::query()->where(fn ($q) => $q->where('is_admin', true)->orWhereNotNull('role'))->orderBy('name')->limit(200)->get(['id', 'name', 'role']);
             } catch (\Throwable $e) {
                 return collect();
             }
@@ -529,7 +802,7 @@ class AttendanceService
             try {
                 $sessions = AttendanceSession::query()
                     ->whereDate('work_date', $this->workDate())
-                    ->with(['breaks', 'intervals'])
+                    ->with('breaks')
                     ->get()
                     ->keyBy('user_id');
             } catch (\Throwable $e) {
@@ -553,6 +826,87 @@ class AttendanceService
     }
 
     /**
+     * V189: ajker session map cap chara, user_id key.
+     * Overview presence-order cap-200 list er sathe
+     * teamToday() name-order cap-200 join korto — duita cap
+     * alada manush katay checked-in member eo "Not checked
+     * in" dekhato. Ekhon session map uncapped.
+     *
+     * @return Collection<int, AttendanceSession>
+     */
+    public function todaySessionsByUser(): Collection
+    {
+        if (! $this->available()) {
+            return collect();
+        }
+        try {
+            return AttendanceSession::query()
+                ->whereDate('work_date', $this->workDate())
+                ->with('breaks')->get()->keyBy('user_id');
+        } catch (\Throwable $e) {
+            report($e);
+
+            return collect();
+        }
+    }
+
+    /**
+     * V189: exact checked-in count aj — team cap-200 er baire
+     * checked-in thakleo count e asbe. team() er ek-i
+     * population (role/admin + active).
+     */
+    public function checkedInCountToday(): int
+    {
+        if (! $this->available()) {
+            return 0;
+        }
+        try {
+            return AttendanceSession::query()
+                ->whereDate('attendance_sessions.work_date',
+                    $this->workDate())
+                ->whereNotNull('attendance_sessions.check_in_at')
+                ->whereHas('user', fn ($q) => $q
+                    ->where(fn ($w) => $w->whereNotNull('role')
+                        ->orWhere('is_admin', true))
+                    ->where(fn ($w) => $w->where('is_active', true)
+                        ->orWhereNull('is_active')))
+                ->count();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return 0;
+        }
+    }
+
+    /**
+     * V172: aj approved leave e thaka user id — leave session
+     * row na thakleo se missing check-in na (DailyUpdate er
+     * onLeaveIds er leave ongsho tai).
+     *
+     * @return array<int, int>
+     */
+    public function approvedLeaveUserIds(): array
+    {
+        try {
+            if (! Schema::hasTable('leave_requests')) {
+                return [];
+            }
+
+            return LeaveRequest::query()
+                ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." = 'approved'")
+                ->whereDate('from_date', '<=', $this->workDate())
+                ->whereDate('to_date', '>=', $this->workDate())
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()->values()->all();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [];
+        }
+    }
+
+    /**
      * Real attention count: active staff with no check-in today once
      * shift start + grace has passed (0 on weekly off / before shift).
      */
@@ -569,11 +923,77 @@ class AttendanceService
             return 0;
         }
 
-        return $this->teamToday()
-            ->filter(fn (User $member): bool => $member->is_active !== false
-                && ! $member->attendance_session?->check_in_at
-                && $member->attendance_status !== AttendanceSession::LEAVE)
-            ->count();
+        return $this->missingCheckInUsers()->count();
+    }
+
+    /**
+     * V219: missing list o cap chara — teamToday() limit(200)
+     * naam order e cap er bairer manush count e asto kintu
+     * Action Centre card asto na.
+     */
+    public function missingCheckInUsers(): Collection
+    {
+        if (! $this->available() || $this->isWeeklyOff()) {
+            return collect();
+        }
+
+        $deadline = $this->shiftMoment('shift_start')
+            ->addMinutes((int) config('dashboard.attendance.late_grace_minutes', 15));
+
+        if ($this->localNow()->lt($deadline)) {
+            return collect();
+        }
+
+        // V152: cap chara user + ajker session diye gono.
+        try {
+            $users = User::query()
+                ->where(fn ($q) => $q->where('is_admin', true)
+                    ->orWhereNotNull('role'))
+                ->orderBy('name')
+                ->get(['id', 'name', 'designation', 'role',
+                    'is_active', 'is_admin']);
+            $sessions = AttendanceSession::query()
+                ->whereDate('work_date', $this->workDate())
+                ->get(['user_id', 'status', 'check_in_at'])
+                ->keyBy('user_id');
+
+            $onLeave = $this->approvedLeaveUserIds();
+
+            return $users->filter(function (User $member) use ($sessions, $onLeave) {
+                if (! $this->expectsCheckIn($member)
+                    || in_array((int) $member->id, $onLeave, true)) {
+                    return false;
+                }
+                $session = $sessions->get($member->id);
+
+                return ! $session?->check_in_at
+                    && \App\Support\TextGuard::statusKey((string) $session?->status)
+                        !== AttendanceSession::LEAVE;
+            })->values();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return collect();
+        }
+    }
+
+    /**
+     * V145: Viewer/invalid-role check-in kortei pare na, kintu
+     * missing count + Action Centre e protidin asto. Admin
+     * (Viewer holeo) check-in pare, se thakbe.
+     */
+    public function expectsCheckIn(User $member): bool
+    {
+        if ($member->is_active === false) {
+            return false;
+        }
+        if ($member->is_admin) {
+            return true;
+        }
+        $role = $member->staffRole();
+
+        return $role !== null
+            && $role !== \App\Enums\StaffRole::Viewer;
     }
 
     /** Minutes worked so far today (live, before check-out). */
@@ -583,33 +1003,84 @@ class AttendanceService
             return 0;
         }
 
-        $intervals = $session->relationLoaded('intervals')
-            ? $session->intervals
-            : $session->intervals()->orderBy('check_in_at')->orderBy('id')->get();
-        if ($intervals->isNotEmpty()) {
-            $worked = 0;
-            foreach ($intervals as $interval) {
-                if ($interval->check_out_at) {
-                    $worked += (int) $interval->worked_minutes;
-                } elseif ($session->work_date?->toDateString() === $this->workDate()) {
-                    $worked += $this->intervalWorkedMinutes($session, $interval, now());
-                }
-            }
-
-            return max(0, $worked);
-        }
-
         if ($session->check_out_at) {
             return (int) $session->worked_minutes;
         }
 
-        $break = (int) $session->breaks->sum(function (AttendanceBreak $break): int {
-            $end = $break->ended_at ?? now();
+        // V205: repeat check-in e majher gap o live worked
+        // e dhukto (09-10, abar 17:00 in, 17:30 te 8h30
+        // dekhato, asol 1h30). Interval window-i kaj;
+        // interval na thakle ager [check_in, now] window.
+        // Final recalculate o interval sum-i ney.
+        $windowEnd = now()->timestamp;
+        $workIntervals = $session->relationLoaded('intervals')
+            ? $session->intervals
+            : ($session->exists ? $session->intervals()->get() : collect());
+        $windows = $workIntervals
+            ->filter(fn ($i) => $i->check_in_at)
+            ->map(fn ($i) => [
+                $i->check_in_at->timestamp,
+                min($windowEnd, ($i->check_out_at ?? now())->timestamp),
+            ])
+            ->filter(fn ($i) => $i[1] > $i[0])
+            ->sortBy(fn ($i) => $i[0])->values()->all();
+        if ($windows === []) {
+            $windows = [[$session->check_in_at->timestamp, $windowEnd]];
+        }
+        // Overlapping window double count hobe na.
+        $mergedWindows = [];
+        foreach ($windows as [$start, $end]) {
+            $last = count($mergedWindows) - 1;
+            if ($last >= 0 && $start <= $mergedWindows[$last][1]) {
+                $mergedWindows[$last][1] = max($mergedWindows[$last][1], $end);
+            } else {
+                $mergedWindows[] = [$start, $end];
+            }
+        }
+        $windowMinutes = 0;
+        foreach ($mergedWindows as [$start, $end]) {
+            $windowMinutes += intdiv($end - $start, 60);
+        }
 
-            return max(0, (int) $break->started_at->diffInMinutes($end));
-        });
+        // V168: overlapping/duplicate open break double
+        // subtract hoto — merge kore ekbar-i kata hobe.
+        // V194/V205: break sudhu kajer window er bhitorei
+        // katbe, gap/correction er baire na.
+        $breakSegments = [];
+        foreach ($session->breaks as $break) {
+            if (! $break->started_at) {
+                continue;
+            }
+            $breakStart = $break->started_at->timestamp;
+            $breakEnd = min($windowEnd,
+                ($break->ended_at ?? now())->timestamp);
+            foreach ($mergedWindows as [$start, $end]) {
+                $segment = [max($start, $breakStart), min($end, $breakEnd)];
+                if ($segment[1] > $segment[0]) {
+                    $breakSegments[] = $segment;
+                }
+            }
+        }
+        usort($breakSegments, fn ($a, $b) => $a[0] <=> $b[0]);
+        $breakSeconds = 0;
+        $mergeStart = null;
+        $mergeEnd = null;
+        foreach ($breakSegments as [$start, $end]) {
+            if ($mergeStart === null) {
+                [$mergeStart, $mergeEnd] = [$start, $end];
+            } elseif ($start <= $mergeEnd) {
+                $mergeEnd = max($mergeEnd, $end);
+            } else {
+                $breakSeconds += $mergeEnd - $mergeStart;
+                [$mergeStart, $mergeEnd] = [$start, $end];
+            }
+        }
+        if ($mergeStart !== null) {
+            $breakSeconds += $mergeEnd - $mergeStart;
+        }
+        $break = intdiv($breakSeconds, 60);
 
-        return max(0, (int) $session->check_in_at->diffInMinutes(now()) - $break);
+        return max(0, $windowMinutes - $break);
     }
 
     /** Late minutes past shift start; 0 inside the grace window. */
@@ -645,210 +1116,47 @@ class AttendanceService
 
     protected function closeOpenBreak(AttendanceSession $session, Carbon $at): bool
     {
-        $open = $session->openBreak();
-        if (! $open) {
+        // V165: legacy/race e duita open break thakle sudhu
+        // sesh ta bondho hoto, ager ta checked-out session e
+        // orphan theke on_break atke thakto. Sob open break
+        // ek-i somoy e bondho hobe.
+        $openBreaks = AttendanceBreak::where(
+                'attendance_session_id', $session->id)
+            ->whereNull('ended_at')->orderBy('id')->get();
+        if ($openBreaks->isEmpty()) {
             return false;
         }
-
-        // V118: check-out break shurur age hole ended_at
-        // started_at er age jabe na, minutes 0.
-        $end = $at->lt($open->started_at) ? $open->started_at->copy() : $at;
-        $open->ended_at = $end;
-        $open->minutes = max(0, (int) $open->started_at->diffInMinutes($end));
-        $open->save();
+        foreach ($openBreaks as $open) {
+            // V118: check-out break shurur age hole ended_at
+            // started_at er age jabe na, minutes 0.
+            $end = $at->lt($open->started_at)
+                ? $open->started_at->copy() : $at;
+            $open->ended_at = $end;
+            $open->minutes = max(0,
+                (int) $open->started_at->diffInMinutes($end));
+            $open->save();
+        }
         $session->load('breaks');
 
         return true;
     }
 
-    protected function ensureIntervalHistory(AttendanceSession $session): void
-    {
-        $session->loadMissing('intervals');
-        if ($session->intervals->isNotEmpty() || ! $session->check_in_at) {
-            return;
-        }
-
-        $session->intervals()->create([
-            'check_in_at' => $session->check_in_at,
-            'check_out_at' => $session->check_out_at,
-            'worked_minutes' => (int) $session->worked_minutes,
-        ]);
-        $session->load('intervals');
-    }
-
-    protected function intervalWorkedMinutes(
-        AttendanceSession $session,
-        AttendanceInterval $interval,
-        Carbon $end
-    ): int {
-        if (! $interval->check_in_at || $end->lte($interval->check_in_at)) {
-            return 0;
-        }
-
-        $session->loadMissing('breaks');
-        $breakMinutes = 0;
-        foreach ($session->breaks as $break) {
-            if (! $break->started_at) {
-                continue;
-            }
-            $start = $break->started_at->copy()->max($interval->check_in_at);
-            $breakEnd = ($break->ended_at ?? $end)->copy()->min($end);
-            if ($breakEnd->gt($start)) {
-                $breakMinutes += (int) $start->diffInMinutes($breakEnd);
-            }
-        }
-
-        return max(0, (int) $interval->check_in_at->diffInMinutes($end) - $breakMinutes);
-    }
-
     /**
-     * Keep the daily correction fields aligned with the first and last intervals.
-     *
-     * @param  array<string, mixed>  $changes
-     */
-    protected function syncIntervalCorrections(AttendanceSession $session, array $changes): bool
-    {
-        if (array_key_exists('check_in_at', $changes) && ! $session->check_in_at) {
-            $session->intervals()->delete();
-            $session->unsetRelation('intervals');
-
-            return true;
-        }
-
-        $this->ensureIntervalHistory($session);
-        $intervals = $session->intervals()->orderBy('check_in_at')->orderBy('id')->get();
-
-        if (array_key_exists('check_in_at', $changes)) {
-            $first = $intervals->first();
-            if ($first) {
-                $first->check_in_at = $session->check_in_at;
-                $first->save();
-            } elseif ($session->check_in_at) {
-                $session->intervals()->create([
-                    'check_in_at' => $session->check_in_at,
-                    'check_out_at' => $session->check_out_at,
-                    'worked_minutes' => 0,
-                ]);
-            }
-        }
-
-        if (array_key_exists('check_out_at', $changes)) {
-            $intervals = $session->intervals()->orderBy('check_in_at')->orderBy('id')->get();
-            $last = $intervals->last();
-            if ($last) {
-                $last->check_out_at = $session->check_out_at;
-                $last->save();
-            } elseif ($session->check_in_at) {
-                $session->intervals()->create([
-                    'check_in_at' => $session->check_in_at,
-                    'check_out_at' => $session->check_out_at,
-                    'worked_minutes' => 0,
-                ]);
-            }
-        }
-
-        $intervals = $session->intervals()->orderBy('check_in_at')->orderBy('id')->get();
-        if ($intervals->isEmpty()) {
-            return true;
-        }
-
-        $previousEnd = null;
-        foreach ($intervals as $index => $interval) {
-            if (! $interval->check_in_at
-                || ($previousEnd && $interval->check_in_at->lt($previousEnd))
-                || ($interval->check_out_at && $interval->check_out_at->lte($interval->check_in_at))
-                || (! $interval->check_out_at && $index < $intervals->count() - 1)) {
-                return false;
-            }
-
-            if ($interval->check_out_at) {
-                $interval->worked_minutes = $this->intervalWorkedMinutes(
-                    $session, $interval, $interval->check_out_at);
-                $interval->save();
-                $previousEnd = $interval->check_out_at;
-            }
-        }
-
-        $session->check_in_at = $intervals->first()->check_in_at;
-        $session->check_out_at = $intervals->last()->check_out_at;
-        $session->setRelation('intervals', $intervals);
-
-        return true;
-    }
-
-    /**
-     * Recompute one day's totals from its checked-out intervals and live interval.
+     * worked = check-out − check-in − breaks.
+     * overtime = beyond standard minutes OR past shift end (greater).
      */
     protected function recalculate(AttendanceSession $session): void
     {
-        $intervals = $session->relationLoaded('intervals')
-            ? $session->intervals
-            : $session->intervals()->orderBy('check_in_at')->orderBy('id')->get();
-
-        if ($intervals->isNotEmpty()) {
-            $session->setRelation('intervals', $intervals);
-            $isToday = $session->work_date
-                && $session->work_date->toDateString() === $this->workDate();
-            $breaks = $session->relationLoaded('breaks')
-                ? $session->breaks
-                : $session->breaks()->get();
-            $breakMinutes = 0;
-            foreach ($breaks as $break) {
-                if (! $break->started_at) {
-                    $breakMinutes += (int) $break->minutes;
-                    continue;
-                }
-                if (! $break->ended_at) {
-                    continue;
-                }
-                foreach ($intervals as $interval) {
-                    if (! $interval->check_in_at) {
-                        continue;
-                    }
-                    $intervalEnd = $interval->check_out_at
-                        ?? ($isToday ? now() : null);
-                    if (! $intervalEnd) {
-                        continue;
-                    }
-                    $start = $break->started_at->copy()->max($interval->check_in_at);
-                    $end = $break->ended_at->copy()->min($intervalEnd);
-                    if ($end->gt($start)) {
-                        $breakMinutes += (int) $start->diffInMinutes($end);
-                    }
-                }
-            }
-
-            $worked = 0;
-            foreach ($intervals as $interval) {
-                if (! $interval->check_in_at) {
-                    continue;
-                }
-                if ($interval->check_out_at) {
-                    $worked += (int) $interval->worked_minutes;
-                } elseif ($isToday) {
-                    $worked += $this->intervalWorkedMinutes($session, $interval, now());
-                }
-            }
-
-            $session->break_minutes = $breakMinutes;
-            $session->worked_minutes = $worked;
-            $session->overtime_minutes = $session->check_in_at && $session->check_out_at
-                ? $this->overtimeMinutes(
-                    (int) $session->user_id,
-                    $session->work_date?->toDateString(),
-                    $worked,
-                    $session->check_out_at)
-                : 0;
-
-            return;
-        }
-
-        // Preserve compatibility for manually imported daily rows without intervals.
         // V120: correction e check-in/out bodlale break er
         // baire pora ongsho o kata hoto. Break sudhu
         // [check_in, check_out] overlap tai gonbe; break row
         // bodlabe na. Time na thakle ager moto stored minutes.
         if ($session->check_in_at && $session->check_out_at) {
+            // V165: overlapping break alada alada jog hole
+            // ek-i minute duibar kata jeto (duita open break
+            // eksathe bondho hole worked 0). Interval merge
+            // kore union tai gonbe.
+            $intervals = [];
             $breakMinutes = 0;
             foreach ($session->breaks()->get() as $break) {
                 if (! $break->started_at || ! $break->ended_at) {
@@ -858,9 +1166,69 @@ class AttendanceService
                 $start = $break->started_at->max($session->check_in_at);
                 $end = $break->ended_at->min($session->check_out_at);
                 if ($end->gt($start)) {
-                    $breakMinutes += (int) $start->diffInMinutes($end);
+                    $intervals[] = [$start, $end];
                 }
             }
+            usort($intervals,
+                fn ($a, $b) => $a[0]->timestamp <=> $b[0]->timestamp);
+            // V192: proti interval e minute truncate hole
+            // duita 90-second break live e 3, check-out er
+            // pore 2 hoto. Second jog kore ekbar-i intdiv,
+            // liveWorkedMinutes er motoi.
+            $breakSeconds = 0;
+            $mergedStart = null;
+            $mergedEnd = null;
+            foreach ($intervals as [$start, $end]) {
+                if ($mergedStart === null) {
+                    [$mergedStart, $mergedEnd] = [$start, $end];
+                } elseif ($start->lte($mergedEnd)) {
+                    $mergedEnd = $mergedEnd->max($end);
+                } else {
+                    $breakSeconds += $mergedEnd->timestamp
+                        - $mergedStart->timestamp;
+                    [$mergedStart, $mergedEnd] = [$start, $end];
+                }
+            }
+            if ($mergedStart !== null) {
+                $breakSeconds += $mergedEnd->timestamp
+                    - $mergedStart->timestamp;
+            }
+            $breakMinutes += intdiv($breakSeconds, 60);
+        } elseif ($session->check_in_at) {
+            // V194: open session eo window clamp — check-in
+            // er ager break break_minutes e thakbe na.
+            $breakSeconds = 0;
+            $mergedStart = null;
+            $mergedEnd = null;
+            $openIntervals = [];
+            foreach ($session->breaks()->get() as $break) {
+                if (! $break->started_at) {
+                    continue;
+                }
+                $start = $break->started_at->max($session->check_in_at);
+                $end = ($break->ended_at ?? now())->min(now());
+                if ($end->gt($start)) {
+                    $openIntervals[] = [$start, $end];
+                }
+            }
+            usort($openIntervals,
+                fn ($a, $b) => $a[0]->timestamp <=> $b[0]->timestamp);
+            foreach ($openIntervals as [$start, $end]) {
+                if ($mergedStart === null) {
+                    [$mergedStart, $mergedEnd] = [$start, $end];
+                } elseif ($start->lte($mergedEnd)) {
+                    $mergedEnd = $mergedEnd->max($end);
+                } else {
+                    $breakSeconds += $mergedEnd->timestamp
+                        - $mergedStart->timestamp;
+                    [$mergedStart, $mergedEnd] = [$start, $end];
+                }
+            }
+            if ($mergedStart !== null) {
+                $breakSeconds += $mergedEnd->timestamp
+                    - $mergedStart->timestamp;
+            }
+            $breakMinutes = intdiv($breakSeconds, 60);
         } else {
             $breakMinutes = (int) $session->breaks()->sum('minutes');
         }
@@ -889,7 +1257,12 @@ class AttendanceService
             return;
         }
 
-        $worked = max(0, (int) $session->check_in_at->diffInMinutes($session->check_out_at) - $breakMinutes);
+        $intervalMinutes = (int) $session->intervals()
+            ->whereNotNull('check_out_at')->sum('worked_minutes');
+        $span = $intervalMinutes > 0
+            ? $intervalMinutes
+            : (int) $session->check_in_at->diffInMinutes($session->check_out_at);
+        $worked = max(0, $span - $breakMinutes);
         $session->worked_minutes = $worked;
         $session->overtime_minutes = $this->overtimeMinutes(
             (int) $session->user_id,
@@ -929,10 +1302,13 @@ class AttendanceService
         $approvedOt = 0;
         try {
             if (Schema::hasTable('overtime_requests') && $workDate) {
+                // V150: payroll er motoi legacy ' Approved '
+                // o floor, duplicate row jog na — max tai.
                 $approvedOt = (int) \App\Models\OvertimeRequest::query()
                     ->where('user_id', $userId)
                     ->whereDate('work_date', $workDate)
-                    ->where('status', 'approved')->sum('minutes');
+                    ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." = 'approved'")
+                    ->max('minutes');
             }
         } catch (\Throwable $e) {
             report($e);
@@ -958,17 +1334,10 @@ class AttendanceService
     /** @return array<string, mixed> */
     protected function snapshot(AttendanceSession $session): array
     {
-        $session->loadMissing('intervals');
-
         return [
             'work_date' => $session->work_date?->toDateString(),
             'check_in_at' => $session->check_in_at?->toIso8601String(),
             'check_out_at' => $session->check_out_at?->toIso8601String(),
-            'intervals' => $session->intervals->map(fn (AttendanceInterval $interval): array => [
-                'check_in_at' => $interval->check_in_at?->toIso8601String(),
-                'check_out_at' => $interval->check_out_at?->toIso8601String(),
-                'worked_minutes' => (int) $interval->worked_minutes,
-            ])->all(),
             'status' => $session->status,
             'late_minutes' => (int) $session->late_minutes,
             'worked_minutes' => (int) $session->worked_minutes,

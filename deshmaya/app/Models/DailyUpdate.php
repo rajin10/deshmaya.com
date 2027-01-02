@@ -33,11 +33,12 @@ class DailyUpdate extends Model
     public function isSubmitted(): bool
     {
         // V138: legacy casing o submitted dhora hobe.
-        return in_array(strtolower(trim((string) $this->status)), ['submitted', 'approved', 'needs_correction'], true);
+        return in_array(\App\Support\TextGuard::statusKey((string) $this->status), ['submitted', 'approved', 'needs_correction'], true);
     }
 
     public function statusLabel(): string
     {
-        return ucwords(str_replace('_', ' ', $this->status));
+        // V147: legacy padded status label o porishkar.
+        return ucwords(str_replace('_', ' ', \App\Support\TextGuard::statusKey((string) $this->status)));
     }
 }

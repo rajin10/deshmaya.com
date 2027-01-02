@@ -20,7 +20,8 @@ class MoneyController extends Controller
     public function saveStructure(Request $request, PayrollService $payroll): JsonResponse|RedirectResponse
     {
         $v = $request->validate([
-            'user_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')], // V134: soft-deleted id raw 404 na
+            // V154: JSON true/1.0 integer rule e 1 hoye jeto.
+            'user_id' => ['required', 'integer', \App\Support\TextGuard::integerValue(), \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')], // V134: soft-deleted id raw 404 na
             'basic' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
             'allowances_total' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'overtime_rate_per_hour' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
@@ -32,6 +33,8 @@ class MoneyController extends Controller
             'effective_from' => ['nullable', DateInput::day()],
             // V139: ZWSP-only reason audit e faka thakto.
             'reason' => ['nullable', 'string', 'max:500', \App\Support\TextGuard::visible()],
+            // V178: purono tab er stamp — service stale hole badha dibe.
+            'expected_updated_at' => ['nullable', 'string', 'max:64'],
         ]);
         // V105: form er faka optional field null hoye asto, service
         // setake "clear" mone kore allowances/OT/deductions/mode
@@ -98,7 +101,10 @@ class MoneyController extends Controller
         if ($existing) {
             if ((int) $existing->created_by !== $request->user()->id
                 || (int) $existing->payslip_id !== $payslip->id
-                || $existing->type !== $v['type']
+                // V150: legacy ' Bonus ' type hubohu replay
+                // keo different bolto (service er motoi).
+                || \App\Support\TextGuard::statusKey((string) $existing->type)
+                    !== \App\Support\TextGuard::statusKey($v['type'])
                 || \App\Support\Money::minor($existing->amount)
                     !== \App\Support\Money::minor($v['amount'])) {
                 return $this->fail($request,
@@ -124,7 +130,7 @@ class MoneyController extends Controller
     public function storeAdvance(Request $request, PayrollService $payroll): JsonResponse|RedirectResponse
     {
         $v = $request->validate([
-            'user_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')], // V134: soft-deleted id raw 404 na
+            'user_id' => ['required', 'integer', \App\Support\TextGuard::integerValue(), \Illuminate\Validation\Rule::exists('users', 'id')->whereNull('deleted_at')], // V134: soft-deleted id raw 404 na
             'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
             'reason' => ['required', 'string', 'max:500', \App\Support\TextGuard::visible()], // V127: ZWSP reason na
             '_idem' => ['nullable', 'string', 'max:64'],
@@ -177,6 +183,12 @@ class MoneyController extends Controller
             // hole total e BDT hishebe jog hoye jeto.
             'currency' => ['nullable', 'string', 'size:3',
                 function (string $attribute, mixed $value, \Closure $fail): void {
+                    // V153: array currency te (string) cast 500 dito.
+                    if (! is_string($value)) {
+                        $fail('Currency must be text.');
+
+                        return;
+                    }
                     $allowed = strtoupper((string) config('dashboard.payment.currency', 'BDT'));
                     if (strtoupper(trim((string) $value)) !== $allowed) {
                         $fail('Currency must be '.$allowed.'.');

@@ -63,7 +63,8 @@ class ActionCentre extends Page
         }
 
         $result = $actions->forUser($user);
-        $type = QueryParam::string(request()->query('type'));
+        // V188: ?type=Approval casing e filter hariye jeto.
+        $type = \App\Support\TextGuard::statusKey(QueryParam::string(request()->query('type')));
         $this->typeFilter = in_array($type, ['approval', 'quality', 'overdue', 'blocked', 'not_started', 'missing_check_in', 'missing_daily_update', 'urgent_message', 'intake', 'payment_due', 'payroll_draft'], true) ? $type : '';
         $this->items = $this->typeFilter === ''
             ? $result['items']->all()

@@ -2,10 +2,12 @@
 
 namespace App\Filament\Staff\Pages;
 
+use App\Enums\StaffRole;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\AttendanceService;
 use App\Services\PresenceService;
+use App\Support\QueryParam;
 use BackedEnum;
 use Filament\Pages\Dashboard;
 use Filament\Support\Icons\Heroicon;
@@ -69,17 +71,29 @@ class RoleOverview extends Dashboard
             // V138: legacy ' Approved '/'Submitted' casing e
             // home count vul + actionable task dead-end chilo —
             // SalesTools er motoi LOWER(TRIM(status)).
+            // V147: future created_at task home count/list e
+            // asto, duplicate guard e asto na — duita kaj.
+            // V192: null-status legacy task NOT IN e baad
+            // porto (NULL NOT IN true na) — home count/list
+            // theke hariye jeto, SalesTools calendar e thakto.
             $open = Task::where('assigned_to', $user->id)
-                ->whereRaw("LOWER(TRIM(status)) NOT IN ('approved','cancelled')");
+                ->where(fn ($q) => $q->whereNull('created_at')
+                    ->orWhere('created_at', '<=', now()))
+                ->where(fn ($q) => $q->whereNull('status')
+                    ->orWhereRaw(\App\Support\TextGuard::sqlStatusKey('status')." NOT IN ('approved','cancelled')"));
             $actionable = (clone $open)
-                ->whereRaw("LOWER(TRIM(status)) NOT IN ('submitted','qa_review')");
+                ->where(fn ($q) => $q->whereNull('status')
+                    ->orWhereRaw(\App\Support\TextGuard::sqlStatusKey('status')." NOT IN ('submitted','qa_review')"));
             $this->openTasks = (clone $actionable)->count();
             $this->waitingTasks = (clone $open)
-                ->whereRaw("LOWER(TRIM(status)) IN ('submitted','qa_review')")->count();
+                ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." IN ('submitted','qa_review')")->count();
             $this->overdueTasks = (clone $actionable)
                 ->whereNotNull('due_at')->where('due_at', '<', now())->count();
             $this->totalTasks = $this->openTasks + $this->waitingTasks;
-            $this->showingAllTasks = request()->boolean('all');
+            // V140: ?all[]=x array boolean() e 500 hoto.
+            $this->showingAllTasks = in_array(
+                \App\Support\TextGuard::statusKey(QueryParam::string(request()->query('all'))),
+                ['1', 'true', 'yes', 'on'], true);
             // V109: ?all=1 eo limit 50 chilo — 50+ task hole
             // "Show all" link nijei loop korto. All mane 200,
             // tar beshi hole blade "Showing X of Y" bole.
@@ -87,41 +101,65 @@ class RoleOverview extends Dashboard
             // actionable late task 12 er baire lukiye dito.
             // Actionable age, tarpor waiting; due onujayi.
             $tasks = $open->with('checklist')
-                ->orderByRaw("CASE WHEN LOWER(TRIM(status)) IN ('submitted', 'qa_review') THEN 1 ELSE 0 END")
+                ->orderByRaw("CASE WHEN ".\App\Support\TextGuard::sqlStatusKey('status')." IN ('submitted', 'qa_review') THEN 1 ELSE 0 END")
                 ->orderByRaw('due_at is null')->orderBy('due_at')
                 ->limit($this->showingAllTasks ? 200 : 12)->get();
-            $this->myTasks = $tasks->map(fn ($t) => [
+            $this->myTasks = $tasks->map(function ($t) {
+                // V145: legacy title/brief e contact raw asto,
+                // bhag kora holeo (title 0171234 + brief 5678).
+                // V147: status/priority/checklist label eo
+                // second half thakte pare — sob eksathe check.
+                $rawFields = ['title' => $t->title, 'brief' => $t->brief,
+                    'status_label' => $t->statusLabel(),
+                    'priority' => ucfirst((string) $t->priority)];
+                $maskedFields = [
+                    'title' => \App\Support\ContactGuard::maskText($t->title),
+                    'brief' => \App\Support\ContactGuard::maskText($t->brief),
+                    'status_label' => \App\Support\ContactGuard::mask($t->statusLabel()),
+                    'priority' => \App\Support\ContactGuard::mask(ucfirst((string) $t->priority)),
+                ];
+                foreach ($t->checklist as $ci => $c) {
+                    $rawFields['checklist_'.$ci] = $c->label;
+                    $maskedFields['checklist_'.$ci] =
+                        \App\Support\ContactGuard::maskText($c->label);
+                }
+                $maskedText = \App\Support\ContactGuard::maskSplitRow(
+                    $rawFields, $maskedFields);
+
+                return [
                 'id' => $t->id,
-                'title' => $t->title,
-                'brief' => $t->brief,
+                'title' => $maskedText['title'],
+                'brief' => $maskedText['brief'],
                 // V121: legacy status snapshot e raw jeto.
                 // Known status jemon ache (blade compare kore),
                 // legacy hole token — compare emniteo milto na.
                 // V138: known status casing-variant hole canonical
                 // pathao — blade button dekhabe, legacy token na.
-                'status' => in_array(strtolower(trim((string) $t->status)), Task::STATUSES, true)
-                    ? strtolower(trim((string) $t->status))
+                'status' => in_array(\App\Support\TextGuard::statusKey((string) $t->status), Task::STATUSES, true)
+                    ? \App\Support\TextGuard::statusKey((string) $t->status)
                     : \App\Support\ContactGuard::statusToken(
                         $t->status, Task::STATUSES),
                 // V119: raw lowercase "qa review" dekhaito.
                 // V121: label eo legacy contact masked.
-                'status_label' => \App\Support\ContactGuard::mask(
-                    $t->statusLabel()),
-                'priority' => \App\Support\ContactGuard::mask(
-                    ucfirst((string) $t->priority)),
+                'status_label' => $maskedText['status_label'],
+                'priority' => $maskedText['priority'],
                 // V122: year chara due date year-boundary te ambiguous.
                 'due' => $t->due_at?->copy()->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
-                'checklist' => $t->checklist->map(fn ($c) => [
-                    'id' => $c->id, 'label' => $c->label, 'is_done' => (bool) $c->is_done,
+                'checklist' => $t->checklist->values()->map(fn ($c, $ci) => [
+                    'id' => $c->id,
+                    'label' => $maskedText['checklist_'.$ci]
+                        ?? \App\Support\ContactGuard::maskText($c->label),
+                    'is_done' => (bool) $c->is_done,
                 ])->all(),
                 // V122: legacy progress 100 er beshi hole bar/aria venge jeto.
                 'progress' => max(0, min(100, (int) $t->progress_percent)),
                 // V125: legacy status task e button/note kichui
                 // chilo na — blade "ask OM" dekhabe.
-                'legacy_status' => ! in_array(strtolower(trim((string) $t->status)), \App\Models\Task::STATUSES, true),
+                'legacy_status' => ! in_array(\App\Support\TextGuard::statusKey((string) $t->status), \App\Models\Task::STATUSES, true),
                 'overdue' => $t->due_at !== null && $t->due_at->isPast()
-                    && ! in_array(strtolower(trim((string) $t->status)), ['submitted', 'qa_review'], true),
-            ])->all();
+                    && ! in_array(\App\Support\TextGuard::statusKey((string) $t->status), ['submitted', 'qa_review'], true),
+                ];
+            })->all();
             // V101: 12 ta waiting task list bhore dile actionable
             // task er deadline hariye jeto. Alada query, limit nai.
             $nextDueAt = (clone $actionable)
@@ -170,19 +208,30 @@ class RoleOverview extends Dashboard
         // V109: admin er role null — whereNotNull('role') take
         // quick-task list theke baad dito, othocho controller
         // admin ke assignee hishebe ney.
+        // V142: invalid role/Viewer dead assignee chilo.
+        // V192: legacy-role (' Sales Manager ') staff picker
+        // e asto na, othocho controller assignee hishebe ney.
         $peopleRows = User::query()
-            ->where(fn ($w) => $w->whereNotNull('role')->orWhere('is_admin', true))
+            ->where(fn ($w) => $w->where(fn ($r) => $r
+                    ->withNormalizedRoles(array_filter(
+                        StaffRole::cases(),
+                        fn (StaffRole $role) => $role !== StaffRole::Viewer)))
+                ->orWhere('is_admin', true))
             ->where(fn ($w) => $w->where('is_active', true)->orWhereNull('is_active'))
             ->orderBy('name')->get();
         // V125: ek-i namer dujon thakle task vul joner kache
         // jeto — duplicate name e #id (V124 owner select er moto).
-        $nameCounts = $peopleRows->countBy(
-            fn (User $person) => \App\Support\TextGuard::normKey($person->name));
+        // V142: contact-like naam mask; masked duplicate eo #id.
+        $labels = $peopleRows->mapWithKeys(fn (User $person) => [
+            $person->id => \App\Support\ContactGuard::mask($person->name) ?: 'Hidden',
+        ]);
+        $nameCounts = $labels->countBy(
+            fn ($label) => \App\Support\TextGuard::nameKey($label));
         $this->people = $peopleRows
             ->map(fn (User $person) => [
                 'id' => $person->id,
-                'name' => ($person->id === $user->id ? $person->name.' (me)' : $person->name)
-                    .(($nameCounts[\App\Support\TextGuard::normKey($person->name)] ?? 0) > 1
+                'name' => ($person->id === $user->id ? $labels[$person->id].' (me)' : $labels[$person->id])
+                    .(($nameCounts[\App\Support\TextGuard::nameKey($labels[$person->id])] ?? 0) > 1
                         ? ' #'.$person->id : ''),
             ])->all();
 

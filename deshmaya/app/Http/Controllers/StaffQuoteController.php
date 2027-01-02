@@ -17,10 +17,9 @@ class StaffQuoteController extends Controller
     /** V139: legacy invalid role string e enum cast 500 dito. */
     protected function rawRole($user): ?string
     {
-        $raw = $user?->getAttributes()['role'] ?? null;
-
-        return $raw instanceof StaffRole ? $raw->value
-            : (is_string($raw) ? $raw : null);
+        // V188: legacy casing/space known role-i (User e ek jayga).
+        return \App\Models\User::normalizeRoleValue(
+            $user?->getAttributes()['role'] ?? null);
     }
 
     protected function hasRole($user, StaffRole ...$roles): bool
@@ -67,13 +66,26 @@ class StaffQuoteController extends Controller
                     'This quote is not available yet.');
             }
 
+            // V140: owner trashed/inactive/role-bodle gele
+            // (contact handler V138 er motoi) claim atke
+            // thakto — tokhon unclaimed dhoro, notun Sales
+            // claim nite parbe, credit o tar kache jabe.
+            $owner = $quote->assigned_to
+                ? \App\Models\User::withTrashed()
+                    ->find($quote->assigned_to) : null;
+            $ownerAlive = $owner && ! $owner->trashed()
+                && $owner->is_active !== false
+                && $this->isSalesOrManager($owner);
+            $deadOwner = $quote->assigned_to !== null && ! $ownerAlive;
+
             // V124: owner/closed check same-status shortcut er
             // age — onner/closed quote e direct POST e same
             // status pathale false success asto (oracle).
             // Owner nijer closed quote e double submit success.
             if ($quote->assigned_to !== null
                 && (int) $quote->assigned_to !== (int) $user->id
-                && ! $this->isManager($user)) {
+                && ! $this->isManager($user)
+                && $ownerAlive) {
                 return back()->with('quote_error',
                     'This quote has another owner. Ask OM to reassign.');
             }
@@ -82,14 +94,53 @@ class StaffQuoteController extends Controller
             if ($quote->isClosed()
                 && ! $this->isManager($user)
                 && ! ($isOwner
-                    && $validated['status'] === strtolower(trim((string) $quote->status)))) {
+                    && $validated['status'] === \App\Support\TextGuard::statusKey((string) $quote->status))) {
                 return back()->with('quote_error', 'Closed quote is locked; ask OM.');
             }
 
             // V118: double submit — status already hubohu tai
             // ache, stale/lock error na diye success (audit
             // row o na; kichu bodlabe na).
-            if ($validated['status'] === strtolower(trim((string) $quote->status))) {
+            // V140: dead-owner quote e same-status touch ei
+            // Sales claim nibe (contact V137 er moto), na
+            // hole sob Sales er kache khola theke jeto.
+            if ($validated['status'] === \App\Support\TextGuard::statusKey((string) $quote->status)) {
+                // V142: owner chara reviewing/quoted quote eo
+                // prothom Sales claim nibe — dujon ek buyer ke
+                // reply/amount overwrite korte parto.
+                // V146: OM/admin first touch eo claim —
+                // na hole Sales same-status e claim niye
+                // ek-i buyer ke duplicate reply dito.
+                // V147: closed quote same-status touch e owner
+                // bodlabe na (V146 assign lock er twin) — credit
+                // je close koreche tar-i thakbe, reopen age.
+                // V148: dead-owner quote "new" e thakle/moved
+                // hole pool e ferot jabe (owner null), actor
+                // claim nibe na — new mane keu dayitto ney ni.
+                // Reviewing/quoted claim ager motoi actor er.
+                if (! $quote->isClosed() && $deadOwner
+                    && $validated['status'] === 'new') {
+                    $beforeOwner = $quote->assigned_to;
+                    $quote->update(['assigned_to' => null]);
+                    Audit::log('quote.status_updated', $quote,
+                        before: ['status' => $quote->status,
+                            'assigned_to' => $beforeOwner],
+                        after: ['status' => $quote->status,
+                            'assigned_to' => null],
+                        actor: $user);
+                } elseif (! $quote->isClosed()
+                    && ($deadOwner || ($quote->assigned_to === null
+                        && $validated['status'] !== 'new'))) {
+                    $beforeOwner = $quote->assigned_to;
+                    $quote->update(['assigned_to' => $user->id]);
+                    Audit::log('quote.status_updated', $quote,
+                        before: ['status' => $quote->status,
+                            'assigned_to' => $beforeOwner],
+                        after: ['status' => $quote->status,
+                            'assigned_to' => $quote->assigned_to],
+                        actor: $user);
+                }
+
                 return back()->with('quote_status',
                     'Quote updated: '.ucfirst($validated['status']).'.');
             }
@@ -114,9 +165,18 @@ class StaffQuoteController extends Controller
             // V106: owner chara quote Sales close korle keu ar khulte
             // parto na (closed lock) ar closer target credit o peto
             // na. Close kora Sales-i owner hobe — credit + dayitto.
-            if ($validated['status'] === QuoteRequest::STATUS_CLOSED
-                && $quote->assigned_to === null
-                && $this->hasRole($user, StaffRole::SalesManager)) {
+            // V140: dead-owner quote eo prothom Sales touch ei
+            // owner bodle actor hobe — credit tar-i.
+            // V146: OM/admin close/review korleo owner
+            // actor-i (credit + dayitto), ownerless na.
+            // V148: dead-owner quote "new" e moved hole pool
+            // e ferot (owner null), actor claim na. Alive
+            // owner er quote new hole owner jemon ache.
+            if ($deadOwner && $validated['status'] === 'new') {
+                $changes['assigned_to'] = null;
+            } elseif ($deadOwner
+                || ($quote->assigned_to === null
+                    && $validated['status'] !== 'new')) {
                 $changes['assigned_to'] = $user->id;
             }
             if (\Illuminate\Support\Facades\Schema::hasColumn('quote_requests', 'closed_at')) {
@@ -192,7 +252,8 @@ class StaffQuoteController extends Controller
                 && $contact->handled_by && $handlerAlive
                 && (int) $contact->handled_by !== $user->id) {
                 return back()->with('quote_error',
-                    'Owner: '.($handler->name ?: 'another Sales')
+                    // V145: handler naam-i contact hole error e beroto.
+                    'Owner: '.(\App\Support\ContactGuard::mask($handler->name) ?: 'another Sales')
                     .' is handling this message. Ask OM if needed.');
             }
 
@@ -201,13 +262,29 @@ class StaffQuoteController extends Controller
             // V137: unclaimed read/replied hole shortcut ei
             // Sales claim nibe (audit shoho), na hole onno
             // Sales o duplicate reply dite parto.
-            if ($validated['status'] === strtolower(trim((string) $contact->status))) {
-                if ($hasHandler && ! $isManager
+            if ($validated['status'] === \App\Support\TextGuard::statusKey((string) $contact->status)) {
+                // V146: OM/admin same-status touch eo claim.
+                // V147: replied same-status touch e handler
+                // bodlabe na — ke reply diyeche seta mittha
+                // hoye jeto. Sudhu read claim.
+                // V149: status already new kintu handler ache
+                // (legacy/dead) — reopen POST success bolleo
+                // claim theke jeto, onno Sales locked thakto.
+                if ($hasHandler && $contact->handled_by
+                    && $validated['status'] === ContactMessage::STATUS_NEW) {
+                    $beforeHandler = $contact->handled_by;
+                    $contact->update([
+                        'handled_by' => null, 'read_at' => null,
+                    ]);
+                    Audit::log('contact.status_updated', $contact,
+                        before: ['status' => $contact->status,
+                            'handled_by' => $beforeHandler],
+                        after: ['status' => $contact->status,
+                            'handled_by' => null],
+                        actor: $user);
+                } elseif ($hasHandler
                     && (! $contact->handled_by || ! $handlerAlive)
-                    && in_array($validated['status'], [
-                        ContactMessage::STATUS_READ,
-                        ContactMessage::STATUS_REPLIED,
-                    ], true)) {
+                    && $validated['status'] === ContactMessage::STATUS_READ) {
                     $beforeHandler = $contact->handled_by;
                     $contact->update([
                         'handled_by' => $user->id,
@@ -247,7 +324,9 @@ class StaffQuoteController extends Controller
                     ? null
                     : (($contact->handled_by && $handlerAlive)
                         ? $contact->handled_by
-                        : ($isManager ? null : $user->id));
+                        // V146: manager first touch eo handler
+                        // actor-i, null na.
+                        : $user->id);
             }
             $contact->update($changes);
             // V137: claim kar, audit thekeo bojha jabe.

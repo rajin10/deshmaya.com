@@ -54,20 +54,41 @@ class BusinessOverview extends Page
                 foreach ($cases as $alias => [$column, $operator, $value]) {
                     if ($operator === 'in') {
                         $marks = implode(',', array_fill(0, count($value), '?'));
-                        $selects[] = "SUM(CASE WHEN {$column} IN ({$marks}) THEN 1 ELSE 0 END) as {$alias}";
+                        // V146: legacy ' New ' casing card e
+                        // count hoto na, intake sync e hoto.
+                        $extra = $alias === 'open'
+                            ? " AND (created_at IS NULL OR created_at <= ?)" : '';
+                        $selects[] = "SUM(CASE WHEN ".\App\Support\TextGuard::sqlStatusKey($column)." IN ({$marks}){$extra} THEN 1 ELSE 0 END) as {$alias}";
                         $bindings = array_merge($bindings, $value);
+                        if ($extra !== '') {
+                            $bindings[] = now();
+                        }
                     } elseif ($operator === 'null') {
                         $selects[] = "SUM(CASE WHEN {$column} IS NULL THEN 1 ELSE 0 END) as {$alias}";
                     } elseif ($operator === 'blank') {
                         // V124: faka/space-only string o missing.
-                        $selects[] = "SUM(CASE WHEN {$column} IS NULL OR TRIM({$column}) = '' THEN 1 ELSE 0 END) as {$alias}";
+                        // V146: gap sudhu active product e.
+                        $selects[] = "SUM(CASE WHEN ({$column} IS NULL OR TRIM({$column}) = '') AND is_active = 1 THEN 1 ELSE 0 END) as {$alias}";
                     } elseif ($operator === 'empty_json') {
                         // V124: [] / {} save holeo field faka, gap
-                        // count e asto na.
-                        $selects[] = "SUM(CASE WHEN {$column} IS NULL OR TRIM(CAST({$column} AS CHAR)) IN ('', '[]', '{}', 'null') THEN 1 ELSE 0 END) as {$alias}";
+                        // count e asto na. V146: active only.
+                        $selects[] = "SUM(CASE WHEN ({$column} IS NULL OR TRIM(CAST({$column} AS CHAR)) IN ('', '[]', '{}', 'null')) AND is_active = 1 THEN 1 ELSE 0 END) as {$alias}";
                     } else {
-                        $selects[] = "SUM(CASE WHEN {$column} {$operator} ? THEN 1 ELSE 0 END) as {$alias}";
+                        // V146: status casing normalize; fresh
+                        // count e future-dated row bad (sync o
+                        // ekhon ney na); product gap sudhu
+                        // active product e (inactive website e nai).
+                        $expr = $column === 'status'
+                            ? \App\Support\TextGuard::sqlStatusKey($column) : $column;
+                        $extra = '';
+                        if (in_array($alias, ['fresh', 'open'], true)) {
+                            $extra = " AND (created_at IS NULL OR created_at <= ?)";
+                        }
+                        $selects[] = "SUM(CASE WHEN {$expr} {$operator} ?{$extra} THEN 1 ELSE 0 END) as {$alias}";
                         $bindings[] = $value;
+                        if ($extra !== '') {
+                            $bindings[] = now();
+                        }
                     }
                 }
                 $row = $model::query()->selectRaw(implode(', ', $selects), $bindings)->first();

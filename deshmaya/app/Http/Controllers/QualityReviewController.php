@@ -19,16 +19,26 @@ class QualityReviewController extends Controller
 
         $validated = $request->validate([
             'decision' => ['required', 'string', 'in:approved,rework'],
-            'score' => ['nullable', 'integer', 'min:1', 'max:5'],
+            // V154: bool/float score 1 hoye jeto.
+            'score' => ['nullable', 'integer', \App\Support\TextGuard::integerValue(), 'min:1', 'max:5'],
             // V126: cap task er asol checklist count — 101+ item
             // task review e atke jeto (422) chirodin.
             'checklist' => ['nullable', 'array', 'max:'.max(100, $task->checklist()->count())],
             // V121: tick sudhu 0/1 — age jekono string value
             // label-key diye stored checklist e dhuke jeto.
-            'checklist.*' => ['in:0,1'],
+            // V156: loose in: 1.0/[1]/'01' pass kore tick
+            // chupchap hariye/bhul store hoto — strict.
+            'checklist.*' => [function ($attribute, $value, $fail) {
+                if (! in_array($value,
+                        ['0', '1', 0, 1, true, false], true)) {
+                    $fail('Checklist tick must be 0 or 1.');
+                }
+            }],
             // V120: invisible-only defect/note blank review hoto.
-            'defect_reason' => ['nullable', 'string', 'max:500', \App\Support\TextGuard::visible()],
-            'note' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
+            // V150: symbol-only (./---) karon o cholbe na.
+            'defect_reason' => ['nullable', 'string', 'max:500', \App\Support\TextGuard::visible(), \App\Support\TextGuard::letterOrDigit(), \App\Support\TextGuard::singleLine()],
+            'expected_submitted_at' => ['nullable', 'string', 'max:30'],
+            'note' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible(), \App\Support\TextGuard::letterOrDigit(), \App\Support\TextGuard::singleLine()], // V160
         ]);
         // TrimStrings skipped for this route (bootstrap/app.php)
         // so visible() sees invisible-only defect reason; trim now.
@@ -49,13 +59,13 @@ class QualityReviewController extends Controller
         }
         // V139: defect+note e bhag kora phone/email alada alada
         // pass korto, eksathe dekhaito. Jora o check.
-        $parts = array_values(array_filter([
+        // V148: manual join sudhu forward order check korto —
+        // defect='gmail.com' + note='john@' ulta jora lege
+        // email hoto. splitContains duita order ei dekhe.
+        if (\App\Support\ContactGuard::splitContains([
             $validated['defect_reason'] ?? null,
             $validated['note'] ?? null,
-        ], fn ($t) => $t !== null && trim($t) !== ''));
-        if (count($parts) > 1
-            && (\App\Support\ContactGuard::contains(implode('', $parts))
-                || \App\Support\ContactGuard::contains(implode(' ', $parts)))) {
+        ])) {
             return $this->fail($request,
                 'Do not put a phone number or email in the review.', 422);
         }
@@ -78,7 +88,13 @@ class QualityReviewController extends Controller
                 isset($validated['score']) ? (int) $validated['score'] : null,
                 $validated['checklist'] ?? [],
                 $validated['defect_reason'] ?? null,
-                $validated['note'] ?? null);
+                $validated['note'] ?? null,
+                // V164: faka stamp trim e null hoye legacy
+                // null-stamp page ar stamp-na-pathano ek
+                // hoye jeto — field thakle 'none' pathao.
+                $request->exists('expected_submitted_at')
+                    ? ($validated['expected_submitted_at'] ?? 'none')
+                    : null);
         } catch (\DomainException $e) {
             return $this->fail($request, $e->getMessage(), 422);
         }

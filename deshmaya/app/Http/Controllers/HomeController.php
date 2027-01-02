@@ -12,6 +12,7 @@ class HomeController extends Controller
         $carouselProducts = Product::query()
             ->active()
             ->with('media')
+            ->orderByDesc('is_featured')
             ->ordered()
             ->limit(12)
             ->get();

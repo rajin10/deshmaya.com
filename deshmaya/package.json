@@ -4,7 +4,7 @@
     "type": "module",
     "scripts": {
         "images": "node scripts/optimize-images.mjs",
-        "build": "npm run images && vite build",
+        "build": "node scripts/decode-binary-assets.mjs && npm run images && vite build",
         "dev": "vite"
     },
     "devDependencies": {

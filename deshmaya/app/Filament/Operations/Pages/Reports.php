@@ -40,9 +40,12 @@ class Reports extends Page
     public function mount(ReportService $reports): void
     {
         $user = Auth::user();
-        $period = QueryParam::string(request()->query('period'), 'monthly');
+        // V188: ?period=DAILY casing e Monthly hoye jeto.
+        $period = \App\Support\TextGuard::statusKey(
+            QueryParam::string(request()->query('period'), 'monthly'));
         $this->period = in_array($period, ReportService::PERIODS, true) ? $period : 'monthly';
-        $requested = QueryParam::string(request()->query('date'));
+        // V189: space-wala date link e filter hariye jeto.
+        $requested = \App\Support\TextGuard::unicodeTrim(QueryParam::string(request()->query('date')));
         $valid = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $requested, $m)
             && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
         $this->date = $valid ? $requested : now($reports->timezone())->toDateString();

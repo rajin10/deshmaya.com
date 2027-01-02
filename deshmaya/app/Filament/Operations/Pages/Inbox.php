@@ -80,6 +80,7 @@ class Inbox extends Page
 
     /** @var array<int, array<string, mixed>> */
     public array $staff = [];
+    public array $assignableStaff = []; // V168
 
     public function mount(ConversationService $conversations, PresenceService $presence): void
     {
@@ -88,8 +89,10 @@ class Inbox extends Page
         $this->isManager = $conversations->isManager($user);
         // Cap matches the search input maxlength (Sales/BD already
         // cap theirs); unknown type values fall back to all.
-        $this->search = mb_substr(trim(QueryParam::string(request()->query('q'))), 0, 80);
-        $type = QueryParam::string(request()->query('type'));
+        $this->search = mb_substr(\App\Support\TextGuard::unicodeTrim(QueryParam::string(request()->query('q'))), 0, 80); // V192 NBSP
+        // V184: ?type= Direct (case/space) filter bad hoye
+        // sob chat dekhaito — legacy value normalize koro.
+        $type = \App\Support\TextGuard::statusKey(QueryParam::string(request()->query('type')));
         $this->typeFilter = in_array($type, Conversation::TYPES, true) ? $type : '';
 
         if (! $this->available || ! $user) {
@@ -103,7 +106,18 @@ class Inbox extends Page
             ->reject(fn ($member) => $member->id === $user->id)
             ->map(fn ($member) => [
                 'id' => $member->id, 'name' => $member->name,
-                'designation' => $member->designationLabel(), 'initials' => $member->initials(), 'role_color' => $member->role?->color() ?? '#145a32', 'presence' => $presence->statusFor($member), 'photo_url' => $member->photo_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($member->photo_path) : null,
+                'designation' => $member->designationLabel(), 'initials' => $member->initials(), 'role_color' => $member->staffRole()?->color() ?? '#145a32', 'presence' => $presence->statusFor($member), 'photo_url' => $member->photo_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($member->photo_path) : null,
+            ])->values()->all();
+
+        // V168: Make-task picker e Viewer chilo (submit ei
+        // reject), nijeke assign kora jeto na. Convert er
+        // jonno Viewer bad, self shoho alada list.
+        $this->assignableStaff = $conversations->staffUsers()
+            ->reject(fn ($member) => ! $member->is_admin
+                && $member->staffRole()
+                    === \App\Enums\StaffRole::Viewer)
+            ->map(fn ($member) => [
+                'id' => $member->id, 'name' => $member->name,
             ])->values()->all();
 
         // V110: open chat age load+markRead, tarpor list —
@@ -123,7 +137,12 @@ class Inbox extends Page
 
         // V103: filter/search e badge bodle jeto; total alada count.
         $this->unreadTotal = $conversations->unreadCount($user);
-        $this->conversations = $list->map(fn (Conversation $c) => [
+        $this->conversations = $list->map(function (Conversation $c) use ($user, $presence) {
+            // V184: legacy type (' Direct '/unknown) label ar
+            // title bhange dito — in-memory normalize, DB na.
+            $c->type = self::chatType($c->type);
+
+            return [
             'id' => $c->id,
             'type' => $c->type,
             'title' => $c->displayTitle($user),
@@ -134,12 +153,21 @@ class Inbox extends Page
             'urgent' => (bool) $c->latestMessage?->is_urgent,
             // V116: observer (markRead row) participant list e na.
             'participants' => $c->participants
-                ->reject(fn ($p) => ($p->pivot->role ?? null) === 'observer')
+                ->reject(fn ($p) => \App\Support\TextGuard::statusKey((string) ($p->pivot->role ?? '')) === 'observer')
                 ->map(fn ($p) => [
                     'name' => $p->name,
                     'presence' => $presence->statusFor($p),
                 ])->values()->all(),
-        ])->all();
+            ];
+        })->all();
+    }
+
+    /** V184: known chat type, na hole short 'chat' label. */
+    protected static function chatType(mixed $type): string
+    {
+        $type = \App\Support\TextGuard::statusKey((string) $type);
+
+        return in_array($type, Conversation::TYPES, true) ? $type : 'chat';
     }
 
     protected function loadThread(ConversationService $conversations, $user, int $id): ?array
@@ -149,6 +177,8 @@ class Inbox extends Page
         if (! $conversation || ! $conversations->canAccess($user, $conversation)) {
             return null;
         }
+        // V184: open thread eo legacy type normalize.
+        $conversation->type = self::chatType($conversation->type);
 
         // Latest 200, shown oldest-first. (Ascending + limit hid
         // every message after the first 200.)
@@ -160,8 +190,12 @@ class Inbox extends Page
 
         // V112: load er pore asa message na dekhei read hobe na —
         // dekhano sesh message porjontoi mark.
+        // V192: dekhano sesh message id porjonto read —
+        // same-second porer message unread thakbe.
         $conversations->markRead($user, $conversation,
-            $messages->max('created_at') ?? $loadedAt);
+            $messages->max('created_at') ?? $loadedAt,
+            $messages->max('id') !== null
+                ? (int) $messages->max('id') : null);
 
         // V109: 200 cap chupchap chilo — total thakle note dekhabe.
         $messagesTotal = $conversation->messages()->count();
@@ -174,15 +208,17 @@ class Inbox extends Page
             'title' => $conversation->displayTitle($user),
             'task_title' => $conversation->task?->title,
             'participants' => $conversation->participants
-                ->reject(fn ($p) => ($p->pivot->role ?? null) === 'observer')
+                ->reject(fn ($p) => \App\Support\TextGuard::statusKey((string) ($p->pivot->role ?? '')) === 'observer')
                 ->pluck('name')->values()->all(),
             'messages' => $messages->map(fn ($m) => [
                 'id' => $m->id,
                 'sender' => $m->sender?->name ?? 'System',
                 'initials' => $m->sender?->initials() ?? 'DM',
-                'role_color' => $m->sender?->role?->color() ?? '#145a32',
+                'role_color' => $m->sender?->staffRole()?->color() ?? '#145a32',
                 'body' => $m->body,
-                'type' => $m->type,
+                // V184: legacy ' System ' e edit/delete
+                // button dekhaito — normalize kore dao.
+                'type' => \App\Support\TextGuard::statusKey((string) $m->type),
                 'urgent' => (bool) $m->is_urgent,
                 'pinned' => (bool) $m->is_pinned,
                 'edited' => (bool) $m->edited_at,

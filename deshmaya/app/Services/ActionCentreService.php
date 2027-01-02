@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\ApprovalRequest;
-use App\Models\ConversationParticipant;
 use App\Models\Message;
 use App\Models\PayrollRun;
 use App\Models\Task;
@@ -71,26 +70,37 @@ class ActionCentreService
             if ($approvals->available()) {
                 $exact['approval'] = $manager
                     ? $approvals->pendingCount()
-                    : ApprovalRequest::where('status', 'pending')
+                    : ApprovalRequest::whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." IN ('pending','')")
                         ->where('requester_id', $user->id)->count();
             }
             // V114: overdue/blocked/not-started badge 50 cap e
             // atke thakto; exact scoped count nao.
             if (app(TaskService::class)->available()) {
-                $scope = fn ($q) => $manager ? $q
-                    : $q->where('assigned_to', $user->id);
+                // V155: future-created task exact count eo asto
+                // (myTasks V154 guard er motoi) — scope ei bad.
+                $scope = fn ($q) => ($manager ? $q
+                    : $q->where('assigned_to', $user->id))
+                    ->where(fn ($w) => $w->whereNull('created_at')
+                        ->orWhere('created_at', '<=', now()));
                 $exact['overdue'] = $scope(Task::query()
-                    ->whereIn('status', Task::OPEN_STATUSES)
+                    // V143: legacy task status casing/space eo count.
+                    ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status').' IN ('
+                        .implode(',', array_fill(0, count(Task::OPEN_STATUSES), '?')).')',
+                        Task::OPEN_STATUSES)
                     ->whereNotNull('due_at')->where('due_at', '<', now()))
                     ->count();
-                $exact['blocked'] = $scope(Task::query()
-                    ->where('status', 'blocked')
-                    ->where('updated_at', '<', now()->subHours(4)))
+                // V171: ek-i task overdue+blocked/not-started
+                // duibar count hoto — overdue age, baki theke bad.
+                $notOverdue = fn ($q) => $q->where(fn ($w) => $w
+                    ->whereNull('due_at')->orWhere('due_at', '>=', now()));
+                $exact['blocked'] = $scope($notOverdue(Task::query()
+                    ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." = 'blocked'")
+                    ->where('updated_at', '<', now()->subHours(4))))
                     ->count();
-                $exact['not_started'] = $scope(Task::query()
-                    ->where('status', 'new')
+                $exact['not_started'] = $scope($notOverdue(Task::query()
+                    ->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." IN ('new','')")
                     ->whereNotNull('planned_start_at')
-                    ->where('planned_start_at', '<', now()))
+                    ->where('planned_start_at', '<', now())))
                     ->count();
             }
             // V114: urgent unread exact — 100 purono read
@@ -101,8 +111,13 @@ class ActionCentreService
                 $accessible = app(ConversationService::class)
                     ->accessibleIds($user);
                 if ($accessible->isNotEmpty()) {
+                    // V148: left join — participant row na thaka
+                    // manager er urgent broadcast badge/list
+                    // theke hariye jeto. Row nai mane unread
+                    // (last_read_at null); accessible ids-i
+                    // private direct atkay.
                     $exact['urgent_message'] = Message::query()
-                        ->join('conversation_participants', function ($join) use ($user) {
+                        ->leftJoin('conversation_participants', function ($join) use ($user) {
                             $join->on('conversation_participants.conversation_id',
                                     '=', 'messages.conversation_id')
                                 ->where('conversation_participants.user_id', $user->id);
@@ -112,10 +127,8 @@ class ActionCentreService
                         ->where(fn ($q) => $q->whereNull('messages.sender_id')
                             ->orWhere('messages.sender_id', '!=', $user->id))
                         ->where('messages.created_at', '>=', now()->subDays(7))
-                        ->where(fn ($q) => $q
-                            ->whereNull('conversation_participants.last_read_at')
-                            ->orWhereColumn('messages.created_at', '>',
-                                'conversation_participants.last_read_at'))
+                        ->tap(fn ($q) => app(ConversationService::class)
+                            ->unreadWhere($q))
                         ->count();
                 }
             }
@@ -125,10 +138,15 @@ class ActionCentreService
             if ($manager) {
                 $exact['missing_check_in'] = $attendance->missingCheckInCount();
             } elseif ($attendance->missingCheckInCount() > 0
-                && $user->is_active !== false && $user->role !== null) {
+                && $attendance->expectsCheckIn($user)) {
                 $ownSession = $attendance->todayFor($user);
+                // V145: legacy ' Leave ' status eo missing dekhaito.
+                // V172: approved leave e thakleo missing na.
                 $exact['missing_check_in'] = (! $ownSession?->check_in_at
-                    && $ownSession?->status !== \App\Models\AttendanceSession::LEAVE) ? 1 : 0;
+                    && \App\Support\TextGuard::statusKey((string) $ownSession?->status)
+                        !== \App\Models\AttendanceSession::LEAVE
+                    && ! in_array((int) $user->id,
+                        $attendance->approvedLeaveUserIds(), true)) ? 1 : 0;
             } else {
                 $exact['missing_check_in'] = 0;
             }
@@ -136,16 +154,25 @@ class ActionCentreService
                 ->missingCount($manager ? null : $user);
             if ($manager) {
                 $exact['quality'] = app(QualityService::class)->queueCount();
-                $exact['payment_due'] = app(PaymentService::class)->dueCount();
+                // V148: dueCount() direction-in receivable +
+                // foreign currency o dhore, totals() er sathe
+                // milto na. Badge totals er due_count-i.
+                $exact['payment_due'] = app(PaymentService::class)
+                    ->totals()['due_count'];
                 // V120: payroll item list 3 te cap, badge o 3 te
                 // atke thakto. Exact count nao.
+                // V167: twin run (variant draft + released)
+                // badge e dhukto, list eo asto — month proti
+                // winner-i sudhu count hobe.
                 if (Schema::hasTable('payroll_runs')) {
-                    $exact['payroll_draft'] = PayrollRun::query()
-                        ->whereIn('status', ['draft', 'approved'])->count();
+                    $exact['payroll_draft'] = $this->payrollWinners()
+                        ->filter(fn ($r) => in_array(
+                            \App\Support\TextGuard::statusKey((string) $r->status),
+                            ['draft', 'approved'], true))->count();
                 }
                 if (app(TaskService::class)->available()) {
                     // V117: organised (assign baki) o action queue te.
-                    $exact['intake'] = WorkIntakeItem::whereIn('status', ['new', 'organised'])->count();
+                    $exact['intake'] = WorkIntakeItem::whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." IN ('new', '', 'organised')")->count();
                 }
             }
         } catch (\Throwable $e) {
@@ -175,7 +202,10 @@ class ActionCentreService
         }
 
         try {
-            $query = ApprovalRequest::query()->where('status', 'pending')
+            // V197: blank approval o pending.
+            // V147: legacy ' Pending ' approval badge e thakleo
+            // list e asto na.
+            $query = ApprovalRequest::query()->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." IN ('pending','')")
                 ->with('requester')->orderBy('created_at')->limit($limit);
             if (! $manager) {
                 $query->where('requester_id', $user->id);
@@ -187,7 +217,10 @@ class ActionCentreService
                 meta: $approval->typeLabel().' · requested by '
                     .($approval->requester?->name ?? 'team member'),
                 at: $approval->created_at,
-                severity: in_array($approval->type, ['payment', 'salary'], true) ? 1 : 2,
+                // V187: legacy ' Payment ' severity 2 peto,
+                // act-now queue te pichiye jeto.
+                severity: in_array(\App\Support\TextGuard::statusKey((string) $approval->type),
+                    ['payment', 'salary'], true) ? 1 : 2,
                 tone: 'warning',
                 link: url('/operations/approvals'),
                 actionLabel: $manager ? 'Decide' : 'View',
@@ -257,7 +290,8 @@ class ActionCentreService
                     $manager ? 'Follow up' : 'Start work', $task->assignee?->name, 'task-'.$task->id));
             }
 
-            return $items;
+            // V171: ek task ek card-i (overdue age).
+            return $items->unique(fn (array $i) => $i['entity'] ?? $i['key'])->values();
         } catch (\Throwable $e) {
             report($e);
 
@@ -273,11 +307,11 @@ class ActionCentreService
         }
 
         try {
-            return $attendance->teamToday()
-                ->filter(fn (User $member) => $member->is_active !== false
-                    && ! $member->attendance_session?->check_in_at
-                    && $member->attendance_status !== 'leave'
-                    && ($manager || $member->id === $user->id))
+            // V219: cap chara list — teamToday() limit(200) er
+            // bairer missing manush card peto na.
+            return $attendance->missingCheckInUsers()
+                ->filter(fn (User $member) =>
+                    $manager || $member->id === $user->id)
                 ->take($limit)
                 ->map(fn (User $member) => $this->item(
                     'missing_check_in',
@@ -301,8 +335,8 @@ class ActionCentreService
             return collect();
         }
 
-        return $updates->missingToday()
-            ->filter(fn (User $member) => $manager || $member->id === $user->id)
+        // V219: cap chara list (missingToday staffUsers cap-100).
+        return $updates->missingUsers($manager ? null : $user)
             ->take($limit)
             ->map(fn (User $member) => $this->item(
                 'missing_daily_update',
@@ -332,31 +366,30 @@ class ActionCentreService
             // manager ba nijer assign kora/pawa hole.
             $accessible = app(ConversationService::class)
                 ->accessibleIds($user);
-            $participantRows = ConversationParticipant::query()
-                ->where('user_id', $user->id)
-                ->whereIn('conversation_id', $accessible)
-                ->get()->keyBy('conversation_id');
-            if ($participantRows->isEmpty()) {
+            if ($accessible->isEmpty()) {
                 return collect();
             }
 
             // V114: unread filter SQL ei — age 100 purono
             // read urgent notun unread lukiye rakhto.
+            // V148: left join — participant row na thaka
+            // manager (broadcast e add hoy ni) urgent item
+            // peto na, badge count thakleo centre faka.
+            // Row nai mane unread; private direct accessible
+            // ids er baire, tai berobe na.
             return Message::query()->select('messages.*')
-                ->join('conversation_participants', function ($join) use ($user) {
+                ->leftJoin('conversation_participants', function ($join) use ($user) {
                     $join->on('conversation_participants.conversation_id',
                             '=', 'messages.conversation_id')
                         ->where('conversation_participants.user_id', $user->id);
                 })
-                ->whereIn('messages.conversation_id', $participantRows->keys())
+                ->whereIn('messages.conversation_id', $accessible)
                 ->where('messages.is_urgent', true)
                 ->where(fn ($q) => $q->whereNull('messages.sender_id')
                     ->orWhere('messages.sender_id', '!=', $user->id))
                 ->where('messages.created_at', '>=', now()->subDays(7))
-                ->where(fn ($q) => $q
-                    ->whereNull('conversation_participants.last_read_at')
-                    ->orWhereColumn('messages.created_at', '>',
-                        'conversation_participants.last_read_at'))
+                ->tap(fn ($q) => app(ConversationService::class)
+                    ->unreadWhere($q))
                 ->with(['sender', 'conversation'])
                 ->orderBy('messages.created_at')->limit($limit)->get()
                 ->map(fn (Message $message) => $this->item(
@@ -381,18 +414,25 @@ class ActionCentreService
         }
 
         try {
-            return WorkIntakeItem::query()->whereIn('status', ['new', 'organised'])
+            return WorkIntakeItem::query()->whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." IN ('new', '', 'organised')")
                 ->orderBy('created_at')->limit($limit)->get()
-                ->map(fn (WorkIntakeItem $item) => $this->item(
-                    'intake',
-                    ($item->status === 'organised' ? 'Assign intake: ' : 'New intake: ').$item->title,
-                    ucwords(str_replace('_', ' ', $item->source))
-                    .' · '.ucfirst($item->priority).' priority',
-                    $item->created_at,
-                    $item->priority === 'urgent' ? 1 : 3,
-                    $item->priority === 'urgent' ? 'danger' : 'warning',
-                    url('/operations/work-intake'),
-                    ($item->status === 'organised' ? 'Assign now' : 'Organise + assign'), null, 'intake-'.$item->id));
+                ->map(function (WorkIntakeItem $item) {
+                    // V187: legacy ' Urgent ' severity/tone
+                    // hariye meta te raw space/case asto.
+                    $priority = \App\Support\TextGuard::statusKey((string) $item->priority);
+                    $source = \App\Support\TextGuard::statusKey((string) $item->source);
+
+                    return $this->item(
+                        'intake',
+                        (\App\Support\TextGuard::statusKey((string) $item->status) === 'organised' ? 'Assign intake: ' : 'New intake: ').$item->title,
+                        ucwords(str_replace('_', ' ', $source))
+                        .' · '.ucfirst($priority).' priority',
+                        $item->created_at,
+                        $priority === 'urgent' ? 1 : 3,
+                        $priority === 'urgent' ? 'danger' : 'warning',
+                        url('/operations/work-intake'),
+                        (\App\Support\TextGuard::statusKey((string) $item->status) === 'organised' ? 'Assign now' : 'Organise + assign'), null, 'intake-'.$item->id);
+                });
         } catch (\Throwable $e) {
             report($e);
 
@@ -408,7 +448,16 @@ class ActionCentreService
         $items = collect();
         try {
             $payments = app(PaymentService::class);
-            foreach ($payments->dueList()->take(max(20, $limit)) as $payment) {
+            // V148: dueList() direction-in receivable + foreign
+            // currency o ane — "Payment due: Release" item
+            // totals() er due er sathe milto na. totals er
+            // niyom-i: config currency, money-in bad.
+            $currency = strtoupper(trim((string)
+                config('dashboard.payment.currency', 'BDT')));
+            $duePayments = $payments->dueList()->filter(fn ($p) =>
+                strtoupper(trim((string) $p->currency)) === $currency
+                && \App\Support\TextGuard::statusKey((string) $p->direction) !== 'in');
+            foreach ($duePayments->take(max(20, $limit)) as $payment) {
                 // V108: due_at date-only (midnight UTC = sokal 6ta
                 // Dhaka) — ajker due sokalei overdue dekhaito.
                 $overdue = $payment->due_at
@@ -432,14 +481,22 @@ class ActionCentreService
             // V122: mark-all boro limit e sob payroll key
             // lagbe — display 3 tei thakbe, na hole 4+ run
             // thakle badge kokhono clear hoto na.
+            // V167: twin run duitai list e asto (released
+            // month er draft twin shoho) — month proti
+            // winner draft/approved holei list e asbe.
             $runs = Schema::hasTable('payroll_runs')
-                ? PayrollRun::query()->whereIn('status', ['draft', 'approved'])
-                    ->orderBy('month')->limit($limit > 50 ? $limit : 3)->get()
+                ? $this->payrollWinners()
+                    ->filter(fn ($r) => in_array(
+                        \App\Support\TextGuard::statusKey((string) $r->status),
+                        ['draft', 'approved'], true))
+                    ->sortBy(fn ($r) => $this->canonicalMonthKey($r->month)
+                        ?? trim((string) $r->month))
+                    ->take($limit > 50 ? $limit : 3)->values()
                 : collect();
             foreach ($runs as $run) {
                 $items->push($this->item(
                     type: 'payroll_draft',
-                    title: 'Payroll '.$run->status.': '.$run->month,
+                    title: 'Payroll '.\App\Support\TextGuard::statusKey((string) $run->status).': '.$run->month,
                     meta: 'Total '.\App\Support\Money::format($run->total_net).' · release needs password',
                     at: $run->created_at,
                     severity: 2,
@@ -447,11 +504,55 @@ class ActionCentreService
                     link: '/operations/salary-payroll',
                     actionLabel: 'Open payroll',
                     person: null,
-                    entity: 'run-'.$run->id.'-'.$run->status,
+                    entity: 'run-'.$run->id.'-'.\App\Support\TextGuard::statusKey((string) $run->status),
                 ));
             }
-        } catch (\Throwable $e) { return collect(); }
+        // V156: payroll query fail hole age banano payment-due
+        // item o hariye jeto — badge ar list milto na.
+        } catch (\Throwable $e) { report($e); }
         return $items;
+    }
+
+    /**
+     * V167: canonical month proti ekta-i run — released >
+     * approved > draft (ReportService V151 er motoi).
+     * Canonical key na mille raw month diyei group, jate
+     * actionable run hariye na jay.
+     */
+    protected function payrollWinners(): Collection
+    {
+        $rank = ['released' => 3, 'approved' => 2, 'draft' => 1];
+        $winners = [];
+        foreach (PayrollRun::query()->orderBy('id')->get() as $run) {
+            $key = $this->canonicalMonthKey($run->month)
+                ?? 'raw:'.trim((string) $run->month);
+            $status = \App\Support\TextGuard::statusKey((string) $run->status);
+            if (! isset($winners[$key])
+                || ($rank[$status] ?? 0)
+                    > ($rank[\App\Support\TextGuard::statusKey(
+                        (string) $winners[$key]->status)] ?? 0)) {
+                $winners[$key] = $run;
+            }
+        }
+
+        return collect(array_values($winners));
+    }
+
+    /** V167: ReportService canonicalMonthKey er motoi. */
+    protected function canonicalMonthKey(?string $month): ?string
+    {
+        // V213: PayrollService moto monthKey fold age.
+        $value = \App\Support\TextGuard::monthKey($month);
+        if (preg_match('/^(\d{4})[-\/.](\d{1,2})$/', $value, $m)
+            && (int) $m[2] >= 1 && (int) $m[2] <= 12) {
+            return $m[1].'-'.str_pad($m[2], 2, '0', STR_PAD_LEFT);
+        }
+        if (preg_match('/^(\d{1,2})[-\/.](\d{4})$/', $value, $m)
+            && (int) $m[1] >= 1 && (int) $m[1] <= 12) {
+            return $m[2].'-'.str_pad($m[1], 2, '0', STR_PAD_LEFT);
+        }
+
+        return null;
     }
 
     protected function item(
@@ -489,6 +590,7 @@ class ActionCentreService
             'link' => $link,
             'action_label' => $actionLabel,
             'person' => $person,
+            'entity' => $entity,
         ];
     }
 }

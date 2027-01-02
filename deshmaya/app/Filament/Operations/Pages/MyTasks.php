@@ -62,9 +62,14 @@ class MyTasks extends Page
             'id' => $task->id,
             'title' => $task->title,
             'brief' => $task->brief,
-            'status' => $task->status,
+            // V147: legacy status e Accept/Start/Submit button
+            // gayeb thakto, checklist lock ulta dekhaito.
+            'status' => \App\Support\TextGuard::statusKey((string) $task->status),
             'status_label' => $task->statusLabel(),
-            'priority' => $task->priority,
+            // V185: legacy ' High '/'URGENT' card e raw
+            // dekhaito (QualityReview V184 er motoi normalize,
+            // unknown jemon ache temon-i thakbe).
+            'priority' => \App\Support\TextGuard::statusKey((string) $task->priority),
             // V124: legacy progress 100 er beshi/negative hole
             // bar + aria-valuenow range er baire jeto.
             'progress' => max(0, min(100, (int) $task->progress_percent)),
@@ -75,12 +80,17 @@ class MyTasks extends Page
                 'type' => $a->type, 'title' => $a->title,
                 'url' => safe_web_url($a->url), 'note' => $a->note,
                 'is_required' => (bool) $a->is_required,
+                // V173: file asset download link.
+                'download_url' => filled($a->path)
+                    ? route('tasks.asset-download', [$task->id, $a->id])
+                    : null,
             ])->all(),
             'thread_url' => ($thread = $conversations->ensureTaskThread($task))
                 ? url('/operations/inbox?conversation='.$thread->id) : null,
             // V125: review te checklist button dead chilo.
             'can_toggle_checklist' => $tasks->isManager($user)
-                || ! in_array($task->status, ['submitted', 'qa_review'], true),
+                || ! in_array(\App\Support\TextGuard::statusKey((string) $task->status),
+                    ['submitted', 'qa_review'], true),
             'checklist' => $task->checklist->map(fn ($c) => [
                 'id' => $c->id, 'label' => $c->label, 'is_done' => (bool) $c->is_done,
             ])->all(),

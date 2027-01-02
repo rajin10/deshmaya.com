@@ -43,7 +43,10 @@ class PresenceService
             if ($activityRecent || ! $presence->last_activity_at) {
                 $presence->last_activity_at = $now;
             }
-            if ($presence->status !== self::AWAY) {
+            // V151: legacy ' Away ' exact match e online hoye
+            // heartbeat e manual Away muche jeto.
+            if (\App\Support\TextGuard::statusKey((string) $presence->status)
+                !== self::AWAY) {
                 $presence->status = self::ONLINE;
             }
             // V113: sudhu local path rakho; query/fragment e token
@@ -108,15 +111,22 @@ class PresenceService
         $onlineWithin = (int) config('dashboard.presence.online_within_minutes', 11);
         $idleAfter = (int) config('dashboard.presence.idle_after_minutes', 15);
 
-        if ($presence->last_heartbeat_at->lt(now()->subMinutes($offlineAfter))) {
+        // V192: future heartbeat (Dhaka time UTC hishebe
+        // import, clock skew) sob window pass kore ghontar
+        // por ghonta Online dekhato. 1 minute skew tolerance
+        // er beshi future mane stale/offline.
+        if ($presence->last_heartbeat_at->gt(now()->addMinute())
+            || $presence->last_heartbeat_at->lt(now()->subMinutes($offlineAfter))) {
             return self::OFFLINE;
         }
 
-        if ($presence->status === self::AWAY) {
+        if (\App\Support\TextGuard::statusKey((string) $presence->status)
+            === self::AWAY) {
             return self::AWAY;
         }
 
         $activityStale = ! $presence->last_activity_at
+            || $presence->last_activity_at->gt(now()->addMinute())
             || $presence->last_activity_at->lt(now()->subMinutes($idleAfter));
 
         // Heartbeat older than the online window but not yet offline,
@@ -151,6 +161,10 @@ class PresenceService
             return 'Never seen';
         }
 
+        // V192: future heartbeat e "Active now" na.
+        if ($presence->last_heartbeat_at->gt(now()->addMinute())) {
+            return 'Last seen '.$presence->last_heartbeat_at->diffForHumans();
+        }
         if ($presence->last_heartbeat_at->gt(now()->subMinute())) {
             return 'Active now';
         }
@@ -170,19 +184,51 @@ class PresenceService
             $idleAfter = (int) config('dashboard.presence.idle_after_minutes', 15);
 
             // V122: deactivated staff online count e na.
-            return User::query()
-                ->where(fn ($q) => $q->whereNotNull('role')->orWhere('is_admin', true))
-                ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))
-                ->whereHas('presence', fn ($q) => $q
-                    ->where('last_heartbeat_at', '>=', now()->subMinutes($onlineWithin))
-                    ->where('last_activity_at', '>=', now()->subMinutes($idleAfter))
-                    ->where(fn ($inner) => $inner->whereNull('status')
-                        ->orWhere('status', '!=', self::AWAY)))
-                ->count();
+            // V217: exists-subquery te sqlStatusKey chain
+            // SQLite parser overflow diye count 0 hoye jeto
+            // — candidate (recent heartbeat) kom, PHP
+            // statusKey diyei away bad, exact count thaklo.
+            $rows = User::query()
+                ->where(fn ($q) => $q->whereNotNull('users.role')->orWhere('users.is_admin', true))
+                ->where(fn ($q) => $q->where('users.is_active', true)->orWhereNull('users.is_active'))
+                ->join('user_presences', 'user_presences.user_id', '=', 'users.id')
+                ->where('user_presences.last_heartbeat_at', '>=', now()->subMinutes($onlineWithin))
+                // V192: future heartbeat/activity online na.
+                ->where('user_presences.last_heartbeat_at', '<=', now()->addMinute())
+                ->where('user_presences.last_activity_at', '>=', now()->subMinutes($idleAfter))
+                ->where('user_presences.last_activity_at', '<=', now()->addMinute())
+                ->get(['users.id', 'user_presences.status']);
+
+            return $rows
+                ->filter(fn ($row) => \App\Support\TextGuard::statusKey($row->status) !== 'away')
+                ->unique('id')->count();
         } catch (\Throwable $e) {
             report($e);
 
             return 0;
+        }
+    }
+
+    /**
+     * V189: team() cap-200 er exact total — Overview denominator
+     * ar "Showing first 200 of N" notice er jonno. team() er
+     * ek-i filter (role/admin + active).
+     */
+    public function teamTotal(): int
+    {
+        try {
+            return User::query()
+                ->where(fn ($q) => $q->whereNotNull('role')
+                    ->orWhere('is_admin', true))
+                ->where(fn ($q) => $q->where('is_active', true)
+                    ->orWhereNull('is_active'))
+                ->count();
+        } catch (\Throwable $e) {
+            try {
+                return User::query()->whereNotNull('role')->count();
+            } catch (\Throwable $e) {
+                return 0;
+            }
         }
     }
 
@@ -207,17 +253,34 @@ class PresenceService
                 // V122: deactivated staff team list eo na.
                 ->where(fn ($q) => $q->where('users.is_active', true)->orWhereNull('users.is_active'))
                 ->leftJoin('user_presences', 'user_presences.user_id', '=', 'users.id')
+                // V217: status key ekbar-i derived table e —
+                // CASE e 3 copy sqlStatusKey chain SQLite
+                // parser overflow diye fallback name-order e
+                // portho, online manush cap er baire jeto.
+                ->leftJoinSub(
+                    UserPresence::query()->select('user_id')
+                        ->selectRaw(\App\Support\TextGuard::sqlStatusKey('status')
+                            .' AS status_key'),
+                    'presence_keys', 'presence_keys.user_id', '=', 'users.id')
                 ->with('presence')
+                // V192: future heartbeat rank eo online/idle na
+                // (cap-200 selection e asol online ke sorato).
                 ->orderByRaw(
                     "CASE WHEN user_presences.last_heartbeat_at >= ? "
+                    ."AND user_presences.last_heartbeat_at <= ? "
                     ."AND user_presences.last_activity_at >= ? "
-                    ."AND (user_presences.status IS NULL OR user_presences.status != 'away') THEN 0 "
+                    ."AND user_presences.last_activity_at <= ? "
+                    ."AND (user_presences.status IS NULL OR presence_keys.status_key != 'away') THEN 0 "
                     ."WHEN user_presences.last_heartbeat_at >= ? "
-                    ."AND (user_presences.status IS NULL OR user_presences.status != 'away') THEN 1 "
+                    ."AND user_presences.last_heartbeat_at <= ? "
+                    ."AND (user_presences.status IS NULL OR presence_keys.status_key != 'away') THEN 1 "
                     ."WHEN user_presences.last_heartbeat_at >= ? "
-                    ."AND user_presences.status = 'away' THEN 2 ELSE 3 END",
-                    [now()->subMinutes($onlineWithin), now()->subMinutes($idleAfter),
-                        now()->subMinutes($offlineAfter), now()->subMinutes($offlineAfter)])
+                    ."AND user_presences.last_heartbeat_at <= ? "
+                    ."AND presence_keys.status_key = 'away' THEN 2 ELSE 3 END",
+                    [now()->subMinutes($onlineWithin), now()->addMinute(),
+                        now()->subMinutes($idleAfter), now()->addMinute(),
+                        now()->subMinutes($offlineAfter), now()->addMinute(),
+                        now()->subMinutes($offlineAfter), now()->addMinute()])
                 ->orderByDesc('user_presences.last_heartbeat_at')
                 ->orderBy('users.name')
                 ->limit(200) // V115: team count/picker 50 cap

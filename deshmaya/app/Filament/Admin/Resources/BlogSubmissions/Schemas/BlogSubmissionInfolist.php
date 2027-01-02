@@ -20,7 +20,7 @@ class BlogSubmissionInfolist
                         TextEntry::make('author_name'),
                         TextEntry::make('author_email')
                             ->label('Private contact email')
-                            ->url(fn (string $state): string => 'mailto:'.$state),
+                            ->url(fn (string $state): string => \App\Support\Mailto::href($state)),
                         TextEntry::make('category.name')->placeholder('Editorial team to choose'),
                         TextEntry::make('status')->badge(),
                         TextEntry::make('excerpt')->columnSpanFull(),

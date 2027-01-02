@@ -9,6 +9,7 @@ use App\Models\BlogSubmission;
 use App\Models\ContactMessage;
 use App\Models\QuoteRequest;
 use Filament\Widgets\Widget;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class LatestSubmissions extends Widget
@@ -24,42 +25,49 @@ class LatestSubmissions extends Widget
      */
     protected function getViewData(): array
     {
-        $contacts = ContactMessage::query()
-            ->latest('created_at')
-            ->latest('id')
-            ->limit(5)
+        // V158: legacy null created_at te widget crash korto
+        // (->timezone() null e), future-dated lead "latest"
+        // hoye age asto. Future bad, null sobcheye purono
+        // (sese) — onno Sales latest hisab er motoi.
+        $latest = fn (Builder $query): Builder => $query
+            ->where(fn (Builder $query): Builder => $query
+                ->whereNull('created_at')
+                ->orWhere('created_at', '<=', now()))
+            ->orderByRaw('created_at IS NULL')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(5);
+
+        $contacts = $latest(ContactMessage::query())
             ->get(['id', 'name', 'subject', 'created_at'])
             ->map(fn (ContactMessage $record): array => [
                 'type' => 'Contact message',
                 'name' => $record->name,
                 'detail' => $record->subject,
-                'created_at' => $record->created_at->timezone(config('app.display_timezone')),
+                'created_at' => $record->created_at
+                    ?->timezone(config('app.display_timezone')),
                 'url' => ContactMessageResource::getUrl('view', ['record' => $record]),
             ]);
 
-        $quotes = QuoteRequest::query()
-            ->latest('created_at')
-            ->latest('id')
-            ->limit(5)
+        $quotes = $latest(QuoteRequest::query())
             ->get(['id', 'name', 'product_name', 'created_at'])
             ->map(fn (QuoteRequest $record): array => [
                 'type' => 'Quote request',
                 'name' => $record->name,
                 'detail' => $record->product_name ?: 'Product not specified',
-                'created_at' => $record->created_at->timezone(config('app.display_timezone')),
+                'created_at' => $record->created_at
+                    ?->timezone(config('app.display_timezone')),
                 'url' => QuoteRequestResource::getUrl('view', ['record' => $record]),
             ]);
 
-        $blogStories = BlogSubmission::query()
-            ->latest('created_at')
-            ->latest('id')
-            ->limit(5)
+        $blogStories = $latest(BlogSubmission::query())
             ->get(['id', 'title', 'author_name', 'created_at'])
             ->map(fn (BlogSubmission $record): array => [
                 'type' => 'Blog story',
                 'name' => $record->author_name,
                 'detail' => $record->title,
-                'created_at' => $record->created_at->timezone(config('app.display_timezone')),
+                'created_at' => $record->created_at
+                    ?->timezone(config('app.display_timezone')),
                 'url' => BlogSubmissionResource::getUrl('view', ['record' => $record]),
             ]);
 
@@ -67,7 +75,9 @@ class LatestSubmissions extends Widget
             'submissions' => $contacts
                 ->concat($quotes)
                 ->concat($blogStories)
-                ->sortByDesc('created_at')
+                // V158: null date sese thakbe.
+                ->sortByDesc(fn (array $row): string => $row['created_at']
+                    ?->format('Y-m-d H:i:s') ?? '')
                 ->take(5)
                 ->values(),
         ];

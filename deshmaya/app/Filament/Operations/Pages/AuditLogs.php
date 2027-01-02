@@ -41,6 +41,8 @@ class AuditLogs extends Page
 
     public array $rows = [];
     public array $actors = [];
+    /** V184: actor picker cap-100 er asol total. */
+    public int $actorsTotal = 0;
     public string $actionFilter = '';
     public string $actorFilter = '';
     public string $dateFilter = '';
@@ -52,16 +54,27 @@ class AuditLogs extends Page
     {
         // Cap matches the filter input maxlength; a crafted long URL
         // must not reach the LIKE query or bounce back into the page.
-        $this->actionFilter = mb_substr(trim(QueryParam::string(request()->query('action'))), 0, 80);
-        $this->actorFilter = trim(QueryParam::string(request()->query('actor')));
-        $requested = QueryParam::string(request()->query('date'));
+        $this->actionFilter = mb_substr(\App\Support\TextGuard::unicodeTrim(QueryParam::string(request()->query('action'))), 0, 80);
+        $this->actorFilter = \App\Support\TextGuard::unicodeTrim(QueryParam::string(request()->query('actor')));
+        // V189: space-wala date link e filter hariye jeto.
+        $requested = \App\Support\TextGuard::unicodeTrim(QueryParam::string(request()->query('date')));
         $valid = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $requested, $m)
             && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
         $this->dateFilter = $valid ? $requested : '';
         $this->page = max(1, QueryParam::int(request()->query('page'), 1));
         try {
-            $this->actors = User::query()->whereNotNull('role')->orderBy('name')->limit(100)
-                ->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all();
+            // V146: actor list audit_logs theke — role-null
+            // admin filter hoto na, deleted actor o bad porto.
+            $actorIds = AuditLog::query()->whereNotNull('actor_id')
+                ->distinct()->pluck('actor_id');
+            // V184: cap-100 chupchap chilo — 101st actor
+            // picker e nai, keu janto na. Total blade e bolo.
+            $this->actorsTotal = User::withTrashed()
+                ->whereIn('id', $actorIds)->count();
+            $this->actors = User::withTrashed()->whereIn('id', $actorIds)
+                ->orderBy('name')->limit(100)->get(['id', 'name', 'deleted_at'])
+                ->map(fn ($u) => ['id' => $u->id,
+                    'name' => $u->name.($u->deleted_at ? ' (deleted)' : '')])->all();
             // V115: cap er baire actor filter hole select "All"
             // dekhato kintu query filter korto — actor ta list e dao.
             // V124: non-numeric/nai emon actor holeo eki obostha
@@ -71,9 +84,11 @@ class AuditLogs extends Page
             }
             if ($this->actorFilter !== ''
                 && ! collect($this->actors)->contains('id', (int) $this->actorFilter)) {
-                $actor = User::query()->find((int) $this->actorFilter, ['id', 'name']);
+                $actor = User::withTrashed()->find((int) $this->actorFilter,
+                    ['id', 'name', 'deleted_at']);
                 if ($actor) {
-                    $this->actors[] = ['id' => $actor->id, 'name' => $actor->name];
+                    $this->actors[] = ['id' => $actor->id,
+                        'name' => $actor->name.($actor->deleted_at ? ' (deleted)' : '')];
                 } else {
                     $this->actorFilter = '';
                 }

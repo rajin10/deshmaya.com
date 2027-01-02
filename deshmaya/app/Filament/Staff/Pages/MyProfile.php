@@ -35,7 +35,7 @@ class MyProfile extends Page
         // V138: inactive staff purono session e payslip/profile
         // dekhte parto (BdMarket V123 er motoi guard).
         return (bool) $user && $user->is_active !== false
-            && ($user->is_admin || $user->role !== null);
+            && ($user->is_admin || $user->staffRole() !== null);
     }
 
     public function mount(): void
@@ -50,7 +50,7 @@ class MyProfile extends Page
             'email' => $user->email,
             'phone' => $user->phone,
             'designation' => $user->designationLabel(),
-            'role' => $user->role?->label() ?? 'Team Member',
+            'role' => $user->staffRole()?->label() ?? 'Team Member',
             'employee_code' => $user->employee_code,
             'initials' => $user->initials(),
             'photo_url' => $user->photo_path

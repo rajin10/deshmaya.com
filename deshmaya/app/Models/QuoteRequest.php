@@ -54,8 +54,11 @@ class QuoteRequest extends Model
             // V125: legacy "Closed"/"closed " lock bypass korto.
             // V129: normalization ei isDirty('status') true kore
             // legacy closed e ajker closed_at stamp dito.
-            $originalNorm = strtolower(trim((string) $quote->getOriginal('status')));
-            $norm = strtolower(trim((string) $quote->status));
+            // V190: NBSP-padded closed o lock/stamp hisabe.
+            $originalNorm = \App\Support\TextGuard::statusKey(
+                (string) $quote->getOriginal('status'));
+            $norm = \App\Support\TextGuard::statusKey(
+                (string) $quote->status);
             if (in_array($norm, ['new', 'reviewing', 'quoted', 'closed'], true)) {
                 $quote->status = $norm;
             }
@@ -67,7 +70,11 @@ class QuoteRequest extends Model
                     && (! $quote->exists || $originalNorm !== self::STATUS_CLOSED)) {
                     $quote->closed_at = now();
                 }
-            } else {
+            } elseif (in_array($norm,
+                    ['new', 'reviewing', 'quoted'], true)) {
+                // V156: unknown legacy status ('pending') e
+                // unrelated edit closed_at muche target credit
+                // hariye dito — sudhu known open ei clear.
                 $quote->closed_at = null;
             }
         });
@@ -76,7 +83,7 @@ class QuoteRequest extends Model
     /** V125: case/space variant legacy status o closed. */
     public function isClosed(): bool
     {
-        return strtolower(trim((string) $this->status)) === self::STATUS_CLOSED;
+        return \App\Support\TextGuard::statusKey((string) $this->status) === self::STATUS_CLOSED;
     }
 
     public function product(): BelongsTo
@@ -88,6 +95,21 @@ class QuoteRequest extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    /** V156: trashed owner er naam o export/view te —
+     * owner relation soft-delete e faka dito. */
+    public function getOwnerNameAttribute(): ?string
+    {
+        if (! $this->assigned_to) {
+            return null;
+        }
+        // V159: eager-loaded owner thakle query na.
+        if ($this->relationLoaded('owner')) {
+            return $this->getRelation('owner')?->name;
+        }
+
+        return User::withTrashed()->find($this->assigned_to)?->name;
     }
 
     /** Same assignee, BD naming. */

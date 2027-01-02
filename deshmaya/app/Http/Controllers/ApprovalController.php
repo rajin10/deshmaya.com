@@ -127,7 +127,8 @@ class ApprovalController extends Controller
     {
         $validated = $request->validate([
             'work_date' => ['required', DateInput::day()],
-            'minutes' => ['required', 'integer', 'min:1', 'max:1440'],
+            // V154: JSON true/1.0 integer rule e 1 hoye jeto.
+            'minutes' => ['required', 'integer', \App\Support\TextGuard::integerValue(), 'min:1', 'max:1440'],
             'reason' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
         ]);
 

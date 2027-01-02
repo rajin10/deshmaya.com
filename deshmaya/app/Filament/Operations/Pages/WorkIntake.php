@@ -51,6 +51,8 @@ class WorkIntake extends Page
     /** @var array<int, array<string, mixed>> */
     public array $people = [];
 
+    public int $peopleTotal = 0; // V187
+
     public function mount(TaskService $tasks): void
     {
         $user = Auth::user();
@@ -77,7 +79,10 @@ class WorkIntake extends Page
                 'id' => $item->id,
                 'title' => $item->title,
                 'description' => $item->description,
-                'priority' => $item->priority,
+                // V186: legacy ' Urgent '/'HIGH' raw pill/class e
+                // jeto, assign select eo match na kore prothom
+                // option Normal auto-select hoye downgrade hoto.
+                'priority' => \App\Support\TextGuard::statusKey((string) $item->priority),
                 'age' => $item->created_at?->diffForHumans(),
                 'due_label' => $item->due_at?->copy()->setTimezone('Asia/Dhaka')->format('d M, g:i A'),
                 'due_value' => $item->due_at?->copy()->setTimezone('Asia/Dhaka')->format('Y-m-d\TH:i'),
@@ -90,8 +95,21 @@ class WorkIntake extends Page
         }
 
         try {
-            $this->people = User::query()->whereNotNull('role')
-                ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'))->orderBy('name')->limit(200) // V115: 51st staff assign hoto na; V122: null active o
+            // V146: picker assertAssignable er moto — Viewer/
+            // invalid role dekhiye submit e reject hoto, ar
+            // role-null admin assignable holeo list e chilo na.
+            // V187: cap-200 silent chilo — 201st manush
+            // assign select e asto na, OM bujhto na.
+            // V190: legacy-role manush o assign picker e.
+            $peopleQuery = User::query()
+                ->where(fn ($q) => $q->where('is_admin', true)
+                    ->orWhere(fn ($staff) => $staff->withNormalizedRoles(
+                        collect(\App\Enums\StaffRole::cases())
+                            ->reject(fn ($r) => $r === \App\Enums\StaffRole::Viewer)
+                            ->all())))
+                ->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'));
+            $this->peopleTotal = (clone $peopleQuery)->count();
+            $this->people = $peopleQuery->orderBy('name')->limit(200) // V115: 51st staff assign hoto na; V122: null active o
                 ->get(['id', 'name', 'role', 'designation'])
                 ->map(fn (User $person) => [
                     'id' => $person->id,

@@ -22,6 +22,10 @@ class DailyUpdateController extends Controller
             'status' => ['nullable', 'string', 'in:draft,submitted'],
             'work_date' => ['nullable', DateInput::day()],
         ]);
+        // V143: TrimStrings skipped for this route
+        // (bootstrap/app.php) so visible() sees invisible-only
+        // text; trim now (bd/notes pattern).
+        $validated = \App\Support\TextGuard::trimValidated($validated);
 
         try {
             $update = $updates->submit($request->user(), $validated,
@@ -44,11 +48,16 @@ class DailyUpdateController extends Controller
         $validated = $request->validate([
             'decision' => ['required', 'string', 'in:approved,needs_correction'],
             'review_note' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
+            // V173: stale page er approve bondho.
+            'expected_stamp' => ['nullable', 'string', 'max:64'],
         ]);
+        // V143: review route o TrimStrings-except, trim ekhane.
+        $validated = \App\Support\TextGuard::trimValidated($validated);
 
         try {
             $update = $updates->review($request->user(), $dailyUpdate,
-                $validated['decision'], $validated['review_note'] ?? null);
+                $validated['decision'], $validated['review_note'] ?? null,
+                $validated['expected_stamp'] ?? null);
         } catch (\DomainException $e) {
             return $this->fail($request, $e->getMessage(), 422);
         }

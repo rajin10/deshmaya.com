@@ -40,16 +40,21 @@ class Payments extends Page
     {
         $user = Auth::user();
         $this->isManager = $payments->isManager($user);
-        $this->canPrepare = $this->isManager || ($user && $user->role?->value === 'accounts');
+        $this->canPrepare = $this->isManager || ($user && $user->staffRole()?->value === 'accounts');
         $this->available = $payments->available();
         // Totals only for manager/accounts; others see own rows only.
         $this->totals = $this->canPrepare ? $payments->totals() : [];
         // V109: 100 cap chupchap chilo — total alada count.
         $this->totalCount = $payments->countFor($user);
         $this->rows = $payments->listFor($user)->map(fn ($p) => [
-            'id' => $p->id, 'type' => $p->type, 'direction' => $p->direction,
+            // V168: legacy ' IN ' row te Out dekhaito, total e
+            // In count hoto — confirm ulta (to/from) bolto.
+            'id' => $p->id, 'type' => \App\Support\TextGuard::statusKey((string) $p->type),
+            'direction' => \App\Support\TextGuard::statusKey((string) $p->direction),
             'party' => $p->party_name, 'amount' => \App\Support\Money::format($p->amount, $p->currency),
-            'method' => $p->method, 'status' => $p->status,
+            // V147: legacy ' Pending ' status e action-i asto na.
+            'method' => \App\Support\TextGuard::statusKey((string) $p->method),
+            'status' => \App\Support\TextGuard::statusKey((string) $p->status),
             // V116: reference/note approving OM dekhte peto na.
             'reference' => $p->reference, 'note' => $p->note,
             'due' => $p->due_at?->format('d M Y') ?? '—',

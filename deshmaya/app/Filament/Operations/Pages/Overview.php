@@ -82,6 +82,9 @@ class Overview extends Dashboard
 
     public int $checkedInCount = 0;
 
+    /** V189: team cap-200 er exact total. */
+    public int $teamTotal = 0;
+
     /** @var array<int, array<string, mixed>> */
     public array $intakeRiver = [];
 
@@ -128,8 +131,17 @@ class Overview extends Dashboard
         // V124: legacy invisible-only name/designation, invalid
         // ring colour ba range-er-baire opacity save thakle
         // header faka/bhanga dekhato — ekhane fallback.
-        $visible = fn ($value): ?string => is_string($value) && trim($value) !== ''
-            ? trim($value) : null;
+        // V189: NBSP-only name/designation trim() e dhora porto
+        // na, header faka dekhato — invisibleOnly diye check.
+        $visible = function ($value): ?string {
+            if (! is_string($value)
+                || \App\Support\TextGuard::invisibleOnly($value)) {
+                return null;
+            }
+            $clean = preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $value);
+
+            return $clean !== '' && $clean !== null ? $clean : null;
+        };
         $ring = $identity['om_ring_color'] ?? null;
         $this->identity = [
             'name' => $visible($identity['om_name'] ?? null)
@@ -163,6 +175,7 @@ class Overview extends Dashboard
         $this->timeline = $isManagerUser ? $this->loadTimeline($tasks->todayMonitor()) : [];
 
         $this->isManagerView = $isManagerUser;
+        $this->teamTotal = $presence->teamTotal();
         $this->team = $this->loadTeam($presence, $attendance, $tasks);
         $this->ownAttendance = $this->loadOwnAttendance($user, $attendance);
         // V116: team missing-check-in count sudhu manager —
@@ -207,7 +220,7 @@ class Overview extends Dashboard
         $run = $isManager ? $payroll->currentRun() : null;
         // V103: draft payslip net staff ke final mone hoto — MyPayslip er moto hide.
         $ownPayslip = $user ? $payroll->ownPayslips($user)
-            ->first(fn ($p) => in_array($p->status, ['approved', 'released', 'held'], true)) : null;
+            ->first(fn ($p) => in_array(\App\Support\TextGuard::statusKey((string) $p->status), ['approved', 'released', 'held'], true)) : null;
         $this->moneyStrip = [
             'is_manager' => $isManager,
             'due_total' => $isManager ? \App\Support\Money::format($totals['due_total']) : null,
@@ -215,14 +228,18 @@ class Overview extends Dashboard
             // V119: receivable alada — to-pay er sathe jog na.
             'due_in_total' => $isManager ? \App\Support\Money::format($totals['due_in_total'] ?? '0.00') : null,
             'due_in_count' => $isManager ? ($totals['due_in_count'] ?? 0) : null,
+            // V189: legacy " Released " / "2027-1" raw dekhato.
             'payroll_status' => $isManager
-                ? ($run ? ucfirst($run->status).' · '.$run->month : 'Not generated · '.now('Asia/Dhaka')->format('Y-m'))
+                ? ($run ? ucfirst(\App\Support\TextGuard::statusKey((string) $run->status))
+                    .' · '.$this->monthLabel($run->month)
+                    : 'Not generated · '.now('Asia/Dhaka')->format('Y-m'))
                 : null,
             'advance_outstanding' => $isManager ? \App\Support\Money::format($payroll->advanceOutstandingTotal()) : null,
-            'own_payslip' => $ownPayslip ? ucfirst($ownPayslip->status).' · '.\App\Support\Money::format($ownPayslip->net) : 'No payslip yet',
+            'own_payslip' => $ownPayslip ? ucfirst(\App\Support\TextGuard::statusKey((string) $ownPayslip->status)).' · '.\App\Support\Money::format($ownPayslip->net) : 'No payslip yet',
         ];
-        $this->checkedInCount = collect($this->team)
-            ->reject(fn (array $m) => $m['check_in_label'] === 'Not checked in')->count();
+        // V189: exact count — cap-200 list theke gonle baire
+        // checked-in manush bad porto.
+        $this->checkedInCount = $attendance->checkedInCountToday();
     }
 
     /**
@@ -232,7 +249,10 @@ class Overview extends Dashboard
      */
     protected function loadTeam(PresenceService $presence, AttendanceService $attendance, TaskService $tasks): array
     {
-        $attendanceByUser = $attendance->teamToday()->keyBy('id');
+        // V189: uncapped session map — teamToday() name-order
+        // cap-200 presence-order cap-200 er sathe join hole
+        // checked-in member eo "Not checked in" dekhato.
+        $sessionsByUser = $attendance->todaySessionsByUser();
         $currentTask = $tasks->currentTaskByUser();
         // V103: onner current task title manager chara dekhano hobe na.
         $viewer = Auth::user();
@@ -242,16 +262,20 @@ class Overview extends Dashboard
         return $presence->team()->map(fn (User $member): array => [
             'name' => $member->name,
             'designation' => $member->designationLabel(),
-            'role_color' => $member->role?->color() ?? '#145a32',
+            'role_color' => $member->staffRole()?->color() ?? '#145a32',
             'initials' => $member->initials(),
             'photo_url' => $this->mediaUrl($member->photo_path ?? null),
             'presence_status' => $member->presence_status,
             'presence_label' => $member->presence_label,
             'last_seen' => $member->last_seen_label,
-            'check_in_label' => $attendanceByUser->get($member->id)?->check_in_label ?? 'Not checked in',
-            'hours_today_label' => $attendanceByUser->get($member->id)?->hours_today_label ?? '0h 00m',
-            'late_minutes' => (int) ($attendanceByUser->get($member->id)?->late_minutes ?? 0),
-            'on_break' => (bool) ($attendanceByUser->get($member->id)?->on_break ?? false),
+            'check_in_label' => $sessionsByUser->get($member->id)?->check_in_at
+                ? 'In '.$sessionsByUser->get($member->id)->check_in_at
+                    ->copy()->setTimezone($attendance->timezone())->format('g:i A')
+                : 'Not checked in',
+            'hours_today_label' => AttendanceSession::hoursLabel(
+                $attendance->liveWorkedMinutes($sessionsByUser->get($member->id))),
+            'late_minutes' => (int) ($sessionsByUser->get($member->id)?->late_minutes ?? 0),
+            'on_break' => (bool) $sessionsByUser->get($member->id)?->openBreak(),
             'current_task' => $showTask($member) ? $currentTask->get($member->id)?->title : null,
             'task_status' => $showTask($member) ? $currentTask->get($member->id)?->status : null,
             'task_progress' => $showTask($member)
@@ -303,6 +327,22 @@ class Overview extends Dashboard
             'status' => $task->status,
             'overdue' => $task->isOverdue(),
         ])->all();
+    }
+
+    /** V189: legacy month "2027-1" / "1/2027" -> "2027-01". */
+    protected function monthLabel(?string $month): string
+    {
+        $value = trim((string) $month);
+        if (preg_match('/^(\d{4})[-\/.](\d{1,2})$/', $value, $m)
+            && (int) $m[2] >= 1 && (int) $m[2] <= 12) {
+            return $m[1].'-'.str_pad($m[2], 2, '0', STR_PAD_LEFT);
+        }
+        if (preg_match('/^(\d{1,2})[-\/.](\d{4})$/', $value, $m)
+            && (int) $m[1] >= 1 && (int) $m[1] <= 12) {
+            return $m[2].'-'.str_pad($m[1], 2, '0', STR_PAD_LEFT);
+        }
+
+        return $value;
     }
 
     protected function mediaUrl(?string $path): ?string

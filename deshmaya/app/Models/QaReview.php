@@ -27,6 +27,7 @@ class QaReview extends Model
 
     public function reviewer(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'reviewer_id');
+        // V157: actor soft-delete hole history te naam hariye jeto.
+        return $this->belongsTo(User::class, 'reviewer_id')->withTrashed();
     }
 }

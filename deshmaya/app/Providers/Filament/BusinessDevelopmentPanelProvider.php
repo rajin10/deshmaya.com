@@ -6,6 +6,7 @@ use App\Filament\Operations\Pages\Attendance;
 use App\Filament\Operations\Pages\DailyUpdates;
 use App\Filament\Operations\Pages\Inbox;
 use App\Filament\Staff\Pages\BdMarket;
+use App\Filament\Staff\Pages\MyPayslip;
 use App\Filament\Staff\Pages\MyProfile;
 use App\Filament\Staff\Pages\RoleOverview;
 
@@ -29,7 +30,7 @@ class BusinessDevelopmentPanelProvider extends StaffPanelProvider
     {
         // Inbox / Daily update / Attendance are role-aware pages:
         // staff see only their own data, OM sees the team.
-        $pages = [RoleOverview::class, BdMarket::class, Inbox::class, DailyUpdates::class, Attendance::class, MyProfile::class];
+        $pages = [RoleOverview::class, BdMarket::class, Inbox::class, DailyUpdates::class, Attendance::class, MyPayslip::class, MyProfile::class];
         // Shared tool pages (calendar / scorecard / photo / voice / offline)
         // register here automatically if another dashboard adds the class.
         // Until then BdMarket links to the existing pages and says so.

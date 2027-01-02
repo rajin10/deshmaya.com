@@ -12,9 +12,12 @@ class SeoController extends Controller
     public function robots(): Response
     {
         return response(
-            "User-agent: *\nDisallow: /admin\nSitemap: ".route('sitemap')."\n",
+            "User-agent: *\nDisallow: /admin\nDisallow: /operations\nDisallow: /sales\nDisallow: /business-development\nDisallow: /quality-export\nDisallow: /sync\nDisallow: /up\nSitemap: ".route('sitemap')."\n",
             200,
-            ['Content-Type' => 'text/plain; charset=UTF-8'],
+            [
+                'Content-Type' => 'text/plain; charset=UTF-8',
+                'Cache-Control' => 'public, max-age=3600',
+            ],
         );
     }
 
@@ -25,8 +28,11 @@ class SeoController extends Controller
             'about',
             'products.index',
             'certifications',
-            'certification',
+            'journal',
+            'privacy',
+            'terms',
             'quality-packaging',
+            'sustainability',
             'how-we-export',
             'export-markets',
             'contact',
@@ -67,6 +73,7 @@ class SeoController extends Controller
 
         return response()
             ->view('seo.sitemap', ['urls' => $staticUrls->concat($categoryUrls)->concat($productUrls)->concat($blogPostUrls)])
-            ->header('Content-Type', 'application/xml; charset=UTF-8');
+            ->header('Content-Type', 'application/xml; charset=UTF-8')
+            ->header('Cache-Control', 'public, max-age=3600');
     }
 }

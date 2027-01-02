@@ -59,6 +59,26 @@ class IdentityBranding extends SettingsPage
 
     public function save(SettingService $settings): void
     {
+        // V176: name/designation sob dashboard er medallion e
+        // dekha jay — phone/email bosale hidden contact field
+        // bypass kore raw beroto (employee edit guard er motoi).
+        // Bhag kore bosaleo (name er sesh + designation) badha.
+        $omName = is_string($this->data['om_name'] ?? null)
+            ? $this->data['om_name'] : null;
+        $omDesignation = is_string($this->data['om_designation'] ?? null)
+            ? $this->data['om_designation'] : null;
+        if (\App\Support\ContactGuard::contains($omDesignation)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'data.om_designation' => 'Designation cannot be a phone number or email.',
+            ]);
+        }
+        if (\App\Support\ContactGuard::contains($omName)
+            || \App\Support\ContactGuard::splitContains(
+                [$omName, $omDesignation])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'data.om_name' => 'Name cannot be a phone number or email.',
+            ]);
+        }
         // V125: type ar file mile na hole (Photo+MP4) header
         // medallion sob dashboard e bhenge jeto, save success.
         $type = $this->data['om_media_type'] ?? null;

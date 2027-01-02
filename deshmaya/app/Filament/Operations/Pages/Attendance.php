@@ -7,7 +7,6 @@ use App\Filament\Operations\Pages\Concerns\ControlsSidebarVisibility;
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
 
-use App\Models\AttendanceInterval;
 use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Services\AttendanceService;
@@ -56,6 +55,10 @@ class Attendance extends Page
     /** @var array<int, array<string, mixed>> */
     public array $rows = [];
 
+    // V185: team/summary cap-200 silent chilo — 201st person
+    // duita list thekei hariye jeto, correction o hoto na.
+    public int $teamTotal = 0;
+
     /** @var array<int, array<string, mixed>> */
     public array $monthSummary = [];
 
@@ -70,7 +73,8 @@ class Attendance extends Page
         $this->isManager = (bool) $user && ($user->isOperationManager() || $user->is_admin);
         $this->available = $attendance->available();
 
-        $requested = QueryParam::string(request()->query('date'));
+        // V189: space-wala date link e filter hariye jeto.
+        $requested = \App\Support\TextGuard::unicodeTrim(QueryParam::string(request()->query('date')));
         $valid = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $requested, $m)
             && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
         // V125: future date e team "not checked in" + dead
@@ -81,6 +85,13 @@ class Attendance extends Page
 
         $monthStart = Carbon::parse($this->selectedDate)->startOfMonth();
         $monthEnd = Carbon::parse($this->selectedDate)->endOfMonth();
+        // V189: cholti month er summary/history month-end porjonto
+        // jeto — future-dated session agei present/worked e
+        // dhukto. Ajke cap; past month bodlay na.
+        $today = Carbon::parse($attendance->workDate());
+        if ($monthEnd->gt($today)) {
+            $monthEnd = $today;
+        }
         $this->monthLabel = $monthStart->format('F Y');
 
         if ($user && $this->available) {
@@ -124,8 +135,13 @@ class Attendance extends Page
         $isToday = $this->selectedDate === $attendance->workDate();
 
         try {
-            $users = User::query()->whereNotNull('role')->orderBy('name')->limit(200) // V115: 51st staff row/correction hariye jeto
-                ->get(['id', 'name', 'role', 'designation', 'is_active']);
+            // V147: role-null admin team row teo thakbe.
+            // V185: ek-i set er total — summary o ek-i cap.
+            $this->teamTotal = User::query()
+                ->where(fn ($q) => $q->where('is_admin', true)
+                    ->orWhereNotNull('role'))->count();
+            $users = User::query()->where(fn ($q) => $q->where('is_admin', true)->orWhereNotNull('role'))->orderBy('name')->limit(200) // V115: 51st staff row/correction hariye jeto
+                ->get(['id', 'name', 'role', 'designation', 'is_active', 'is_admin']);
             $sessions = AttendanceSession::query()
                 ->whereDate('work_date', $this->selectedDate)
                 ->with(['breaks', 'intervals'])->get()->keyBy('user_id');
@@ -144,18 +160,25 @@ class Attendance extends Page
             return [
                 'user_id' => $member->id,
                 'session_id' => $session?->id,
+                // V161: stale correction form real check-out muchto.
+                // V162: row na thakle 'none' sentinel — faka
+                // stamp e pore check-in holeo stale absent
+                // form real check-in muche dito.
+                'stamp' => $session ? \App\Support\StaleStamp::make(
+                    $session, \App\Support\StaleStamp::ATTENDANCE) : 'none',
                 'check_in_value' => $session?->check_in_at?->copy()->setTimezone($attendance->timezone())->format('Y-m-d\TH:i'),
                 'check_out_value' => $session?->check_out_at?->copy()->setTimezone($attendance->timezone())->format('Y-m-d\TH:i'),
                 'name' => $member->name,
                 'designation' => $member->designationLabel(),
-                'status' => $session?->status ?? 'not_checked_in',
-                'check_in' => $this->timeLabel($session?->check_in_at, $attendance),
+                'status' => $session ? \App\Support\TextGuard::statusKey((string) $session->status) : 'not_checked_in',
+                'check_in' => $session && $session->intervals->count() > 1
+                    ? $this->timeLabel($session->check_in_at, $attendance).' · '.$session->intervals->count().' sessions ('.$session->intervals->map(fn ($i) => $this->timeLabel($i->check_in_at, $attendance).'–'.$this->timeLabel($i->check_out_at, $attendance))->implode(', ').')'
+                    : $this->timeLabel($session?->check_in_at, $attendance),
                 'check_out' => $this->timeLabel($session?->check_out_at, $attendance),
                 'late_minutes' => (int) ($session?->late_minutes ?? 0),
                 'worked' => AttendanceSession::hoursLabel($worked),
                 'break' => AttendanceSession::hoursLabel((int) ($session?->break_minutes ?? 0)),
                 'overtime' => AttendanceSession::hoursLabel((int) ($session?->overtime_minutes ?? 0)),
-                'intervals' => $this->intervalRows($session, $attendance),
                 'note' => $session?->note,
             ];
         })->all();
@@ -165,8 +188,8 @@ class Attendance extends Page
     {
         try {
             $users = $only ? collect([$only]) : User::query()
-                ->whereNotNull('role')->orderBy('name')->limit(200) // V115: 51st staff row/correction hariye jeto
-                ->get(['id', 'name', 'role', 'designation']);
+                ->where(fn ($q) => $q->where('is_admin', true)->orWhereNotNull('role'))->orderBy('name')->limit(200) // V115: 51st staff row/correction hariye jeto
+                ->get(['id', 'name', 'role', 'designation', 'is_admin']);
         } catch (\Throwable $e) {
             report($e);
 
@@ -194,50 +217,21 @@ class Attendance extends Page
                 ->where('user_id', $user->id)
                 ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())
                 ->orderByDesc('work_date')
-                ->with('intervals')
                 ->get()
                 ->map(fn (AttendanceSession $session): array => [
                     'date' => $session->work_date?->format('d M Y'),
-                    'status' => $session->status,
+                    'status' => \App\Support\TextGuard::statusKey((string) $session->status),
                     'check_in' => $this->timeLabel($session->check_in_at, app(AttendanceService::class)),
                     'check_out' => $this->timeLabel($session->check_out_at, app(AttendanceService::class)),
                     'late_minutes' => (int) $session->late_minutes,
                     'worked' => AttendanceSession::hoursLabel((int) $session->worked_minutes),
                     'overtime' => AttendanceSession::hoursLabel((int) $session->overtime_minutes),
-                    'intervals' => $this->intervalRows($session, app(AttendanceService::class)),
                 ])->all();
         } catch (\Throwable $e) {
             report($e);
 
             return [];
         }
-    }
-
-    /**
-     * @return array<int, array{check_in:string,check_out:string}>
-     */
-    protected function intervalRows(?AttendanceSession $session, AttendanceService $attendance): array
-    {
-        if (! $session) {
-            return [];
-        }
-
-        $intervals = $session->intervals;
-        if ($intervals->isEmpty() && $session->check_in_at) {
-            return [[
-                'check_in' => $this->timeLabel($session->check_in_at, $attendance),
-                'check_out' => $session->check_out_at
-                    ? $this->timeLabel($session->check_out_at, $attendance)
-                    : 'In progress',
-            ]];
-        }
-
-        return $intervals->map(fn (AttendanceInterval $interval): array => [
-            'check_in' => $this->timeLabel($interval->check_in_at, $attendance),
-            'check_out' => $interval->check_out_at
-                ? $this->timeLabel($interval->check_out_at, $attendance)
-                : 'In progress',
-        ])->all();
     }
 
     protected function timeLabel(?Carbon $at, AttendanceService $attendance): string

@@ -82,10 +82,19 @@ class BlogController extends Controller
             $this->visitorHash($request),
         )->get();
 
+        $previousPost = BlogPost::query()->published()
+            ->where('published_at', '<', $post->published_at)
+            ->orderByDesc('published_at')->first();
+        $nextPost = BlogPost::query()->published()
+            ->where('published_at', '>', $post->published_at)
+            ->orderBy('published_at')->first();
+
         return view('pages.blog-show', [
             'blogPost' => $post,
             'likedByVisitor' => $likedByVisitor,
             'relatedPosts' => $relatedPosts,
+            'previousPost' => $previousPost,
+            'nextPost' => $nextPost,
         ]);
     }
 

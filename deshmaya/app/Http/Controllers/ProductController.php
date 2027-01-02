@@ -62,13 +62,30 @@ class ProductController extends Controller
             $selectedCategory = null;
         }
 
+        // V160: parent category page faka dekhaito — product
+        // child category te thake. Parent select hole
+        // descendant shoho sob product nao.
+        $categoryIds = null;
+        if ($selectedCategory) {
+            $root = Category::query()->active()
+                ->where('slug', $selectedCategory)->first();
+            if ($root) {
+                $categoryIds = [$root->id];
+                $frontier = [$root->id];
+                while ($frontier !== []) {
+                    $frontier = Category::query()->active()
+                        ->whereIn('parent_id', $frontier)
+                        ->pluck('id')->all();
+                    $categoryIds = [...$categoryIds, ...$frontier];
+                }
+            }
+        }
+
         $products = Product::query()
             ->active()
             ->with(['category', 'media'])
-            ->when($selectedCategory, fn ($query) => $query->whereHas(
-                'category',
-                fn ($categoryQuery) => $categoryQuery->where('slug', $selectedCategory),
-            ))
+            ->when($categoryIds, fn ($query) => $query
+                ->whereIn('category_id', $categoryIds))
             ->when($searchQuery !== null, function ($query) use ($searchQuery): void {
                 $query->where(function ($searchQueryBuilder) use ($searchQuery): void {
                     LikeSearch::apply($searchQueryBuilder, 'name', $searchQuery);
@@ -76,10 +93,17 @@ class ProductController extends Controller
                     LikeSearch::apply($searchQueryBuilder, 'description', $searchQuery, 'or');
                 });
             })
+            ->orderByDesc('is_featured')
             ->ordered()
             ->get();
 
-        return view('pages.products.index', compact('categories', 'products', 'selectedCategory', 'searchQuery'));
+        // V203 SEO: category page e alada title/meta/H1/breadcrumb
+        // er jonno selected category model ta blade e pathano hoy.
+        $selectedCategoryModel = $selectedCategory
+            ? Category::query()->active()->where('slug', $selectedCategory)->first()
+            : null;
+
+        return view('pages.products.index', compact('categories', 'products', 'selectedCategory', 'selectedCategoryModel', 'searchQuery'));
     }
 
     public function show(string $slug): View
@@ -89,6 +113,14 @@ class ProductController extends Controller
             ->with(['category.parent', 'media'])
             ->where('slug', $slug)
             ->firstOrFail();
+
+        // V140: category inactive hole category page 404,
+        // kintu product page e tar link dekhaito (dead link).
+        // Display te category nai dhoro — blade null-safe,
+        // product page 200-i thakbe, link thakbe na.
+        if ($product->category && ! $product->category->is_active) {
+            $product->setRelation('category', null);
+        }
 
         $relatedProducts = Product::query()
             ->active()
@@ -100,13 +132,11 @@ class ProductController extends Controller
             ->get();
 
         $currentMonth = now()->month;
-        $demoSeasonMonths = range(1, 12);
 
         return view('pages.products.show', compact(
             'product',
             'relatedProducts',
             'currentMonth',
-            'demoSeasonMonths',
         ));
     }
 }

@@ -27,16 +27,18 @@ class ApprovalRequest extends Model
 
     public function requester(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'requester_id');
+        return $this->belongsTo(User::class, 'requester_id')->withTrashed(); // V171
     }
 
     public function decider(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'decided_by');
+        return $this->belongsTo(User::class, 'decided_by')->withTrashed(); // V171
     }
 
     public function typeLabel(): string
     {
-        return ucwords(str_replace('_', ' ', $this->type));
+        // V187: legacy ' Payment ' label e space/case thakto.
+        return ucwords(str_replace('_', ' ',
+            \App\Support\TextGuard::statusKey((string) $this->type)));
     }
 }

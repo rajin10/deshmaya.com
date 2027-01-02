@@ -43,28 +43,45 @@ class PaymentService
         }
     }
 
+    /** V143: legacy casing; V197: blank status mane pending. */
+    private function normStatus(mixed $status): string
+    {
+        $key = \App\Support\TextGuard::statusKey((string) $status);
+
+        return $key === '' ? 'pending' : $key;
+    }
+
     public function create(User $actor, array $data): Payment
     {
         $this->guard();
-        $canPrepare = $this->isManager($actor) || $actor->role === StaffRole::Accounts;
+        $canPrepare = $this->isManager($actor) || $actor->staffRole() === StaffRole::Accounts;
         if (! $canPrepare) throw new \DomainException('Only Accounts or Operation Manager can prepare payments.');
+        // V165: zero/negative amount 0.00 releasable payment
+        // banato; service ei badha (controller min er poreo).
+        if (Money::minor($data['amount'] ?? 0) <= 0) {
+            throw new \DomainException('Payment amount must be more than zero.');
+        }
         $amount = Money::maxZero($data['amount'] ?? 0);
         $limit = $this->isManager($actor) ? null
-            : config('dashboard.payment.limits.'.($actor->role?->value ?? 'viewer'));
+            : config('dashboard.payment.limits.'.($actor->staffRole()?->value ?? 'viewer'));
         if ($limit !== null && Money::minor($amount) > Money::minor($limit)) {
             throw new \DomainException('Amount exceeds your payment limit; ask Operation Manager.');
         }
         // V109: double click / retry te ek payment duibar record
         // hoto. Form er _idem token thakle ek token e ekbar-i;
         // token na thakle ager behaviour.
-        $type = in_array($data['type'] ?? '', Payment::TYPES, true) ? $data['type'] : 'other';
-        $direction = ($data['direction'] ?? 'out') === 'in' ? 'in' : 'out';
+        // V165: ' Expense '/' In ' casing/space variant e
+        // receivable chupchap payable (out) hoye jeto.
+        $typeNorm = \App\Support\TextGuard::statusKey((string) ($data['type'] ?? ''));
+        $type = in_array($typeNorm, Payment::TYPES, true) ? $typeNorm : 'other';
+        $direction = \App\Support\TextGuard::statusKey((string) ($data['direction'] ?? 'out')) === 'in' ? 'in' : 'out';
         $partyName = (string) ($data['party_name'] ?? '');
         // V120: create jevabe normalize kore, idem match o
         // sevabei — method/due/reference/note/currency bodle
         // token reuse hole duplicate-OK hobe na.
-        $currency = strtoupper(substr((string) ($data['currency'] ?? config('dashboard.payment.currency', 'BDT')), 0, 3));
-        $method = in_array($data['method'] ?? '', Payment::METHODS, true) ? $data['method'] : 'cash';
+        $currency = strtoupper(substr(trim((string) ($data['currency'] ?? config('dashboard.payment.currency', 'BDT'))), 0, 3));
+        $methodNorm = \App\Support\TextGuard::statusKey((string) ($data['method'] ?? ''));
+        $method = in_array($methodNorm, Payment::METHODS, true) ? $methodNorm : 'cash';
         $extra = [
             'method' => $method,
             'currency' => $currency,
@@ -116,13 +133,27 @@ class PaymentService
     /** V118/V120: _idem token sudhu hubohu ek-i payment e dedupe. */
     private function assertIdemMatch(Payment $existing, User $actor, string $type, string $direction, string $partyName, mixed $amount, array $extra = []): void
     {
+        // V149: cancelled/refunded/trashed payment token replay e
+        // "already saved" bolle OM mone kore taka queue te ache.
+        if ($existing->trashed()
+            || in_array(\App\Support\TextGuard::statusKey((string) $existing->status),
+                ['cancelled', 'refunded'], true)) {
+            throw new \DomainException(
+                'This form token was used for a cancelled or refunded payment. Refresh and try again.');
+        }
+        // V150: legacy stored casing/space (' Expense ',
+        // ' bdt ') thakle hubohu replay o "different
+        // payment" bole reject hoto, fresh token e duplicate
+        // banto. Dui side-i normalize kore milao.
+        $norm = fn (mixed $v) => \App\Support\TextGuard::statusKey((string) $v);
         if ((int) $existing->created_by !== $actor->id
-            || $existing->type !== $type
-            || $existing->direction !== $direction
-            || (string) $existing->party_name !== $partyName
+            || $norm($existing->type) !== $norm($type)
+            || $norm($existing->direction) !== $norm($direction)
+            || trim((string) $existing->party_name) !== trim($partyName)
             || Money::minor($existing->amount) !== Money::minor($amount)
-            || (string) $existing->method !== (string) ($extra['method'] ?? $existing->method)
-            || strtoupper((string) $existing->currency) !== (string) ($extra['currency'] ?? strtoupper((string) $existing->currency))
+            || $norm($existing->method) !== $norm($extra['method'] ?? $existing->method)
+            || strtoupper(trim((string) $existing->currency))
+                !== strtoupper(trim((string) ($extra['currency'] ?? $existing->currency)))
             || $this->idemText($existing->reference) !== ($extra['reference'] ?? $this->idemText($existing->reference))
             || $this->idemText($existing->note) !== ($extra['note'] ?? $this->idemText($existing->note))
             || $this->idemDate($existing->due_at) !== ($extra['due_date'] ?? $this->idemDate($existing->due_at))) {
@@ -176,31 +207,35 @@ class PaymentService
             // transition hoto. Lock kore fresh status ei switch.
             $payment = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
             $before = $payment->toArray();
+            // V143: legacy casing/space status eo transition hobe.
+            $status = $this->normStatus($payment->status);
             switch ($action) {
                 case 'approve':
-                    if (! in_array($payment->status, ['pending', 'held'], true)) {
+                    if (! in_array($status, ['pending', 'held'], true)) {
                         throw new \DomainException('Payment cannot be approved from '.$payment->status.'.');
                     }
+                    $this->assertPositiveAmount($payment);
                     $payment->update(['status' => 'approved', 'approved_by' => $actor->id]);
                     break;
                 case 'release':
                     $this->reauth($actor, $password);
-                    if (! in_array($payment->status, ['pending', 'approved', 'held'], true)) {
+                    if (! in_array($status, ['pending', 'approved', 'held'], true)) {
                         throw new \DomainException('Payment cannot be released from '.$payment->status.'.');
                     }
+                    $this->assertPositiveAmount($payment);
                     $payment->update(['status' => 'released', 'released_by' => $actor->id, 'paid_at' => now()]);
                     break;
                 case 'hold':
-                    if (! in_array($payment->status, ['pending', 'approved'], true)) throw new \DomainException('Payment cannot be held from '.$payment->status.'.');
+                    if (! in_array($status, ['pending', 'approved'], true)) throw new \DomainException('Payment cannot be held from '.$payment->status.'.');
                     $payment->update(['status' => 'held']);
                     break;
                 case 'refund':
                     $this->reauth($actor, $password);
-                    if ($payment->status !== 'released') throw new \DomainException('Only released payment can be refunded.');
+                    if ($status !== 'released') throw new \DomainException('Only released payment can be refunded.');
                     $payment->update(['status' => 'refunded']);
                     break;
                 case 'cancel':
-                    if (! in_array($payment->status, ['pending', 'approved', 'held'], true)) throw new \DomainException('Payment cannot be cancelled from '.$payment->status.'.');
+                    if (! in_array($status, ['pending', 'approved', 'held'], true)) throw new \DomainException('Payment cannot be cancelled from '.$payment->status.'.');
                     $payment->update(['status' => 'cancelled']);
                     break;
                 default:
@@ -212,6 +247,15 @@ class PaymentService
         });
     }
 
+    /** V197: negative/zero legacy approve/release na; hold/cancel cholbe. */
+    private function assertPositiveAmount(Payment $payment): void
+    {
+        if (Money::minor($payment->amount) <= 0) {
+            throw new \DomainException(
+                'Payment amount must be more than zero. Hold or cancel this payment instead.');
+        }
+    }
+
     private function listQuery(User $viewer): \Illuminate\Database\Eloquent\Builder
     {
         // Non-terminal (pending/approved/held) age, na hole
@@ -221,12 +265,12 @@ class PaymentService
         // age newest first chilo, 100 cap e sobcheye purono
         // pending-i hariye jeto. Closed/released newest first.
         $q = Payment::with('creator')
-            ->orderByRaw("CASE WHEN status IN ('pending', 'approved', 'held') THEN 0 ELSE 1 END")
-            ->orderByRaw("CASE WHEN status IN ('pending', 'approved', 'held') AND due_at IS NULL THEN 1 ELSE 0 END")
-            ->orderByRaw("CASE WHEN status IN ('pending', 'approved', 'held') THEN due_at END ASC")
-            ->orderByRaw("CASE WHEN status IN ('pending', 'approved', 'held') THEN created_at END ASC")
+            ->orderByRaw("CASE WHEN ".\App\Support\TextGuard::sqlStatusKey('status')." IN ('pending', '', 'approved', 'held') THEN 0 ELSE 1 END")
+            ->orderByRaw("CASE WHEN ".\App\Support\TextGuard::sqlStatusKey('status')." IN ('pending', '', 'approved', 'held') AND due_at IS NULL THEN 1 ELSE 0 END")
+            ->orderByRaw("CASE WHEN ".\App\Support\TextGuard::sqlStatusKey('status')." IN ('pending', '', 'approved', 'held') THEN due_at END ASC")
+            ->orderByRaw("CASE WHEN ".\App\Support\TextGuard::sqlStatusKey('status')." IN ('pending', '', 'approved', 'held') THEN created_at END ASC")
             ->orderByDesc('created_at')->orderByDesc('id');
-        if (! $this->isManager($viewer) && $viewer->role !== StaffRole::Accounts) {
+        if (! $this->isManager($viewer) && $viewer->staffRole() !== StaffRole::Accounts) {
             $q->where('created_by', $viewer->id);
         }
         return $q;
@@ -253,7 +297,7 @@ class PaymentService
     {
         if (! $this->available()) return collect();
         try {
-            return Payment::whereIn('status', ['pending', 'approved', 'held'])
+            return Payment::whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." IN ('pending','','approved','held')")
                 ->orderByRaw('due_at is null, due_at')->get();
         } catch (\Throwable $e) { return collect(); }
     }
@@ -263,7 +307,7 @@ class PaymentService
     {
         if (! $this->available()) return 0;
         try {
-            return Payment::whereIn('status', ['pending', 'approved', 'held'])->count();
+            return Payment::whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." IN ('pending','','approved','held')")->count();
         } catch (\Throwable $e) { return 0; }
     }
 
@@ -276,21 +320,26 @@ class PaymentService
             // V137: legacy onno-currency row BDT total e jog
             // hoto. Sudhu config currency (MoneyController
             // guard er motoi).
-            $currency = strtoupper((string) config('dashboard.payment.currency', 'BDT'));
+            $currency = strtoupper(trim((string) config('dashboard.payment.currency', 'BDT')));
+            // V145: legacy ' bdt '/' In ' exact match e bad porto
+            // ba ulta dike jog hoto.
             $due = $this->dueList()->filter(
-                fn ($p) => strtoupper((string) $p->currency) === $currency);
+                fn ($p) => strtoupper(trim((string) $p->currency)) === $currency);
+            // V197: negative legacy row per-row clamp —
+            // onno payment er total komate parbe na.
             // V119: money-in (buyer receivable) ar money-out
             // (supplier payable) jog kore "Due" dekhaito — dutoi
             // bhul. due_total ekhon sudhu to-pay (out); in alada.
-            $dueOut = $due->where('direction', '!=', 'in');
-            $dueIn = $due->where('direction', 'in');
+            $isIn = fn ($p) => \App\Support\TextGuard::statusKey((string) $p->direction) === 'in';
+            $dueOut = $due->reject($isIn);
+            $dueIn = $due->filter($isIn);
             return [
-                'due_total' => Money::str($dueOut->sum(fn ($p) => Money::minor($p->amount))),
+                'due_total' => Money::str($dueOut->sum(fn ($p) => max(0, Money::minor($p->amount)))),
                 'due_count' => $dueOut->count(),
-                'due_in_total' => Money::str($dueIn->sum(fn ($p) => Money::minor($p->amount))),
+                'due_in_total' => Money::str($dueIn->sum(fn ($p) => max(0, Money::minor($p->amount)))),
                 'due_in_count' => $dueIn->count(),
-                'in_released' => Money::str(Payment::where('status', 'released')->where('direction', 'in')->whereRaw('UPPER(currency) = ?', [$currency])->get()->sum(fn ($p) => Money::minor($p->amount))),
-                'out_released' => Money::str(Payment::where('status', 'released')->where('direction', 'out')->whereRaw('UPPER(currency) = ?', [$currency])->get()->sum(fn ($p) => Money::minor($p->amount))),
+                'in_released' => Money::str(Payment::whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." = 'released'")->whereRaw(\App\Support\TextGuard::sqlStatusKey('direction')." = 'in'")->whereRaw('UPPER(TRIM(currency)) = ?', [$currency])->get()->sum(fn ($p) => max(0, Money::minor($p->amount)))),
+                'out_released' => Money::str(Payment::whereRaw(\App\Support\TextGuard::sqlStatusKey('status')." = 'released'")->whereRaw(\App\Support\TextGuard::sqlStatusKey('direction')." = 'out'")->whereRaw('UPPER(TRIM(currency)) = ?', [$currency])->get()->sum(fn ($p) => max(0, Money::minor($p->amount)))),
             ];
         } catch (\Throwable $e) { return $zero; }
     }

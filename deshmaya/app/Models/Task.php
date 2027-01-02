@@ -14,27 +14,16 @@ class Task extends Model
     use SoftDeletes;
 
     public const STATUSES = ['new', 'accepted', 'in_progress', 'blocked', 'submitted', 'qa_review', 'approved', 'rework', 'cancelled'];
-    public const OPEN_STATUSES = ['new', 'accepted', 'in_progress', 'blocked', 'rework'];
+    // V195: blank status = new (V194) — count/monitor/load eo open.
+    public const OPEN_STATUSES = ['new', 'accepted', 'in_progress', 'blocked', 'rework', ''];
     public const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 
     protected static function booted(): void
     {
-        static::creating(function (Task $task): void {
-            if ($task->assigned_to !== null && $task->assigned_at === null) {
-                $task->assigned_at = now();
-            }
-        });
-
-        static::updating(function (Task $task): void {
-            if ($task->isDirty('assigned_to')) {
-                $task->assigned_at = now();
-            }
-        });
-
         // V131: legacy 'Submitted'/'Accepted' variant save hole
         // canonical status ei thakbe (QuoteRequest er motoi).
         static::saving(function (Task $task): void {
-            $norm = strtolower(trim((string) $task->status));
+            $norm = \App\Support\TextGuard::statusKey((string) $task->status);
             if (in_array($norm, self::STATUSES, true)) {
                 $task->status = $norm;
             }
@@ -52,7 +41,6 @@ class Task extends Model
     {
         return [
             'planned_start_at' => 'datetime', 'due_at' => 'datetime',
-            'assigned_at' => 'datetime',
             'started_at' => 'datetime', 'submitted_at' => 'datetime',
             'completed_at' => 'datetime', 'progress_percent' => 'integer',
         ];
@@ -60,12 +48,16 @@ class Task extends Model
 
     public function assignee(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'assigned_to');
+        // V166: staff chole gele (soft-delete) QA queue/
+        // task board e naam faka dekhato — reviewer er
+        // motoi withTrashed, naam thakbe.
+        return $this->belongsTo(User::class, 'assigned_to')
+            ->withTrashed();
     }
 
     public function assigner(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'assigned_by');
+        return $this->belongsTo(User::class, 'assigned_by')->withTrashed(); // V171
     }
 
     public function intakeItem(): BelongsTo
@@ -95,12 +87,20 @@ class Task extends Model
 
     public function isOverdue(): bool
     {
+        // V208: unknown/blank legacy status board e New
+        // (open) — overdue o dekhabe, padded variant shoho.
+        $key = \App\Support\TextGuard::statusKey((string) $this->status);
+
         return $this->due_at && $this->due_at->isPast()
-            && in_array($this->status, self::OPEN_STATUSES, true);
+            && (in_array($key, self::OPEN_STATUSES, true)
+                || ! in_array($key, self::STATUSES, true));
     }
 
     public function statusLabel(): string
     {
-        return ucwords(str_replace('_', ' ', $this->status));
+        // V147: legacy padded status label o porishkar.
+        $key = \App\Support\TextGuard::statusKey((string) $this->status);
+
+        return $key === '' ? 'New' : ucwords(str_replace('_', ' ', $key));
     }
 }

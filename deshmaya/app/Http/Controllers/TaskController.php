@@ -6,6 +6,7 @@ use App\Support\DateInput;
 use App\Models\Task;
 use App\Models\TaskChecklist;
 use App\Models\TaskTemplate;
+use App\Models\User;
 use App\Models\WorkIntakeItem;
 use App\Services\TaskService;
 use App\Support\ContactGuard;
@@ -13,7 +14,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Task endpoints (dashboard Step 5). Authorization and status rules
@@ -29,12 +30,14 @@ class TaskController extends Controller
         }
 
         $validated = $request->validate([
-            'assigned_to' => ['required', 'integer', 'exists:users,id'],
-            'title' => ['nullable', 'string', 'max:255'],
-            'brief' => ['nullable', 'string', 'max:5000'],
+            // V154: JSON true/1.0 integer rule e 1 hoye jeto.
+            'assigned_to' => ['required', 'integer', \App\Support\TextGuard::integerValue(), 'exists:users,id'],
+            // V140: invisible-only lekha blank task/asset hoto.
+            'title' => ['nullable', 'string', 'max:255', \App\Support\TextGuard::visible()],
+            'brief' => ['nullable', 'string', 'max:5000', \App\Support\TextGuard::visible()],
             'priority' => ['nullable', 'string', 'in:low,normal,high,urgent'],
             'due_at' => ['nullable', DateInput::moment()],
-            'asset_title' => ['nullable', 'string', 'max:255'],
+            'asset_title' => ['nullable', 'string', 'max:255', \App\Support\TextGuard::visible()],
             // V138: user:pass URL chupchap drop hoye required
             // asset faka thakto — clear error diye reject.
             'asset_url' => ['nullable', 'url', 'regex:/\Ahttps?:\/\//i', 'max:1000',
@@ -45,10 +48,10 @@ class TaskController extends Controller
                     }
                 }],
             'asset_type' => ['nullable', 'string', 'max:30'],
-            'asset_note' => ['nullable', 'string', 'max:2000'],
-            'proof_requirement' => ['nullable', 'string', 'max:1000'],
-            'checklist' => ['nullable', 'string', 'max:5000'],
-            'template_id' => ['nullable', 'integer', 'exists:task_templates,id'],
+            'asset_note' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
+            'proof_requirement' => ['nullable', 'string', 'max:1000', \App\Support\TextGuard::visible()],
+            'checklist' => ['nullable', 'string', 'max:5000', \App\Support\TextGuard::visible()],
+            'template_id' => ['nullable', 'integer', \App\Support\TextGuard::integerValue(), 'exists:task_templates,id'],
             'override_reason' => ['nullable', 'string', 'max:500', \App\Support\TextGuard::visible()], // V127: ZWSP reason audit e faka
         ]);
 
@@ -57,8 +60,12 @@ class TaskController extends Controller
         // contact jabe na. V122 sudhu description mask korto;
         // OM er pathano brief/asset_note/proof_requirement o
         // raw save hoto, ekhon seguloo mask.
-        $assigneeRole = \App\Models\User::query()->whereKey($validated['assigned_to'])->first()?->role;
-        $canSeeContact = in_array($assigneeRole, [\App\Enums\StaffRole::OperationManager, \App\Enums\StaffRole::SalesManager], true);
+        // V143: legacy invalid role e ->role enum cast 500
+        // dito (assertAssignable er clean error er agei);
+        // admin assignee contact dekhbe (role jai hok).
+        $assignee = \App\Models\User::query()->whereKey($validated['assigned_to'])->first();
+        $canSeeContact = $assignee && ($assignee->is_admin
+            || in_array($assignee->staffRole(), [\App\Enums\StaffRole::OperationManager, \App\Enums\StaffRole::SalesManager], true));
         if (! $canSeeContact) {
             // V125: title/asset_title/checklist eo buyer
             // contact raw jeto (brief mask holeo).
@@ -74,7 +81,9 @@ class TaskController extends Controller
         }
 
         $assets = [];
-        if (filled($validated['asset_title'] ?? null) || filled($validated['asset_url'] ?? null)) {
+        // V193: sudhu asset note dileo save hobe, hariye jabe na.
+        if (filled($validated['asset_title'] ?? null) || filled($validated['asset_url'] ?? null)
+            || filled($validated['asset_note'] ?? null)) {
             $assets[] = [
                 'type' => $validated['asset_type'] ?? 'source_link',
                 'title' => ($validated['asset_title'] ?? null) ?: 'Source asset',
@@ -142,11 +151,11 @@ class TaskController extends Controller
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255', \App\Support\TextGuard::visible()],
-            'assigned_to' => ['required', 'integer', 'exists:users,id'],
-            'brief' => ['nullable', 'string', 'max:5000'],
+            'assigned_to' => ['required', 'integer', \App\Support\TextGuard::integerValue(), 'exists:users,id'],
+            'brief' => ['nullable', 'string', 'max:5000', \App\Support\TextGuard::visible()],
             'priority' => ['nullable', 'string', 'in:low,normal,high,urgent'],
             'due_at' => ['nullable', DateInput::moment()],
-            'asset_title' => ['nullable', 'string', 'max:255'],
+            'asset_title' => ['nullable', 'string', 'max:255', \App\Support\TextGuard::visible()],
             // V138: user:pass URL chupchap drop hoye required
             // asset faka thakto — clear error diye reject.
             'asset_url' => ['nullable', 'url', 'regex:/\Ahttps?:\/\//i', 'max:1000',
@@ -157,18 +166,22 @@ class TaskController extends Controller
                     }
                 }],
             'asset_type' => ['nullable', 'string', 'max:30'],
-            'asset_note' => ['nullable', 'string', 'max:2000'],
-            'proof_requirement' => ['nullable', 'string', 'max:1000'],
-            'checklist' => ['nullable', 'string', 'max:5000'],
-            'template_id' => ['nullable', 'integer', 'exists:task_templates,id'],
+            'asset_note' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
+            'proof_requirement' => ['nullable', 'string', 'max:1000', \App\Support\TextGuard::visible()],
+            'checklist' => ['nullable', 'string', 'max:5000', \App\Support\TextGuard::visible()],
+            'template_id' => ['nullable', 'integer', \App\Support\TextGuard::integerValue(), 'exists:task_templates,id'],
             'override_reason' => ['nullable', 'string', 'max:500', \App\Support\TextGuard::visible()], // V127: ZWSP reason audit e faka
         ]);
 
         // V123: direct task eo intake er moto — Sales/OM chara
         // onno assignee er brief/asset/proof note e buyer
         // phone/email raw jabe na.
-        $assigneeRole = \App\Models\User::query()->whereKey($validated['assigned_to'])->first()?->role;
-        $canSeeContact = in_array($assigneeRole, [\App\Enums\StaffRole::OperationManager, \App\Enums\StaffRole::SalesManager], true);
+        // V143: legacy invalid role e ->role enum cast 500
+        // dito (assertAssignable er clean error er agei);
+        // admin assignee contact dekhbe (role jai hok).
+        $assignee = \App\Models\User::query()->whereKey($validated['assigned_to'])->first();
+        $canSeeContact = $assignee && ($assignee->is_admin
+            || in_array($assignee->staffRole(), [\App\Enums\StaffRole::OperationManager, \App\Enums\StaffRole::SalesManager], true));
         if (! $canSeeContact) {
             // V125: title/asset_title/checklist eo buyer
             // contact raw jeto (brief mask holeo).
@@ -184,7 +197,9 @@ class TaskController extends Controller
         }
 
         $assets = [];
-        if (filled($validated['asset_title'] ?? null) || filled($validated['asset_url'] ?? null)) {
+        // V193: sudhu asset note dileo save hobe, hariye jabe na.
+        if (filled($validated['asset_title'] ?? null) || filled($validated['asset_url'] ?? null)
+            || filled($validated['asset_note'] ?? null)) {
             $assets[] = [
                 'type' => $validated['asset_type'] ?? 'source_link',
                 'title' => ($validated['asset_title'] ?? null) ?: 'Source asset',
@@ -248,8 +263,7 @@ class TaskController extends Controller
                 }],
             'proof_note' => ['nullable', 'string', 'max:2000', \App\Support\TextGuard::visible()],
             'proof_type' => ['nullable', 'string', 'max:30'],
-            'progress' => ['nullable', 'integer', 'min:0', 'max:100'],
-            'proof_attachment' => ['nullable', 'file', 'max:10240'],
+            'progress' => ['nullable', 'integer', \App\Support\TextGuard::integerValue(), 'min:0', 'max:100'],
         ]);
 
         // V109: proof note / blocked-rework reason review ar
@@ -264,38 +278,21 @@ class TaskController extends Controller
             return $this->fail($request,
                 'Do not put a phone number or email in the reason.', 422);
         }
-
-        if ($request->hasFile('proof_attachment') && $validated['status'] !== 'submitted') {
+        // V149: Sales proof path e V148 guard chilo, transition
+        // path e proof link e phone/email raw save hoto.
+        // Note + link e bhag korleo dhora porbe.
+        if (ContactGuard::contains($validated['proof_url'] ?? null)
+            || ContactGuard::splitContains([
+                $validated['proof_note'] ?? null,
+                $validated['proof_url'] ?? null,
+            ])) {
             return $this->fail($request,
-                'Attachments can only be added when submitting a task for review.', 422);
-        }
-
-        $proofPath = null;
-        if ($request->hasFile('proof_attachment')) {
-            $existingProofUrl = $validated['proof_url'] ?? null;
-            $proofPath = $request->file('proof_attachment')
-                ->store('task-proofs/'.$task->id, 'local');
-            if (! is_string($proofPath) || $proofPath === '') {
-                return $this->fail($request, 'Attachment could not be saved. Try again.', 500);
-            }
-
-            $validated['proof_url'] = route('tasks.proof-photo', $task);
-            $validated['proof_path'] = $proofPath;
-            $validated['proof_type'] = 'attachment';
-            if (filled($existingProofUrl)) {
-                $validated['proof_note'] = trim(
-                    (($validated['proof_note'] ?? '') ? $validated['proof_note']."\n" : '')
-                    .'Link: '.$existingProofUrl);
-            }
+                'Do not put a phone number or email in a proof link.', 422);
         }
 
         try {
             $task = $tasks->transition($request->user(), $task, $validated['status'], $validated);
         } catch (\DomainException $e) {
-            if ($proofPath) {
-                Storage::disk('local')->delete($proofPath);
-            }
-
             return $this->fail($request, $e->getMessage(), 422);
         }
 
@@ -323,7 +320,7 @@ class TaskController extends Controller
     public function reassign(Request $request, Task $task, TaskService $tasks): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
-            'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_to' => ['nullable', 'integer', \App\Support\TextGuard::integerValue(), 'exists:users,id'],
             'due_at' => ['nullable', DateInput::moment()],
             'priority' => ['nullable', 'string', 'in:low,normal,high,urgent'],
             // V139: ZWSP-only reason audit e faka thakto.
@@ -365,30 +362,38 @@ class TaskController extends Controller
         $source = in_array($validated['source'] ?? null, WorkIntakeItem::SOURCES, true)
             ? ($validated['source'] ?? 'manual') : 'manual';
         $dueAt = $this->dueAtUtc($validated['due_at'] ?? null);
-        $existing = WorkIntakeItem::query()
-            ->where('created_by', $request->user()->id)
-            ->where('title', $validated['title'])
-            ->where('source', $source)
-            ->where('priority', $validated['priority'] ?? 'normal')
-            ->where('status', 'new')
-            ->where('created_at', '>=', now()->subMinutes(2))
-            ->latest('id')->limit(5)->get()
-            ->first(fn ($i) => ($i->description ?? null) === ($validated['description'] ?? null)
-                && ($i->due_at?->format('Y-m-d H:i:s')) === ($dueAt
-                    ? \Carbon\Carbon::parse($dueAt)->format('Y-m-d H:i:s') : null));
-        if ($existing) {
-            return $this->ok($request, 'Added to intake.', ['intake_id' => $existing->id]);
-        }
+        // V158: dedupe check transaction er baire chilo —
+        // ekshathe double submit e duitai check pass kore twin
+        // intake banto. Actor row lock kore check+create
+        // vitore (ApprovalService::request pattern); duplicate
+        // hole ager intake_id-i ferot.
+        $item = DB::transaction(function () use ($request, $validated, $source, $dueAt) {
+            User::whereKey($request->user()->id)->lockForUpdate()->first();
+            $existing = WorkIntakeItem::query()
+                ->where('created_by', $request->user()->id)
+                ->where('title', $validated['title'])
+                ->where('source', $source)
+                ->where('priority', $validated['priority'] ?? 'normal')
+                ->where('status', 'new')
+                ->where('created_at', '>=', now()->subMinutes(2))
+                ->latest('id')->get() // V218: limit-5 e original baire pore duplicate hoto
+                ->first(fn ($i) => ($i->description ?? null) === ($validated['description'] ?? null)
+                    && ($i->due_at?->format('Y-m-d H:i:s')) === ($dueAt
+                        ? \Carbon\Carbon::parse($dueAt)->format('Y-m-d H:i:s') : null));
+            if ($existing) {
+                return $existing;
+            }
 
-        $item = WorkIntakeItem::create([
-            'title' => $validated['title'],
-            'source' => $source,
-            'description' => $validated['description'] ?? null,
-            'priority' => $validated['priority'] ?? 'normal',
-            'status' => 'new',
-            'due_at' => $dueAt,
-            'created_by' => $request->user()->id,
-        ]);
+            return WorkIntakeItem::create([
+                'title' => $validated['title'],
+                'source' => $source,
+                'description' => $validated['description'] ?? null,
+                'priority' => $validated['priority'] ?? 'normal',
+                'status' => 'new',
+                'due_at' => $dueAt,
+                'created_by' => $request->user()->id,
+            ]);
+        });
 
         return $this->ok($request, 'Added to intake.', ['intake_id' => $item->id]);
     }
@@ -406,7 +411,12 @@ class TaskController extends Controller
         }
         $template = TaskTemplate::query()->where('is_active', true)->find($templateId);
         if (! $template) {
-            return [null, $assets, []];
+            // V165: inactive SOP template chupchap bad giye
+            // brief/checklist charai task assign hoto, OM
+            // jantoi na. Clear error diye thamai.
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'template_id' => 'This SOP template is not active. Refresh the page and choose another template.',
+            ]);
         }
         // Legacy template JSON e nested array thakle (string)
         // cast e "Array to string" 500 hoto — sudhu scalar
@@ -416,7 +426,10 @@ class TaskController extends Controller
                 continue;
             }
             $line = trim((string) $line);
-            if ($line !== '') {
+            // V156: legacy template er invisible asset line
+            // checklist er motoi bad (age faka asset boshto).
+            if ($line !== ''
+                && ! \App\Support\TextGuard::invisibleOnly($line)) {
                 $assets[] = ['type' => 'sop', 'title' => mb_substr($line, 0, 255),
                     'note' => $line, 'is_required' => false];
             }
@@ -424,9 +437,17 @@ class TaskController extends Controller
         $checklist = array_values(array_filter(array_map(
             fn ($line) => trim((string) $line),
             array_filter((array) ($template->checklist ?? []),
-                fn ($line) => is_scalar($line)))));
+                fn ($line) => is_scalar($line))),
+            fn ($line) => $line !== ''
+                && ! \App\Support\TextGuard::invisibleOnly($line)));
 
-        return [$template->brief, $assets, $checklist];
+        // V156: invisible-only legacy brief intake fallback
+        // ke hariye faka brief bosato.
+        $brief = is_string($template->brief)
+            && ! \App\Support\TextGuard::invisibleOnly($template->brief)
+            ? $template->brief : null;
+
+        return [$brief, $assets, $checklist];
     }
 
     /**
@@ -448,7 +469,11 @@ class TaskController extends Controller
             return [];
         }
 
-        return array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $text))));
+        // V140: invisible-only line bad — blank checklist row na.
+        return array_values(array_filter(
+            array_map('trim', preg_split('/\r\n|\r|\n/', $text)),
+            fn ($line) => $line !== ''
+                && ! \App\Support\TextGuard::invisibleOnly($line)));
     }
 
     protected function ok(Request $request, string $message, array $data = []): JsonResponse|RedirectResponse
