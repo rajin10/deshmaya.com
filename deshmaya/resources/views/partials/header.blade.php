@@ -6,6 +6,24 @@
     $navGroupActive = fn ($item) => collect($item['children'] ?? [])->contains(fn ($c) => $navChildActive($c));
 @endphp
 <header class="site-header" x-data="{ open: false }">
+    @php($announcementEmail = setting('contact.email_primary', config('site-settings.groups.contact.values.email_primary')))
+    @php($announcementPhone = setting('contact.phone_primary', config('site-settings.groups.contact.values.phone_primary')))
+    <div class="announcement-bar">
+        <div class="container-shell announcement-bar__inner">
+            <p class="announcement-bar__left">
+                <span>Dhaka, Bangladesh</span>
+                <span class="announcement-bar__sep" aria-hidden="true">|</span>
+                <span>Direct Export Desk: <a href="mailto:{{ $announcementEmail }}">{{ $announcementEmail }}</a></span>
+                <span class="announcement-bar__sep" aria-hidden="true">|</span>
+                <a href="tel:{{ preg_replace('/[^\d+]/', '', $announcementPhone) }}">{{ $announcementPhone }}</a>
+            </p>
+            <p class="announcement-bar__right">
+                <span>Exporter Registration &bull; Food Grade License &bull; E-Trade License</span>
+                <span class="announcement-bar__sep" aria-hidden="true">|</span>
+                <span>Language: EN</span>
+            </p>
+        </div>
+    </div>
     <div class="container-shell site-header__inner">
         <a href="{{ route('home') }}" class="brand-lockup" aria-label="{{ setting('general.site_name', 'Desh Maya') }} home">
             @if($logo = setting_url('general.logo', asset('images/logo.png')))
