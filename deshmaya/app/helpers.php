@@ -69,6 +69,41 @@ if (! function_exists('setting_url')) {
     }
 }
 
+if (! function_exists('versioned_setting_image_url')) {
+    /** Admin upload instant + cache-bust version hash shoho URL. */
+    function versioned_setting_image_url(string $path, string $default): string
+    {
+        $custom = setting_url($path);
+        if (! $custom) {
+            return $default;
+        }
+        $version = substr(md5((string) setting($path)), 0, 10);
+        $urlPath = parse_url($custom, PHP_URL_PATH);
+        if (is_string($urlPath)) {
+            $decoded = urldecode($urlPath);
+            $candidates = [
+                public_path(ltrim($decoded, '/')),
+                storage_path('app/public/'.ltrim(str_replace('/storage/', '', $decoded), '/')),
+            ];
+            foreach ($candidates as $file) {
+                if (is_file($file)) {
+                    $version = substr(md5_file($file) ?: $version, 0, 10);
+                    break;
+                }
+            }
+        }
+        return $custom.(str_contains($custom, '?') ? '&' : '?').'v='.$version;
+    }
+}
+
+if (! function_exists('site_dark_logo_url')) {
+    /** Admin Logo (dark) footer e instant; na thakle default footer logo. */
+    function site_dark_logo_url(): string
+    {
+        return versioned_setting_image_url('general.logo_dark', asset('images/deshmaya-footer-logo.jpeg'));
+    }
+}
+
 if (! function_exists('site_favicon_url')) {
     /**
      * Admin dashboard theke set kora favicon instant shob jaygay:
@@ -78,25 +113,6 @@ if (! function_exists('site_favicon_url')) {
      */
     function site_favicon_url(): string
     {
-        $custom = setting_url('general.favicon');
-
-        if (! $custom) {
-            return asset('favicon.ico').'?v=20270102b';
-        }
-
-        $version = substr(md5((string) setting('general.favicon')), 0, 10);
-        $path = parse_url($custom, PHP_URL_PATH);
-        if (is_string($path)) {
-            $local = public_path(ltrim(urldecode($path), '/'));
-            $storageLocal = storage_path('app/public/'.ltrim(str_replace('/storage/', '', urldecode($path)), '/'));
-            foreach ([$local, $storageLocal] as $file) {
-                if (is_file($file)) {
-                    $version = substr(md5_file($file) ?: $version, 0, 10);
-                    break;
-                }
-            }
-        }
-
-        return $custom.(str_contains($custom, '?') ? '&' : '?').'v='.$version;
+        return versioned_setting_image_url('general.favicon', asset('favicon.ico').'?v=20270102b');
     }
 }

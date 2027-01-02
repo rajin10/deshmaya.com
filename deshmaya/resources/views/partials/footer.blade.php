@@ -2,7 +2,7 @@
     <div class="container-shell site-footer__main">
         <div class="site-footer__brand">
             <a href="{{ route('home') }}" class="brand-lockup brand-lockup--footer">
-                <img src="{{ asset('images/deshmaya-footer-logo.jpeg') }}"
+                <img src="{{ site_dark_logo_url() }}"
                     alt="{{ setting('general.site_name', 'Desh Maya') }}" class="brand-lockup__image brand-lockup__image--footer"
                     width="200" height="67" loading="lazy">
             </a>

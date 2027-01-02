@@ -42,7 +42,7 @@ class BusinessInfo extends SettingsPage
                                 ->directory('site')
                                 ->visibility('public')
                                 ->maxSize(4096),
-                            FileUpload::make('logo_dark')->label('Logo (dark)')->image()->disk('public')->directory('site')->visibility('public')->maxSize(4096),
+                            FileUpload::make('logo_dark')->label('Logo (dark)')->helperText('Upload korlei footer logo instant change hobe.')->image()->disk('public')->directory('site')->visibility('public')->maxSize(4096),
                             FileUpload::make('favicon')->label('Favicon')->helperText('Upload korlei website + dashboard + login page e instant set hobe. Square PNG/ICO best.')->image()->disk('public')->directory('site')->visibility('public')->maxSize(4096),
                             Textarea::make('footer_text')->rows(3)->maxLength(500),
                             TextInput::make('copyright_text')->maxLength(200),

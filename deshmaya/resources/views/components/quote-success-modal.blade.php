@@ -8,7 +8,7 @@
         <div class="quote-success-modal__panel">
             <div class="quote-success-modal__brand">
                 <img
-                    src="{{ asset('images/deshmaya-footer-logo.jpeg') }}"
+                    src="{{ site_dark_logo_url() }}"
                     alt="{{ setting('general.site_name', 'Desh Maya') }}"
                     class="brand-lockup__image brand-lockup__image--footer"
                     width="200"

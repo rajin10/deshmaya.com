@@ -208,6 +208,27 @@ class PublicPagesTest extends TestCase
         $this->assertNotSame($expected, site_favicon_url());
     }
 
+    public function test_admin_dark_logo_reflects_instantly_in_footer(): void
+    {
+        // Default: static footer logo.
+        $this->get(route('home'))->assertOk()
+            ->assertSee('src="'.asset('images/deshmaya-footer-logo.jpeg').'"', false);
+
+        Setting::create(['group' => 'general', 'key' => 'logo_dark', 'value' => 'site/custom-dark-logo.png', 'type' => 'text']);
+        $expected = site_dark_logo_url();
+        $this->assertStringContainsString('/storage/site/custom-dark-logo.png?v=', $expected);
+
+        $this->get(route('home'))->assertOk()
+            ->assertSee('src="'.$expected.'"', false)
+            ->assertDontSee('deshmaya-footer-logo.jpeg', false);
+
+        // Notun upload = notun version URL, cache atke na.
+        Setting::where('group', 'general')->where('key', 'logo_dark')
+            ->update(['value' => 'site/custom-dark-logo-v2.png']);
+        app(\App\Services\SettingService::class)->flush();
+        $this->assertNotSame($expected, site_dark_logo_url());
+    }
+
     public function test_public_pages_show_a_prominent_whatsapp_button_for_the_configured_number(): void
     {
         $this->get(route('home'))
