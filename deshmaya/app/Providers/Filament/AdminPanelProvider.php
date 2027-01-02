@@ -35,6 +35,7 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::Green,
             ])
             ->brandName('Desh Maya')
+            ->favicon(asset('favicon.ico').'?v=20270102b')
             ->login(\App\Filament\Auth\SyncRedirectLogin::class)
             ->passwordReset()
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
